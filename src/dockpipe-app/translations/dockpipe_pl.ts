@@ -11106,26 +11106,43 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Odśwież maszyny</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>Dostęp zdalny jest zablokowany.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>Dostęp do przeglądarki zdalnej jest niedostępny.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>Nie udało się potwierdzić dostępności zdalnej przeglądarki. Sprawdź połączenie i odśwież listę maszyn.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Inne usługi są widoczne, ale funkcja Sieć jest niedostępna. Sprawdź dostęp do przeglądarki na zdalnej maszynie. Jeśli funkcja Sieć jest już włączona, sprawdź połączenie i wyłącz tę funkcję. Poczekaj co najmniej sekundę, aby proces roboczy mógł wykryć jej wyłączenie. Włącz ją ponownie i odśwież listę maszyn.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>Brak dostępu do zdalnej przeglądarki. Upewnij się, że maszyna jest online i funkcja Sieć jest włączona, a następnie odśwież listę maszyn.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Kontekst przeglądarki zapisany. Wybierz ten komputer, aby połączyć się ponownie.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>Dostęp do przeglądarki zdalnej jest niedostępny. Odśwież komputery lub odblokuj dostęp zdalny.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Zamykanie poprzedniej sesji przeglądarki…</translation>
     </message>

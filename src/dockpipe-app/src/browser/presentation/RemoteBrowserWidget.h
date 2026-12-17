@@ -6,6 +6,7 @@
 
 class BrowserWidget;
 class RemoteCommand;
+class QToolButton;
 class QWebEngineView;
 class WorkspaceMachineMenu;
 class QStackedWidget;
@@ -47,7 +48,10 @@ private:
     friend class BrowserNetworkHostTest;
     QString contextKey(const QJsonObject &target) const;
     void activateContext();
+    void requestRefresh();
     void refreshNetworkCatalog();
+    void applyNetworkCatalog(bool success, const QByteArray &bytes);
+    QString unavailableMessage() const;
     void updateMachineMenu();
     QString m_contextId;
     QJsonObject m_target;
@@ -57,6 +61,7 @@ private:
     QJsonArray m_networkCatalog;
     QJsonArray m_pairedCatalog;
     RemoteCommand *m_catalogCommand;
+    bool m_networkCatalogKnown = false;
     bool m_unlocked = false;
     bool m_scopedAccess = false;
     bool m_chromeVisible = true;
@@ -65,6 +70,7 @@ private:
     bool m_backgroundSuspended = false;
     bool m_waitingForDrain = false;
     WorkspaceMachineMenu *m_machine;
+    QToolButton *m_refresh;
     QStackedWidget *m_stack;
     BrowserWidget *m_local = nullptr;
     QHash<QString, BrowserNetworkContext *> m_contexts;

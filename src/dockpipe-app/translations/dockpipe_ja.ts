@@ -11102,26 +11102,43 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>マシンを更新</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>リモートアクセスはロックされています。</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>リモートブラウザーへのアクセスは利用できません。</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>リモートブラウザーが利用可能かどうかを確認できませんでした。接続を確認し、マシン一覧を更新してください。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>他のサービスは表示されていますが、「ネットワーク」は利用できません。リモートマシンでブラウザーへのアクセス権を確認してください。「ネットワーク」がすでに有効な場合は、接続を確認してから「ネットワーク」を無効にしてください。ワーカーが無効化を検知できるように1秒以上待ち、再度有効にしてマシン一覧を更新してください。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>リモートブラウザーにアクセスできません。マシンがオンラインで「ネットワーク」が有効になっていることを確認し、マシン一覧を更新してください。</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>ブラウザーコンテキストを保存しました。このマシンを選択して再接続してください。</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>リモートブラウザーへのアクセスは利用できません。マシンを更新するか、リモートアクセスのロックを解除してください。</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>前のブラウザーセッションを終了しています…</translation>
     </message>
