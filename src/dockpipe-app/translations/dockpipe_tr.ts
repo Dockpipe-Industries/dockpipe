@@ -8650,6 +8650,10 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Bu sayfayı ve araç takımlarını göster. Bu seçenek kapatıldığında paket yüklü kalır ve iş akışları çalışmaya devam eder.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Çıkmadan önce iş akışları durduruluyor…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

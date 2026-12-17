@@ -8661,6 +8661,10 @@ Select a card to edit its properties</translation>
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Stopping workflows before quitting…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

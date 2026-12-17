@@ -8652,6 +8652,10 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Pokaż tę stronę i jej widżety. Po wyłączeniu tej opcji pakiet pozostanie zainstalowany, a przepływy pracy nadal będą działać.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Zatrzymywanie przepływów pracy przed zamknięciem…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

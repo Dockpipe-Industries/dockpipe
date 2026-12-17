@@ -573,8 +573,10 @@ void MainWindow::quitLauncher()
     }
 
     confirmQuitAsync([](bool accepted) {
+        // All leave checks and workflow stops have finished. Like restart,
+        // explicit Quit must not send another close event or hide to the tray.
         if (accepted)
-            qApp->quit();
+            QCoreApplication::exit(0);
     });
 }
 
@@ -1584,6 +1586,9 @@ void MainWindow::offerLanguageRestart()
 
 bool MainWindow::canQuitWhileLocked() const
 {
+    if (m_sessions.hasSessions())
+        return false;
+
     if (property("leaveConfirmationPending").toBool() || property("workspaceChangePending").toBool()
         || (m_projectGit && m_projectGit->busy()) || m_cockpit)
         return false;
@@ -1632,8 +1637,28 @@ void MainWindow::confirmQuitAsync(std::function<void(bool)> completion)
         guard->confirmDashboardCloseAsync([guard, completion = std::move(completion)](bool accepted) {
             if (!guard)
                 return;
-            guard->setProperty("leaveConfirmationPending", false);
-            completion(accepted);
+            if (!accepted) {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(false);
+                return;
+            }
+
+            // All leave prompts succeeded. Do not accept new edits while
+            // sessions drain or the final close event waits in the queue.
+            guard->setEnabled(false);
+            if (!guard->m_sessions.hasSessions()) {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(true);
+                return;
+            }
+
+            guard->statusBar()->showMessage(tr("Stopping workflows before quitting…"));
+            connect(&guard->m_sessions, &SessionManager::shutdownFinished, guard.data(),
+                    [guard, completion = std::move(completion)] {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(true);
+            }, Qt::SingleShotConnection);
+            guard->m_sessions.beginShutdown();
         });
     };
     auto workflowFinished = [guard, filesFinished = std::move(filesFinished)](bool accepted) mutable {
@@ -2444,16 +2469,16 @@ void MainWindow::onTrayActivate(QSystemTrayIcon::ActivationReason reason)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (property("closeConfirmed").toBool()) {
+        setProperty("closeConfirmed", false);
+        QMainWindow::closeEvent(event);
+        return;
+    }
     if (m_tray && m_tray->isVisible() && QSystemTrayIcon::isSystemTrayAvailable()) {
         persistDashboards();
         releaseDashboardWindows();
         hide();
         event->ignore();
-        return;
-    }
-    if (property("closeConfirmed").toBool()) {
-        setProperty("closeConfirmed", false);
-        QMainWindow::closeEvent(event);
         return;
     }
     event->ignore();
@@ -2465,8 +2490,16 @@ void MainWindow::closeEvent(QCloseEvent *event)
         // A nested QWidget::close() can be ignored while the originating close
         // event is active. Async approval retries after that event has returned.
         QTimer::singleShot(0, this, [this] {
-            if (isVisible())
-                close();
+            if (!property("closeConfirmed").toBool())
+                return;
+            // A hidden window cannot trigger lastWindowClosed. Quit explicitly
+            // if the tray hid the launcher while the sessions were draining.
+            if (!isVisible()) {
+                setProperty("closeConfirmed", false);
+                QCoreApplication::exit(0);
+                return;
+            }
+            close();
         });
     });
     if (property("closeConfirmed").toBool()) {

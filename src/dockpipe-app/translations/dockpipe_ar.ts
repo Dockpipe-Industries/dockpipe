@@ -8655,6 +8655,10 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>عرض هذه الصفحة وعناصر واجهتها. عند إيقاف هذا الخيار تبقى الحزمة مثبتة وتستمر عمليات سير العمل.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>جارٍ إيقاف عمليات سير العمل قبل الخروج…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

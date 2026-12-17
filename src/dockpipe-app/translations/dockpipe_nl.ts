@@ -8651,6 +8651,10 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Deze pagina en de bijbehorende widgets tonen. Als u deze optie uitschakelt, blijft het pakket geïnstalleerd en blijven workflows actief.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Workflows stoppen vóór afsluiten…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

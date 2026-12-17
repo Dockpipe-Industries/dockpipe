@@ -8650,6 +8650,10 @@ Ctrl / ⌘ + `     切换输出
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>显示此页面及其小组件。关闭此选项后，软件包仍保留安装，工作流继续运行。</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>正在退出前停止工作流…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
