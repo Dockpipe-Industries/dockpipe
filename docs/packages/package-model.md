@@ -755,15 +755,37 @@ Use a unique workflow ID. After a successful visible snapshot the host selects
 the existing display or requests the workflow through its usual configuration
 and authorization path. Discovery and passive selection never request this
 launch. Leaving the page can hide its retained window until the user returns.
-**Show beside** brings an existing Dockpipe tool into the page. Close the
+**Show beside** brings an existing Dockpipe tool into the page. A check mark
+identifies the open tool. Choose it again to return focus to it. Drag the
+divider to set the tool size. The window remembers separate proportions for
+side-by-side and stacked views while switching tools. Close the
 companion to return the tool to its normal location. Custom dashboards remain
 separate workspaces.
+
+With Terminal beside an embedded X11 package, press F6 in the package
+to reach Dockpipe, then Ctrl+Shift+F6 to focus the selected running shell.
+Press Ctrl+Shift+F6 from the terminal to return to the package. The shortcut
+does not create or restart a terminal session.
+
+When a local Web Browser tab is open beside the package, choose
+**Show beside → Focus web page** or press Ctrl+Shift+F6 in Dockpipe.
+Press Tab to reach the next page control if needed. From an embedded X11
+package, first press F6 to return keyboard focus to Dockpipe. Loading a
+page does not trigger this shortcut.
 
 A live dashboard widget may request focus for the existing navigation display
 by emitting a complete line containing `::dockpipe-focus::<launch_id>`. Replace
 `<launch_id>` with the widget's own GUI launch ID. The host checks the emitting
 session and current display identity. The marker carries no action, path or
 workflow arguments. It cannot start a missing display.
+
+On X11 the navigation display can return focus to the resource selector
+using the same marker with its own GUI launch ID. Bind this to an explicit
+keyboard gesture such as F6. Emit the marker only for that gesture. The host
+checks that the visible selection still matches the attached process and that
+the embedded window has keyboard focus. From the selector, press F6 or choose
+**View → Focus package window** to resume input in that display. Keys typed in
+the package window stay in that application.
 
 Use **Packages → Package pages** to hide a top-level page and its widget
 contributions for this desktop user. This leaves the package installed and

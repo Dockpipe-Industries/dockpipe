@@ -54,6 +54,13 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     auto *view = menuBar->addMenu(tr("View"));
     auto *details = view->addAction(tr("Details and operation output"));
     details->setCheckable(true);
+    m_focusDisplay = view->addAction(tr("Focus package window"));
+    m_focusDisplay->setObjectName("focusPackageWindow");
+    m_focusDisplay->setShortcut(QKeySequence(Qt::Key_F6));
+    m_focusDisplay->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    m_focusDisplay->setVisible(false);
+    addAction(m_focusDisplay);
+    connect(m_focusDisplay, &QAction::triggered, this, &PackageSurfacePage::focusNavigationDisplay);
     m_actionsMenu = menuBar->addMenu(tr("Actions"));
     layout->addWidget(menuBar);
     auto *refresh = new QPushButton(tr("Refresh"));
@@ -357,6 +364,7 @@ void PackageSurfacePage::updateActions()
     // use the ordinary display. Never acquire a hidden process on refresh.
     const bool navigation = displayVisible && m_resources[row].displayProcessId > 0
         && m_resources[row].id == navigationResourceId();
+    m_focusDisplay->setVisible(navigation);
     if (navigation && !m_navigationDisplay) {
         m_navigationDisplay = new PackageDisplayWidget;
         m_navigationDisplay->setObjectName("surfaceNavigationDisplay");
@@ -420,6 +428,17 @@ QString PackageSurfacePage::navigationResourceId() const
         || !supportsWorkflow(action.workflowId))
         return {};
     return action.id.mid(prefix.size());
+}
+
+void PackageSurfacePage::focusNavigationDisplay()
+{
+    if (!m_active || !isVisible())
+        return;
+    auto *display = m_navigationDisplay && m_navigationDisplay->isVisible() ? m_navigationDisplay : m_display;
+    if (m_stateFresh && display->isVisible() && display->focusProcessDisplay())
+        return;
+    if (m_resourceSelector->isVisible() && m_resourceSelector->isEnabled())
+        m_resourceSelector->setFocus(Qt::ShortcutFocusReason);
 }
 
 void PackageSurfacePage::openFromNavigation()
@@ -670,10 +689,22 @@ void PackageSurfacePage::focusCurrentDisplay(const QString &session)
         || m_actionBusy || !m_expectedLaunchId.isEmpty())
         return;
     for (const auto &resource : m_resources) {
-        if (resource.launchId == launch && resource.displayProcessId > 0 && resource.id != target) {
+        if (resource.launchId != launch || resource.displayProcessId <= 0)
+            continue;
+
+        // A dashboard widget and its navigation window can share a launch.
+        if (m_active != (resource.id == target))
+            continue;
+        if (!m_active) {
             emit navigationDisplayRequested(resource.id, resource.displayProcessId, resource.displayStartToken, target);
             return;
         }
+
+        if (m_navigationDisplay->isVisible() && selectedResource() == target
+            && m_navigationDisplay->matchesProcess(target, resource.displayProcessId, resource.displayStartToken)
+            && m_navigationDisplay->focusProcessDisplay(m_resourceSelector))
+            m_resourceSelector->setFocus(Qt::ShortcutFocusReason);
+        return;
     }
 }
 

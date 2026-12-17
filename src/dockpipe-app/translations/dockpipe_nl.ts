@@ -8655,6 +8655,14 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Stopping workflows before quitting…</source>
         <translation>Workflows stoppen vóór afsluiten…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Focus op webpagina</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Focus wisselen tussen terminal en pakket</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9588,6 +9596,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Ongeldige pakketresourceactie.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Focus op pakketvenster</translation>
     </message>
 </context>
 <context>

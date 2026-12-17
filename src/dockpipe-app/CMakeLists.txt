@@ -1307,6 +1307,7 @@ endif()
 
 if(BUILD_TESTING)
     add_test(NAME browser-canvas-mode COMMAND browser-test canvasViewportIsContextScoped
+        browserHostStopsForwardingViewChangesDuringTeardown
         tearOutRetainsLivePageAndSessionAfterSourceCloses tabTearOutGestureIsCanvasOnly)
     set_tests_properties(browser-canvas-mode PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" TIMEOUT 45)

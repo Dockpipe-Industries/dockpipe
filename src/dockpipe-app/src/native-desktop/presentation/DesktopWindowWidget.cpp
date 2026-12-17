@@ -64,6 +64,7 @@ private:
 struct DesktopWindowWidget::State {
     qint64 displayProcessId = 0;
     bool retainProcessOnHide = false;
+    bool processDisplayWasAttached = false;
     QString displayStartToken;
     QTimer *displayTimer = nullptr;
     QElapsedTimer displayDeadline;
@@ -162,6 +163,17 @@ bool DesktopWindowWidget::requestClose(QString &error)
     m_state->closeRequested = true;
     m_state->nativeTimer->start();
     return true;
+}
+
+bool DesktopWindowWidget::focusProcessDisplay(qint64 pid, const QString &token, QWidget *hostTarget)
+{
+    if (!isVisible() || !m_state->attached || !m_state->native || !m_state->native->matchesProcess(pid, token))
+        return false;
+
+    if (hostTarget)
+        return m_state->native->returnFocusToHost(hostTarget);
+
+    return m_state->native->controlAttached() && m_state->native->focusControl();
 }
 
 bool DesktopWindowWidget::hasInteractiveWindow() const
@@ -371,6 +383,7 @@ void DesktopWindowWidget::setProcessDisplay(qint64 processId, const QString &sta
         return;
     releaseWindow();
     m_state->displayProcessId = processId;
+    m_state->processDisplayWasAttached = false;
     m_state->displayStartToken = startToken;
     m_state->choose->setEnabled(processId <= 0);
     if (processId > 0 && isVisible()) {
@@ -591,7 +604,13 @@ void DesktopWindowWidget::advanceNativeWindow()
     m_state->nativeTimer->setInterval(100);
     if (!isVisible())
         m_state->hiddenTimer->start();
-    m_state->native->focusControl();
+    // Rediscovery can finish long after the user moved to another window.
+    // Only the first attachment of a process binding may take focus automatically.
+    const bool processDisplay = m_state->displayProcessId > 0;
+    const bool rediscovered = processDisplay && m_state->processDisplayWasAttached;
+    m_state->processDisplayWasAttached = processDisplay;
+    if (!rediscovered)
+        m_state->native->focusControl();
     m_state->status->hide();
     m_state->surface->show();
     emit windowChanged();

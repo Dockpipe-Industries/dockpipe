@@ -8654,6 +8654,14 @@ Ctrl / ⌘ + `     출력 전환
         <source>Stopping workflows before quitting…</source>
         <translation>종료 전에 워크플로를 중지하는 중…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>웹 페이지로 포커스 이동</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>터미널과 패키지 간에 포커스 전환</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9587,6 +9595,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>올바르지 않은 패키지 리소스 작업입니다.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>패키지 창으로 포커스 이동</translation>
     </message>
 </context>
 <context>

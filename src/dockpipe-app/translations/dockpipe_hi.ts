@@ -8655,6 +8655,14 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Stopping workflows before quitting…</source>
         <translation>बाहर निकलने से पहले वर्कफ़्लो रोके जा रहे हैं…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>वेब पेज पर फ़ोकस करें</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>टर्मिनल और पैकेज के बीच फ़ोकस बदलें</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9588,6 +9596,10 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>पैकेज संसाधन कार्रवाई अमान्य है।</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>पैकेज विंडो पर फ़ोकस करें</translation>
     </message>
 </context>
 <context>

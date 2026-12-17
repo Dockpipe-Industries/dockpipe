@@ -2469,8 +2469,23 @@ void DashboardPageTest::packageDisplayAttachment()
     QTRY_VERIFY_WITH_TIMEOUT(inlineDisplay.hasInteractiveWindow(), 5000);
     QVERIFY(!panel->hasInteractiveWindow());
     page.show();
+#ifdef DOCKPIPE_X11_BILLBOARDS
+    IsolatedNativePointer pointer;
+    if (isolatedClients) {
+        QVERIFY(pointer.initialize());
+        pointer.focus(inlineDisplay.winId());
+        QCOMPARE(pointer.focusedWindow(), quint64(inlineDisplay.winId()));
+    }
+#endif
     QTRY_VERIFY_WITH_TIMEOUT(panel->hasInteractiveWindow(), 5000);
     QVERIFY(!inlineDisplay.hasInteractiveWindow());
+#ifdef DOCKPIPE_X11_BILLBOARDS
+    if (isolatedClients) {
+        QCOMPARE(pointer.focusedWindow(), quint64(inlineDisplay.winId()));
+        QVERIFY(panel->focusProcessDisplay(identity.processId, identity.processStartToken, nullptr));
+        QTRY_COMPARE_WITH_TIMEOUT(pointer.focusedWindow(), id, 3000);
+    }
+#endif
     page.releaseDesktopWindows();
     QCOMPARE(page.panelCount(), 0);
     QCOMPARE(fixture.state(), QProcess::Running);

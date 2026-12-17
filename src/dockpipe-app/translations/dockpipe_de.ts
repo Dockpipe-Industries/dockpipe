@@ -8655,6 +8655,14 @@ Karte auswählen, um ihre Eigenschaften zu bearbeiten</translation>
         <source>Stopping workflows before quitting…</source>
         <translation>Workflows werden vor dem Beenden gestoppt…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Webseite fokussieren</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Fokus zwischen Terminal und Paket wechseln</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9588,6 +9596,10 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Ungültige Aktion der Paketressource.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Paketfenster fokussieren</translation>
     </message>
 </context>
 <context>

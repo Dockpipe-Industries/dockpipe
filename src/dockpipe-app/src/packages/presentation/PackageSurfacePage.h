@@ -32,6 +32,9 @@ public:
     bool canDisablePage() const;
     void setActive(bool active);
     void openFromNavigation();
+    /// Focus the active page's visible X11 process when fresh and attached.
+    /// Otherwise use the resource selector. Hidden and inactive pages ignore requests.
+    void focusNavigationDisplay();
     void refresh();
     void refreshInventory();
     void refreshProcessInventory();
@@ -110,6 +113,7 @@ private:
     QTableWidget *m_table;
     QPlainTextEdit *m_details;
     QPlainTextEdit *m_output;
+    QAction *m_focusDisplay;
     QMenu *m_actionsMenu;
     QComboBox *m_resourceSelector;
     QPushButton *m_cancel;

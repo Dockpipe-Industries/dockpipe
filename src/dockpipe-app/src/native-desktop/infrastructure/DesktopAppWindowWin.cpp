@@ -476,6 +476,12 @@ bool DesktopAppWindow::requestClose(QString &error)
     return true;
 }
 
+bool DesktopAppWindow::returnFocusToHost(QWidget *)
+{
+    // Native package process displays require X11 identity verification.
+    return false;
+}
+
 bool DesktopAppWindow::focusControl()
 {
     if (!controlAttached())

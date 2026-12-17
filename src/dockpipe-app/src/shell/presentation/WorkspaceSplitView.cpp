@@ -10,6 +10,32 @@ WorkspaceSplitView::WorkspaceSplitView(QStackedWidget *pages)
     setChildrenCollapsible(false);
     addWidget(pages);
     setStretchFactor(0, 1);
+    connect(this, &QSplitter::splitterMoved, this, [this] {
+        const auto panes = sizes();
+        if (!m_sidePage || panes.size() != 2 || panes[0] <= 0 || panes[1] <= 0)
+            return;
+
+        const double share = double(panes[1]) / (panes[0] + panes[1]);
+        if (orientation() == Qt::Horizontal)
+            m_horizontalShare = share;
+        else
+            m_verticalShare = share;
+    });
+}
+
+int WorkspaceSplitView::sidePageIndex() const
+{
+    return m_placeholder ? m_pages->indexOf(m_placeholder) : -1;
+}
+
+void WorkspaceSplitView::setLayoutOrientation(Qt::Orientation direction)
+{
+    if (orientation() == direction)
+        return;
+
+    setOrientation(direction);
+    if (m_sidePage)
+        applySideSize();
 }
 
 bool WorkspaceSplitView::showBeside(QWidget *page)
@@ -36,11 +62,19 @@ bool WorkspaceSplitView::showBeside(QWidget *page)
     setStretchFactor(1, 1);
     page->show();
 
-    // QSplitter treats sizes as pixels and clamps each to its minimum.
-    const int extent = orientation() == Qt::Horizontal ? width() : height();
-    const int side = extent * 2 / 5;
-    setSizes({extent - side, side});
+    applySideSize();
     return true;
+}
+
+void WorkspaceSplitView::applySideSize()
+{
+    // Only an explicit handle movement should replace the user's preferred
+    // share. An individual tool can temporarily require a larger minimum.
+    const bool horizontal = orientation() == Qt::Horizontal;
+    const int extent = qMax(1, (horizontal ? width() : height()) - handleWidth());
+    const double share = horizontal ? m_horizontalShare : m_verticalShare;
+    const int side = qRound(extent * share);
+    setSizes({extent - side, side});
 }
 
 void WorkspaceSplitView::restorePage()

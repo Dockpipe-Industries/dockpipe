@@ -75,7 +75,13 @@ RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *pare
     activateContext();
 }
 
-RemoteBrowserWidget::~RemoteBrowserWidget() = default;
+RemoteBrowserWidget::~RemoteBrowserWidget()
+{
+    // The local browser clears its active view during child destruction, when
+    // the launcher's focus actions may already have been destroyed.
+    if (m_local)
+        disconnect(m_local, &BrowserWidget::activeViewChanged, this, &RemoteBrowserWidget::activeViewChanged);
+}
 
 void RemoteBrowserWidget::resizeEvent(QResizeEvent *event)
 {
