@@ -1,4 +1,6 @@
 #include "PackageSurfacePage.h"
+#include "PackageDisplayWidget.h"
+#include "Context.h"
 #include "SessionManager.h"
 #include <QApplication>
 #include <QAction>
@@ -51,7 +53,9 @@ private slots:
     void pendingResourceBelongsToItsProvider();
     void explicitSelectionSupersedesPendingResource();
     void workspaceChangeClearsOperationFeedback();
+    void workflowBindingsDoNotRequireAVisiblePage();
     void navigationWaitsForPreviousWorkspaceSnapshot();
+    void navigationSurvivesReturnDuringSnapshotStop();
     void retainsSnapshotOnMalformedOrExhaustedInput();
     void validatesNativeDisplayIdentityAndStaleAttachment();
     void validatesInstalledWidgetProtocol();
@@ -61,7 +65,9 @@ private slots:
     void keepsNavigationWindowWhileSelectingAnotherDisplay();
     void readinessRefreshesOnlyThePendingDisplayOnce();
     void closeClearsOnlyTheMatchingPendingDisplay();
+    void ordinaryPackageFocusReturnsToResourceSelector();
     void focusRequestsRequireTheCurrentDisplayLaunch();
+    void interruptedPollRefreshesBeforeDashboardFocus();
     void navigationNeedsOneExplicitGestureAndFreshSnapshot();
     void navigationCancelsOnLeaveAndSnapshotFailure();
     void cancelsOneSnapshotAndRejectsOversizedLines();
@@ -281,6 +287,52 @@ void PackageSurfaceTest::workspaceChangeClearsOperationFeedback()
     QVERIFY(!status->text().contains("previous workspace"));
     QVERIFY(!inspect->isEnabled());
     QVERIFY(!cancel->isEnabled());
+}
+
+void PackageSurfaceTest::navigationSurvivesReturnDuringSnapshotStop()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    auto installed = provider("example", "delayed");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    QSignalSpy starts(&sessions, &SessionManager::sessionStarted);
+    QSignalSpy launches(&page, &PackageSurfacePage::publicWorkflowRequested);
+    page.show();
+    page.setActive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(starts.size(), 1, 10000);
+    page.openFromNavigation();
+    page.setActive(false);
+    page.setActive(true);
+    page.openFromNavigation();
+    QCOMPARE(launches.size(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(launches.size(), 1, 10000);
+    QCOMPARE(starts.size(), 2);
+}
+
+void PackageSurfaceTest::workflowBindingsDoNotRequireAVisiblePage()
+{
+    auto installed = provider("example");
+    auto &action = installed.surface.actions.last();
+    action.launchEnvironment[PackageDisplayWidget::platformName()] = {
+        {"EXAMPLE_TOOL", {"missing-executable", {}}}
+    };
+    Context invocation = Context::createNew();
+    invocation.workflow = action.workflowId;
+    QString surface;
+    QString error;
+    QVERIFY(!PackageSurfacePage::prepareLaunchContext({installed}, invocation, surface, error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(surface.isEmpty());
+    action.launchEnvironment.clear();
+    QVERIFY(!PackageSurfacePage::prepareLaunchContext({installed, installed}, invocation, surface, error));
+    QVERIFY(PackageSurfacePage::prepareLaunchContext({installed}, invocation, surface, error));
+    QCOMPARE(surface, installed.surface.id);
+    QVERIFY(PackageSurfacePage::prepareLaunchContext({}, invocation, surface, error));
+    QVERIFY(surface.isEmpty());
 }
 
 void PackageSurfaceTest::navigationWaitsForPreviousWorkspaceSnapshot()
@@ -582,6 +634,67 @@ void PackageSurfaceTest::readinessRefreshesOnlyThePendingDisplayOnce()
     QCOMPARE(requests(), 2);
 }
 
+void PackageSurfaceTest::ordinaryPackageFocusReturnsToResourceSelector()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    page.setProviders({provider("first"), provider("second")});
+    QString error;
+    QVERIFY(page.applyEvent(snapshot(), error));
+    page.show();
+    page.setActive(true);
+    auto *providers = page.findChild<QComboBox *>("surfaceProvider");
+    auto *resources = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(providers && resources);
+    providers->setFocus();
+    QCOMPARE(page.focusWidget(), providers);
+    page.focusNavigationDisplay();
+    QCOMPARE(page.focusWidget(), resources);
+}
+
+void PackageSurfaceTest::interruptedPollRefreshesBeforeDashboardFocus()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    auto installed = provider("example", "focus-inventory");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    page.show();
+    page.setActive(true);
+    QTRY_VERIFY_WITH_TIMEOUT(page.inventoryDiagnostic().value("state_fresh").toBool(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.inventoryDiagnostic().value("snapshot_busy").toBool(), 10000);
+    page.selectResourceById("notes");
+    page.expectLaunch("example-create", "widget-launch", "session");
+    page.refresh();
+    auto *selector = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(selector);
+    QTRY_COMPARE_WITH_TIMEOUT(selector->currentData().toString(), QString("recent"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.inventoryDiagnostic().value("snapshot_busy").toBool(), 10000);
+
+    QSignalSpy focus(&page, &PackageSurfacePage::navigationDisplayRequested);
+    page.refresh();
+    page.setActive(false);
+    QVERIFY(!page.inventoryDiagnostic().value("state_fresh").toBool());
+    const QString marker = "::dockpipe-focus::widget-launch\r\n";
+    emit sessions.sessionOutput("session", marker);
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(focus.size(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(focus.size(), 1, 10000);
+    QCOMPARE(focus.first().at(0).toString(), QString("recent"));
+    QCOMPARE(focus.first().at(3).toString(), QString("notes"));
+
+    page.setActive(true);
+    page.setActive(false);
+    emit sessions.sessionOutput("session", marker);
+    emit sessions.sessionStopped("session", 0, QProcess::NormalExit);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.inventoryDiagnostic().value("snapshot_busy").toBool(), 10000);
+    QVERIFY(page.inventoryDiagnostic().value("state_fresh").toBool());
+    QCOMPARE(focus.size(), 1);
+}
+
 void PackageSurfaceTest::focusRequestsRequireTheCurrentDisplayLaunch()
 {
     SessionManager sessions;
@@ -602,6 +715,7 @@ void PackageSurfaceTest::focusRequestsRequireTheCurrentDisplayLaunch()
     page.expectLaunch("example-create", "widget-launch", "session");
     auto widget = notes;
     widget["id"] = "recent";
+    notes["launch_id"] = "widget-launch";
     widget["launch_id"] = "widget-launch";
     widget["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
     event["resources"] = QJsonArray{notes, widget};
@@ -829,6 +943,19 @@ int main(int argc, char **argv)
 {
     if (argc > 2 && QByteArray(argv[1]) == "--workflow-file") {
         const QByteArray workflow(argv[2]);
+        if (workflow == "focus-inventory") {
+            auto event = snapshot();
+            auto notes = event["resources"].toArray().first().toObject();
+            notes["id"] = "notes";
+            notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:100"}};
+            auto widget = notes;
+            widget["id"] = "recent";
+            widget["launch_id"] = "widget-launch";
+            widget["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
+            event["resources"] = QJsonArray{notes, widget};
+            emitEvent(event);
+            return 0;
+        }
         if (workflow == "delayed")
             QThread::msleep(200);
         if (workflow == "wait") {

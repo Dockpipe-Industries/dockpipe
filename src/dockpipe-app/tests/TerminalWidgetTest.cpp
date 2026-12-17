@@ -286,7 +286,14 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
     QVERIFY(!id.isEmpty());
     QTRY_VERIFY(hub.running(id));
     QTRY_VERIFY_WITH_TIMEOUT(terminal->property("terminalRendererReady").toBool(), 10000);
+    draft->setFocus();
+    QTRY_COMPARE(host.focusWidget(), draft);
     QVERIFY(terminal->focusSessionInput());
+    {
+        auto *renderer = terminal->findChild<QWebEngineView *>("terminalDisplay");
+        QVERIFY(renderer);
+        QTRY_VERIFY(host.focusWidget() == renderer || renderer->isAncestorOf(host.focusWidget()));
+    }
     QCOMPARE(hub.sessionIds(), QStringList({id}));
     const auto readOutput = [&](const QString &name) {
         QFile file(directory.filePath(name));
@@ -317,7 +324,14 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
     const int availableWidth = restoredSizes.first() + restoredSizes.last();
     QCOMPARE(terminal->width(), qRound(availableWidth * sideShare));
     QCOMPARE(terminal->sessionId(), id);
+    draft->setFocus();
+    QTRY_COMPARE(host.focusWidget(), draft);
     QVERIFY(terminal->focusSessionInput());
+    {
+        auto *renderer = terminal->findChild<QWebEngineView *>("terminalDisplay");
+        QVERIFY(renderer);
+        QTRY_VERIFY(host.focusWidget() == renderer || renderer->isAncestorOf(host.focusWidget()));
+    }
     QVERIFY(hub.send(id, report.arg("returned.txt")));
     QTRY_COMPARE_WITH_TIMEOUT(readOutput("returned.txt"), expected, 5000);
 

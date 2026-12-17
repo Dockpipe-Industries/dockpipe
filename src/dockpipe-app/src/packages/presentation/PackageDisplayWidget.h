@@ -22,6 +22,8 @@ public:
     ~PackageDisplayWidget() override;
     void setDisplay(const PackageDisplayMeta &display);
     bool matchesProcess(const QString &id, qint64 pid, const QString &startToken) const;
+    /// Request focus for the visible attached X11 process, or return it to hostTarget.
+    /// Return false if unsupported, detached, stale or the request fails.
     bool focusProcessDisplay(QWidget *hostTarget = nullptr);
     void clearDisplay();
     void requestClose();

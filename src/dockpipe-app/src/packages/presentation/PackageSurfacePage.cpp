@@ -159,10 +159,14 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     });
     connect(&m_sessions, &SessionManager::sessionOutput, this, &PackageSurfacePage::receiveOutput);
     connect(&m_sessions, &SessionManager::sessionFailed, this, [this](const QString &id, const QString &error) {
+        if (id == m_pendingFocusSession)
+            m_pendingFocusSession.clear();
         m_displayLaunches.remove(id);
         failOperation(id, error);
     });
     connect(&m_sessions, &SessionManager::sessionStopped, this, [this](const QString &id, int code, QProcess::ExitStatus status) {
+        if (id == m_pendingFocusSession)
+            m_pendingFocusSession.clear();
         m_displayLaunches.remove(id);
         finishOperation(id, code == 0 && status == QProcess::NormalExit);
         if (id == m_snapshotId) {
@@ -269,6 +273,8 @@ void PackageSurfacePage::setActive(bool active)
     }
     if (active && !m_active && m_preferredResourceId.isEmpty() && selectedResource().isEmpty())
         m_selectInitialResource = true;
+    if (active)
+        m_pendingFocusSession.clear();
     m_active = active;
     updateActions();
     if (active && isVisible()) {
@@ -463,8 +469,15 @@ QString PackageSurfacePage::navigationResourceId() const
 
 void PackageSurfacePage::focusNavigationDisplay()
 {
-    if (m_navigationDisplay && m_active && m_stateFresh && m_navigationDisplay->isVisible())
-        m_navigationDisplay->focusProcessDisplay();
+    if (!m_active || !isVisible())
+        return;
+    auto *display = m_navigationDisplay && m_navigationDisplay->isVisible() ? m_navigationDisplay : m_display;
+    if (m_stateFresh && display->isVisible() && display->focusProcessDisplay())
+        return;
+    if (m_resourceSelector->isVisible() && m_resourceSelector->isEnabled())
+        m_resourceSelector->setFocus(Qt::ShortcutFocusReason);
+    else if (m_menuBar->isVisible() && m_menuBar->isEnabled())
+        m_menuBar->setFocus(Qt::ShortcutFocusReason);
 }
 
 void PackageSurfacePage::openFromNavigation()
@@ -525,19 +538,30 @@ bool PackageSurfacePage::supportsWorkflow(const QString &workflowId) const
     return matchingProviders == 1;
 }
 
-bool PackageSurfacePage::prepareLaunchContext(Context &invocation, QString &error) const
+bool PackageSurfacePage::prepareLaunchContext(const QVector<ResolverMeta> &providers, Context &invocation,
+                                              QString &surfaceId, QString &error)
 {
-    if (!supportsWorkflow(invocation.workflow)) {
-        error = tr("The installed package launch action is ambiguous or unavailable.");
-        return false;
-    }
-    for (const auto &contribution : m_providers) {
-        for (const auto &action : contribution.surface.actions) {
-            if (action.scope == "surface" && action.workflowId == invocation.workflow)
-                return SurfaceLaunchEnvironment::apply(invocation, action, contribution.surface.packageRoot, error);
+    surfaceId.clear();
+    const PackageSurfaceActionMeta *match = nullptr;
+    const PackageSurfaceMeta *owner = nullptr;
+    for (const auto &provider : providers) {
+        for (const auto &action : provider.surface.actions) {
+            if (action.scope != "surface" || action.workflowId.isEmpty() || action.workflowId != invocation.workflow)
+                continue;
+            if (match) {
+                error = tr("The installed package launch action is ambiguous or unavailable.");
+                return false;
+            }
+            match = &action;
+            owner = &provider.surface;
         }
     }
-    return false;
+    if (!match)
+        return true;
+    if (!SurfaceLaunchEnvironment::apply(invocation, *match, owner->packageRoot, error))
+        return false;
+    surfaceId = owner->id;
+    return true;
 }
 
 void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId)
@@ -552,6 +576,7 @@ void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &
     if (!contextId.isEmpty() && !launchId.isEmpty() && !navigationResourceId().isEmpty()
         && supportsWorkflow(workflowId))
         m_displayLaunches.insert(contextId, launchId);
+    m_pendingFocusSession.clear();
     m_expectedLaunchId = launchId;
     m_displayReadyReceived = false;
     m_selectInitialResource = false;
@@ -673,23 +698,44 @@ void PackageSurfacePage::runWorkflow(const QString &file, const QString &action,
         finishOperation(context.id, false);
 }
 
-void PackageSurfacePage::requestDisplayFocus(const QString &launch, const QString &text)
+void PackageSurfacePage::requestDisplayFocus(const QString &session, const QString &text)
 {
-    if (!m_navigationDisplay || !m_stateFresh || m_actionBusy || !m_expectedLaunchId.isEmpty())
+    const QString launch = m_displayLaunches.value(session);
+    if (launch.isEmpty() || !m_navigationDisplay || m_actionBusy || !m_expectedLaunchId.isEmpty())
         return;
-    // SessionManager delivers complete lines. Only accept this launch's
-    // exact marker and never interpret workflow output as an action or path.
     const QString marker = QStringLiteral("::dockpipe-focus::") + launch;
     if (!text.contains(marker))
         return;
+    const auto lines = text.split('\n');
+    if (!lines.contains(marker) && !lines.contains(marker + '\r'))
+        return;
+
+    if (!m_active && (!m_stateFresh || !m_pendingFocusSession.isEmpty()) && !m_workdir.isEmpty() && provider()) {
+        // Keep only the latest gesture. An interrupted poll may still be stopping.
+        const bool needsRefresh = m_pendingFocusSession.isEmpty();
+        m_pendingFocusSession = session;
+        if (needsRefresh)
+            refreshInventory();
+        return;
+    }
+    focusCurrentDisplay(session);
+}
+
+void PackageSurfacePage::focusCurrentDisplay(const QString &session)
+{
+    const QString launch = m_displayLaunches.value(session);
     const QString target = navigationResourceId();
-    if (target.isEmpty() || !text.split('\n').contains(marker))
+    if (launch.isEmpty() || target.isEmpty() || !m_navigationDisplay || !m_stateFresh
+        || m_actionBusy || !m_expectedLaunchId.isEmpty())
         return;
     for (const auto &resource : m_resources) {
         if (resource.launchId != launch || resource.displayProcessId <= 0)
             continue;
 
-        if (resource.id != target) {
+        // A dashboard widget and its navigation window can share a launch.
+        if (m_active != (resource.id == target))
+            continue;
+        if (!m_active) {
             emit navigationDisplayRequested(resource.id, resource.displayProcessId, resource.displayStartToken, target);
             return;
         }
@@ -699,7 +745,7 @@ void PackageSurfacePage::requestDisplayFocus(const QString &launch, const QStrin
         QWidget *hostTarget = m_menuBar;
         if (m_resourceSelector->isVisible())
             hostTarget = m_resourceSelector;
-        if (m_active && m_navigationDisplay->isVisible() && selectedResource() == target
+        if (m_navigationDisplay->isVisible() && selectedResource() == target
             && m_navigationDisplay->matchesProcess(target, resource.displayProcessId, resource.displayStartToken)
             && m_navigationDisplay->focusProcessDisplay(hostTarget))
             hostTarget->setFocus(Qt::ShortcutFocusReason);
@@ -726,7 +772,7 @@ void PackageSurfacePage::receiveOutput(const QString &id, const QString &text)
                 refreshInventory();
             }
         }
-        requestDisplayFocus(launch, text);
+        requestDisplayFocus(id, text);
         return;
     }
     if ((id != m_snapshotId || !m_snapshotBusy) && (id != m_actionId || !m_actionBusy))
@@ -777,6 +823,9 @@ void PackageSurfacePage::failOperation(const QString &id, const QString &message
         return;
     m_failures[id] = message;
     if (id == m_snapshotId) {
+        // Cancel only the gesture that belonged to this snapshot. A new
+        // gesture can arrive while the failed session is stopping.
+        m_navigationPending = false;
         recordInventoryTransition("snapshot-failed");
         m_stateFresh = false;
         emit instanceStatesObserved({}, 0);
@@ -816,7 +865,8 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
     m_pending.remove(id);
     updateActions();
     if (snapshot) {
-        finishNavigation();
+        if (!m_failures.contains(id))
+            finishNavigation();
         if (m_stateFresh && m_providers.size() == 1)
             emit instanceStatesObserved(m_snapshotInstanceStates, m_snapshotStartedAt);
         else
@@ -824,6 +874,12 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
         if (m_processOnlySnapshot && m_active)
             QTimer::singleShot(0, this, &PackageSurfacePage::refresh);
         m_processOnlySnapshot = false;
+        if (!m_pendingFocusSession.isEmpty() && !m_inventoryRefreshPending) {
+            const QString session = m_pendingFocusSession;
+            m_pendingFocusSession.clear();
+            if (!m_active && m_stateFresh)
+                focusCurrentDisplay(session);
+        }
     } else {
         refresh();
     }
@@ -831,6 +887,7 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
 
 void PackageSurfacePage::cancelOperations()
 {
+    m_pendingFocusSession.clear();
     m_displayLaunches.clear();
     m_navigationPending = false;
     m_inventoryRefreshPending = false;
