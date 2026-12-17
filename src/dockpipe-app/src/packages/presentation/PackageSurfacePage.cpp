@@ -765,9 +765,11 @@ void PackageSurfacePage::receiveOutput(const QString &id, const QString &text)
                 return;
             }
         }
-        if (launch == m_expectedLaunchId && !m_displayReadyReceived && m_active && isVisible()) {
+        if (launch == m_expectedLaunchId && !m_displayReadyReceived && m_active && isVisible()
+            && text.contains("::dockpipe-display-ready::")) {
             const QString marker = "::dockpipe-display-ready::" + launch;
-            if (text.contains(marker) && text.split('\n').contains(marker)) {
+            const auto lines = text.split('\n');
+            if (lines.contains(marker) || lines.contains(marker + '\r')) {
                 m_displayReadyReceived = true;
                 refreshInventory();
             }

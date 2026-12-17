@@ -630,6 +630,10 @@ void PackageSurfaceTest::readinessRefreshesOnlyThePendingDisplayOnce()
     page.expectLaunch("example-notes", "second", "other");
     emit sessions.sessionOutput("session", marker);
     QCOMPARE(requests(), 1);
+    emit sessions.sessionOutput("other", "log ::dockpipe-display-ready::second\r\n");
+    QCOMPARE(requests(), 1);
+    emit sessions.sessionOutput("other", "::dockpipe-display-ready::second\r\n");
+    QCOMPARE(requests(), 2);
     emit sessions.sessionOutput("other", "::dockpipe-display-ready::second\n");
     QCOMPARE(requests(), 2);
 }
