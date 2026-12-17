@@ -23,7 +23,7 @@ require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-webauthn/webauthn v0.18.2
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
