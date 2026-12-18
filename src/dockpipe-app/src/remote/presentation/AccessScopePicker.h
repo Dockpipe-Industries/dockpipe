@@ -1,8 +1,7 @@
 #pragma once
 
-#include "DockpipeChoices.h"
+#include "AccessChoiceCatalog.h"
 #include "InventoryListPresentation.h"
-#include "RemoteCommand.h"
 #include "RemoteFeatureClient.h"
 
 #include <QComboBox>
@@ -12,7 +11,6 @@
 #include <QHBoxLayout>
 #include <QHash>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -21,38 +19,6 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <utility>
-
-class AccessChoiceCatalog final : public QObject {
-public:
-    explicit AccessChoiceCatalog(QObject *parent) : QObject(parent), m_command(this)
-    {
-        const auto binary = DockpipeChoices::operatorDockpipeBinary();
-        if (!binary.isEmpty()) {
-            m_command.run(binary, {"remote", "access-choices", "--auth", "never"},
-                          [this](bool ok, const QByteArray &output) {
-                if (ok)
-                    m_catalogs = QJsonDocument::fromJson(output).array();
-            });
-        }
-    }
-
-    bool loading() const { return m_command.busy(); }
-
-    QJsonObject machine(const QString &node, const QString &fingerprint) const
-    {
-        for (const auto &entry : m_catalogs) {
-            const auto catalog = entry.toObject();
-            const auto target = catalog.value("target").toObject();
-            if (target.value("node").toString() == node && target.value("fingerprint").toString() == fingerprint)
-                return catalog;
-        }
-        return {};
-    }
-
-private:
-    RemoteCommand m_command;
-    QJsonArray m_catalogs;
-};
 
 class AccessScopePicker final : public QWidget {
 public:
@@ -107,6 +73,23 @@ public:
         refresh();
     }
 
+    void selectAllResources()
+    {
+        if (!selectsStartingFolders())
+            m_mode->setCurrentIndex(m_mode->findData(QStringLiteral("all")));
+    }
+
+    bool hasPublishedChoices() const
+    {
+        const auto destination = m_destination();
+        return m_catalog && !choices(m_catalog->machine(destination.first, destination.second)).isEmpty();
+    }
+
+    bool exceedsLimit() const
+    {
+        return (selectsStartingFolders() || isLimited()) && m_selection.size() > 32;
+    }
+
     bool isLimited() const
     {
         return m_mode->currentData().toString() == QStringLiteral("limit");
@@ -118,6 +101,9 @@ public:
             grant.insert("scope", "all");
             return true;
         }
+
+        if (exceedsLimit())
+            return false;
 
         const bool hasSelection = !m_selection.isEmpty();
         if (hasSelection && m_selectionDestination != m_destination())

@@ -95,6 +95,7 @@ const usage = `dockpipe remote <command> [options]
           [--expected-container <full-id>]        Required exact reviewed resource for container retirement
   features-config [--request <json-file|-> | --terminal-home]
                                                  Inspect or configure worker-local feature permissions
+  enable-local-worker --node <name>              Enable a paired local worker without adding resource grants
   terminal --request <intent-file>              Private interactive terminal NDJSON transport
   terminal-status --request <reference-file>    Inspect the captured terminal session
   terminal-close --request <reference-file>     Request closure of the captured terminal session
@@ -519,6 +520,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 			return inspectFeature(ctx, root, *activationRequest, command == "feature-cancel")
 		case "feature-reconcile":
 			return reconcileFeature(ctx, root, *activationRequest, *recoveryChoice, *expectedContainer)
+		case "enable-local-worker":
+			return enableLocalWorker(ctx, root, *node)
 		case "features-config":
 			if *terminalHome {
 				return configureWorkerFeatures(ctx, root, "", true)

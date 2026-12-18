@@ -6223,6 +6223,21 @@ Start a workflow from the editor to follow it here.</translation>
     </message>
 </context>
 <context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (optional)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (required)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Error: %1</translation>
+    </message>
+</context>
+<context>
     <name>GitCommitGraphDelegate</name>
     <message>
         <location filename="../src/git/presentation/GitCommitGraphDelegate.cpp" line="+146"/>
@@ -7493,6 +7508,151 @@ Upstream: %3
         <location line="+1"/>
         <source>Your language is saved. Reopen Dockpipe manually to apply it.</source>
         <translation>Your language is saved. Reopen Dockpipe manually to apply it.</translation>
+    </message>
+</context>
+<context>
+    <name>LocalWorkerDialog</name>
+    <message>
+        <location filename="../src/remote/presentation/LocalWorkerDialog.cpp" line="+15"/>
+        <source>Enable this computer as a worker</source>
+        <translation>Enable this computer as a worker</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>This computer manages %1. It can also run a background worker. Existing permissions stay in place. New workers start without file, shell or workflow access.</source>
+        <translation>This computer manages %1. It can also run a background worker. Existing permissions stay in place. New workers start without file, shell or workflow access.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>&amp;Worker name</source>
+        <translation>&amp;Worker name</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Continue</source>
+        <translation>Continue</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Connect your registered security key and retry.</source>
+        <translation>Connect your registered security key and retry.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>This computer is paired. Enable its worker and install the background service?</source>
+        <translation>This computer is paired. Enable its worker and install the background service?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+78"/>
+        <source>Enable worker</source>
+        <translation>Enable worker</translation>
+    </message>
+    <message>
+        <location line="-76"/>
+        <source>Open pairing for 15 minutes and request approval here. You’ll confirm with your security key before installation.</source>
+        <translation>Open pairing for 15 minutes and request approval here. You’ll confirm with your security key before installation.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Start pairing</source>
+        <translation>Start pairing</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Could not finish this step. %1</source>
+        <translation>Could not finish this step. %1</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Enter a worker name.</source>
+        <translation>Enter a worker name.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Opening pairing…</source>
+        <translation>Opening pairing…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting for the local pairing request…</source>
+        <translation>Waiting for the local pairing request…</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Pairing confirmed. Enable the local worker and install its service?</source>
+        <translation>Pairing confirmed. Enable the local worker and install its service?</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Pairing did not finish. Check the network address and retry with the same name.</source>
+        <translation>Pairing did not finish. Check the network address and retry with the same name.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Retry pairing</source>
+        <translation>Retry pairing</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+19"/>
+        <source>Check again</source>
+        <translation>Check again</translation>
+    </message>
+    <message>
+        <location line="-17"/>
+        <source>Checking the request against this broker…</source>
+        <translation>Checking the request against this broker…</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Both sides show %1 for %2. Approve this computer with your security key?</source>
+        <translation>Both sides show %1 for %2. Approve this computer with your security key?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approve with security key</source>
+        <translation>Approve with security key</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>No matching worker request on this broker. No access was granted.</source>
+        <translation>No matching worker request on this broker. No access was granted.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Waiting for security key approval…</source>
+        <translation>Waiting for security key approval…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Waiting for this computer to confirm pairing…</source>
+        <translation>Waiting for this computer to confirm pairing…</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Checking the approved worker identity…</source>
+        <translation>Checking the approved worker identity…</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Retry installation</source>
+        <translation>Retry installation</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Installing the worker service…</source>
+        <translation>Installing the worker service…</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Worker startup requested. Use Manage access to enable Terminal separately. Review device permissions before granting access.</source>
+        <translation>Worker startup requested. Use Manage access to enable Terminal separately. Review device permissions before granting access.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Done</source>
+        <translation>Done</translation>
     </message>
 </context>
 <context>
@@ -12471,7 +12631,7 @@ Operation: %6</translation>
 <context>
     <name>RemoteWidget</name>
     <message>
-        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+135"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+381"/>
         <location line="+21"/>
         <source>Show details</source>
         <translation>Show details</translation>
@@ -12487,14 +12647,15 @@ Operation: %6</translation>
         <translation>Hide details</translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location filename="../src/remote/presentation/PairingAccessDialog.cpp" line="+82"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+79"/>
         <location line="+36"/>
-        <location line="+1397"/>
+        <location line="+1462"/>
         <source>Machines</source>
         <translation>Machines</translation>
     </message>
     <message>
-        <location line="-1432"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="-1497"/>
         <source>Pairing and access relationships · Connection health is not checked here</source>
         <translation>Pairing and access relationships · Connection health is not checked here</translation>
     </message>
@@ -12505,24 +12666,24 @@ Operation: %6</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1417"/>
+        <location line="+1482"/>
         <source>Machine setup</source>
         <translation>Machine setup</translation>
     </message>
     <message>
-        <location line="-1397"/>
+        <location line="-1462"/>
         <source>Manage trusted computers and workflow access.</source>
         <translation>Manage trusted computers and workflow access.</translation>
     </message>
     <message>
         <location line="+2"/>
         <location line="+62"/>
-        <location line="+222"/>
+        <location line="+228"/>
         <source>Add machine</source>
         <translation>Add machine</translation>
     </message>
     <message>
-        <location line="-273"/>
+        <location line="-279"/>
         <source>Canvas</source>
         <translation>Canvas</translation>
     </message>
@@ -12548,12 +12709,12 @@ Operation: %6</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+619"/>
+        <location line="+638"/>
         <source>Connection settings</source>
         <translation>Connection settings</translation>
     </message>
     <message>
-        <location line="-607"/>
+        <location line="-626"/>
         <source>Remote connection</source>
         <translation>Remote connection</translation>
     </message>
@@ -12563,7 +12724,7 @@ Operation: %6</translation>
         <translation>Loading connection details…</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+21"/>
         <source>Remove broker service…</source>
         <translation>Remove broker service…</translation>
     </message>
@@ -12588,14 +12749,14 @@ Operation: %6</translation>
         <translation>Loading machines…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../src/remote/presentation/PairingAccessDialog.cpp" line="+9"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+10"/>
         <location line="+248"/>
-        <location line="+1397"/>
         <source>Machine</source>
         <translation>Machine</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="-248"/>
         <source>Access</source>
         <translation>Access</translation>
     </message>
@@ -12631,34 +12792,34 @@ Operation: %6</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1387"/>
+        <location line="+1452"/>
         <source>Paired</source>
         <translation>Paired</translation>
     </message>
     <message>
-        <location line="-1386"/>
+        <location line="-1451"/>
         <source>Invitations</source>
         <translation>Invitations</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1393"/>
+        <location line="+1458"/>
         <source>Access removed</source>
         <translation>Access removed</translation>
     </message>
     <message>
-        <location line="-1390"/>
+        <location line="-1455"/>
         <source>Refresh to load managed machines.</source>
         <translation>Refresh to load managed machines.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+2257"/>
+        <location line="+2124"/>
         <source>Select a machine to view its settings.</source>
         <translation>Select a machine to view its settings.</translation>
     </message>
     <message>
-        <location line="-2253"/>
+        <location line="-2120"/>
         <source>Configure this computer…</source>
         <translation>Configure this computer…</translation>
     </message>
@@ -12720,20 +12881,20 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+8"/>
-        <location line="+718"/>
+        <location line="+777"/>
         <source>Set up remote access…</source>
         <translation>Set up remote access…</translation>
     </message>
     <message>
-        <location line="-698"/>
+        <location line="-757"/>
         <location line="+172"/>
-        <location line="+478"/>
+        <location line="+537"/>
         <location line="+452"/>
         <source>← Machines</source>
         <translation>← Machines</translation>
     </message>
     <message>
-        <location line="-1080"/>
+        <location line="-1139"/>
         <source>Add another computer</source>
         <translation>Add another computer</translation>
     </message>
@@ -12749,12 +12910,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1129"/>
+        <location line="+1188"/>
         <source>Start pairing</source>
         <translation>Start pairing</translation>
     </message>
     <message>
-        <location line="-1124"/>
+        <location line="-1183"/>
         <source>Connect this computer instead</source>
         <translation>Connect this computer instead</translation>
     </message>
@@ -12780,12 +12941,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1357"/>
+        <location line="+1426"/>
         <source>Review request</source>
         <translation>Review request</translation>
     </message>
     <message>
-        <location line="-1353"/>
+        <location line="-1422"/>
         <source>Check again</source>
         <translation>Check again</translation>
     </message>
@@ -12820,14 +12981,14 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Expires</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+1037"/>
-        <location line="+455"/>
+        <location filename="../src/remote/presentation/PairingAccessDialog.cpp" line="+94"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+5"/>
+        <location line="+1096"/>
         <source>Approve with security key</source>
         <translation>Approve with security key</translation>
     </message>
     <message>
-        <location line="-1491"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="-1095"/>
         <source>Deny request</source>
         <translation>Deny request</translation>
     </message>
@@ -12843,12 +13004,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+13"/>
-        <location line="+154"/>
+        <location line="+165"/>
         <source>Done</source>
         <translation>Done</translation>
     </message>
     <message>
-        <location line="-141"/>
+        <location line="-152"/>
         <source>1 of 3 · Prepare</source>
         <translation>1 of 3 · Prepare</translation>
     </message>
@@ -12869,12 +13030,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+31"/>
-        <location line="+932"/>
+        <location line="+991"/>
         <source>Connect to a network</source>
         <translation>Connect to a network</translation>
     </message>
     <message>
-        <location line="-930"/>
+        <location line="-989"/>
         <source>Enter the address from the person who manages the network.</source>
         <translation>Enter the address from the person who manages the network.</translation>
     </message>
@@ -12909,7 +13070,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Request pairing</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+26"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>Waiting for approval. Compare the code below on the managing computer.</translation>
     </message>
@@ -12920,22 +13081,22 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+4"/>
-        <location line="+14"/>
+        <location line="+19"/>
         <source>Enable Terminal</source>
         <translation>Enable Terminal</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+254"/>
         <source>Could not remove %1. Its entry is unchanged. See details below.</source>
         <translation>Could not remove %1. Its entry is unchanged. See details below.</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+77"/>
         <source>Replace this background service&apos;s configuration with the current Dockpipe installation and restart it? This replaces custom service settings and interrupts active remote work. Pairing and remote-access settings are preserved.</source>
         <translation>Replace this background service&apos;s configuration with the current Dockpipe installation and restart it? This replaces custom service settings and interrupts active remote work. Pairing and remote-access settings are preserved.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+69"/>
         <source>Starting the background worker service…</source>
         <translation>Starting the background worker service…</translation>
     </message>
@@ -12975,7 +13136,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>remote.example.com</translation>
     </message>
     <message>
-        <location line="-437"/>
+        <location line="-485"/>
         <source>Install and start the worker service?</source>
         <translation>Install and start the worker service?</translation>
     </message>
@@ -13050,7 +13211,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Remove worker…</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+54"/>
         <source>Broker settings saved. The connection service is not installed.</source>
         <translation>Broker settings saved. The connection service is not installed.</translation>
     </message>
@@ -13070,7 +13231,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Install worker service…</translation>
     </message>
     <message>
-        <location line="+265"/>
+        <location line="+303"/>
         <source>Public hostname (if required)</source>
         <translation>Public hostname (if required)</translation>
     </message>
@@ -13081,12 +13242,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1128"/>
+        <location line="+912"/>
         <source>Install provider…</source>
         <translation>Install provider…</translation>
     </message>
     <message>
-        <location line="-1116"/>
+        <location line="-900"/>
         <source>Check connection</source>
         <translation>Check connection</translation>
     </message>
@@ -13156,7 +13317,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Set up connection</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+47"/>
         <source>Working…</source>
         <translation>Working…</translation>
     </message>
@@ -13211,7 +13372,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Remote access lock status unavailable: %1</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+15"/>
         <source>Remote access lock status unavailable. Open Settings &gt; Security for details.</source>
         <translation>Remote access lock status unavailable. Open Settings &gt; Security for details.</translation>
     </message>
@@ -13261,14 +13422,14 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> and </translation>
     </message>
     <message>
-        <location line="-520"/>
-        <location line="+539"/>
+        <location line="-530"/>
+        <location line="+549"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>Couldn&apos;t check requests. Use Check for requests to retry.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+536"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+538"/>
         <source>Couldn&apos;t check for requests. Choose Check again to retry.</source>
         <translation>Couldn&apos;t check for requests. Choose Check again to retry.</translation>
     </message>
@@ -13303,7 +13464,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Review connection requests (%1)</translation>
     </message>
     <message>
-        <location line="+295"/>
+        <location line="+73"/>
         <source>Verify this machine</source>
         <translation>Verify this machine</translation>
     </message>
@@ -13321,17 +13482,33 @@ Approve only if you can verify it on that machine.</source>
 Approve only if you can verify it on that machine.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+11"/>
         <source>Request from %1 denied.</source>
         <translation>Request from %1 denied.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-17"/>
+        <location line="+21"/>
         <source>%1 is paired</source>
         <translation>%1 is paired</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="-57"/>
+        <source>Enable this computer as a worker in Network settings or pair another computer first.</source>
+        <translation>Enable this computer as a worker in Network settings or pair another computer first.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Dockpipe is unavailable. Check the CLI and retry.</source>
+        <translation>Dockpipe is unavailable. Check the CLI and retry.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Approval did not finish. Your choices are preserved. Check your key and retry.</source>
+        <translation>Approval did not finish. Your choices are preserved. Check your key and retry.</translation>
+    </message>
+    <message>
+        <location line="+110"/>
         <source>Add provider…</source>
         <translation>Add provider…</translation>
     </message>
@@ -13356,17 +13533,17 @@ Approve only if you can verify it on that machine.</translation>
         <translation>Setup opens a terminal for browser sign-in and checks your connection. When it finishes, choose Check connection.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+22"/>
         <source>Connection details unavailable. Update the CLI if it does not support remote info.</source>
         <translation>Connection details unavailable. Update the CLI if it does not support remote info.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Connection address unavailable.</source>
         <translation>Connection address unavailable.</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+130"/>
         <source>Set up a connection before adding another computer.</source>
         <translation>Set up a connection before adding another computer.</translation>
     </message>
@@ -13472,24 +13649,29 @@ This machine is no longer in the available inventory.</source>
 This machine is no longer in the available inventory.</translation>
     </message>
     <message>
-        <location line="-1965"/>
+        <location line="-1832"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>Enter a valid remote address starting with https://.</translation>
     </message>
     <message>
-        <location line="-377"/>
-        <location line="+617"/>
+        <location line="-390"/>
+        <source>Enable this computer as a worker…</source>
+        <translation>Enable this computer as a worker…</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+638"/>
         <source>Update connection service…</source>
         <translation>Update connection service…</translation>
     </message>
     <message>
-        <location line="-616"/>
-        <location line="+616"/>
+        <location line="-637"/>
+        <location line="+637"/>
         <source>Update work service…</source>
         <translation>Update work service…</translation>
     </message>
     <message>
-        <location line="-372"/>
+        <location line="-393"/>
         <source>In Dockpipe, open connection setup for that computer, select Connect this computer, then enter this address and request pairing.</source>
         <translation>In Dockpipe, open connection setup for that computer, select Connect this computer, then enter this address and request pairing.</translation>
     </message>
@@ -13509,7 +13691,7 @@ This machine is no longer in the available inventory.</translation>
         <translation>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+95"/>
         <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
         <translation>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</translation>
     </message>
@@ -13520,7 +13702,7 @@ This machine is no longer in the available inventory.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+8"/>
+        <location line="+13"/>
         <source>Start receiving work</source>
         <translation>Start receiving work</translation>
     </message>
@@ -13550,12 +13732,12 @@ This machine is no longer in the available inventory.</translation>
         <translation>Complete the administrator input approval on this Windows desktop.</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+122"/>
         <source>Connection settings · Service needs attention</source>
         <translation>Connection settings · Service needs attention</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+16"/>
         <source>The service that manages connections needs an update.</source>
         <translation>The service that manages connections needs an update.</translation>
     </message>
@@ -13656,7 +13838,7 @@ Dockpipe keeps pairing and remote settings for reinstall. Other registrations ar
 Dockpipe keeps pairing and remote settings for reinstall. Other registrations are unchanged.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>
 
 This computer already has a worker service. Installing a broker will give it both roles.</source>
@@ -13679,7 +13861,7 @@ This computer already has a broker service. Installing a worker will give it bot
         <translation>Install and start this service on this computer using the saved settings?</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+23"/>
         <source>The connection service change did not finish. Your pairing is preserved. See details before trying again.</source>
         <translation>The connection service change did not finish. Your pairing is preserved. See details before trying again.</translation>
     </message>
@@ -13689,7 +13871,17 @@ This computer already has a broker service. Installing a worker will give it bot
         <translation>The work service change did not finish. Your pairing is preserved. See details before trying again.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
+        <source>Worker setup</source>
+        <translation>Worker setup</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Dockpipe CLI is unavailable.</source>
+        <translation>Dockpipe CLI is unavailable.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Work service startup requested. On the computer that manages connections, look for this computer under Run on.</source>
         <translation>Work service startup requested. On the computer that manages connections, look for this computer under Run on.</translation>
     </message>
@@ -13820,17 +14012,17 @@ This computer already has a broker service. Installing a worker will give it bot
         <translation>Choose access…</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+127"/>
         <source>Broker enrollment is active.</source>
         <translation>Broker enrollment is active.</translation>
     </message>
     <message>
-        <location line="+172"/>
+        <location line="+176"/>
         <source>This request is no longer pending.</source>
         <translation>This request is no longer pending.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location filename="../src/remote/presentation/PairingAccessDialog.cpp" line="-136"/>
         <source>System monitoring</source>
         <translation>System monitoring</translation>
     </message>
@@ -13950,88 +14142,148 @@ This computer already has a broker service. Installing a worker will give it bot
         <translation>Run workflows</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+5"/>
         <source>Review access for %1</source>
         <translation>Review access for %1</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Match the verification code on %1.</source>
-        <translation>Match the verification code on %1.</translation>
+        <location line="+2"/>
+        <source>Match this code on %1    %2</source>
+        <translation>Match this code on %1    %2</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>Verification code %1</source>
-        <translation>Verification code %1</translation>
+        <location line="+27"/>
+        <source>Permission preset for current machine</source>
+        <translation>Permission preset for current machine</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Apply preset…</source>
+        <translation>Apply preset…</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Read-only</source>
+        <translation>Read-only</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Full access</source>
+        <translation>Full access</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Clear selection</source>
+        <translation>Clear selection</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>&amp;Machine</source>
-        <translation>&amp;Machine</translation>
+        <source>Refresh choices</source>
+        <translation>Refresh choices</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
+        <source>Presets replace this machine’s selection. All includes future resources the worker makes available.</source>
+        <translation>Presets replace this machine’s selection. All includes future resources the worker makes available.</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>The shell runs with the worker account’s permissions. Starting folders do not restrict it.</source>
+        <translation>The shell runs with the worker account’s permissions. Starting folders do not restrict it.</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Missing this computer? Open Network settings → Enable this computer as a worker, then reopen this review.</source>
+        <translation>Missing this computer? Open Network settings → Enable this computer as a worker, then reopen this review.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Fix next</source>
+        <translation>Fix next</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Waiting for security key approval…</source>
+        <translation>Waiting for security key approval…</translation>
+    </message>
+    <message>
+        <location line="+106"/>
+        <source>Select at most 32 resources for this permission.</source>
+        <translation>Select at most 32 resources for this permission.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Loading starting folders…</source>
+        <translation>Loading starting folders…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No starting folders available. Bring this worker online, enable Terminal and refresh choices, or clear Full terminal access.</source>
+        <translation>No starting folders available. Bring this worker online, enable Terminal and refresh choices, or clear Full terminal access.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Choose at least one starting folder.</source>
+        <translation>Choose at least one starting folder.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Choose resources for %1, select All, or clear this permission.</source>
+        <translation>Choose resources for %1, select All, or clear this permission.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Windows administrator input requires View desktop and Control desktop.</source>
+        <translation>Windows administrator input requires View desktop and Control desktop.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>%1 · This computer</source>
+        <translation>%1 · This computer</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source> (%1)</source>
+        <translation> (%1)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+14"/>
+        <source> · %1 to fix</source>
+        <translation> · %1 to fix</translation>
+    </message>
+    <message>
+        <location line="-2"/>
+        <source>Permissions selected: %1 · Machines: %2</source>
+        <translation>Permissions selected: %1 · Machines: %2</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source> · Select at most 64 machines.</source>
+        <translation> · Select at most 64 machines.</translation>
+    </message>
+    <message>
+        <location line="-270"/>
         <source>Apply to machines…</source>
         <translation>Apply to machines…</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <source>Runs with the worker account’s permissions. The selected folder only sets where the shell starts.</source>
-        <translation>Runs with the worker account’s permissions. The selected folder only sets where the shell starts.</translation>
-    </message>
-    <message>
-        <location line="+11"/>
+        <location line="+48"/>
         <source>%1 access on %2</source>
         <translation>%1 access on %2</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+26"/>
         <source>No paired machines</source>
         <translation>No paired machines</translation>
     </message>
     <message>
-        <location line="+0"/>
-        <source>Pair a destination machine before granting access to this device.</source>
-        <translation>Pair a destination machine before granting access to this device.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+29"/>
-        <source>Select the permissions to grant.</source>
-        <translation>Select the permissions to grant.</translation>
-    </message>
-    <message>
-        <location line="-25"/>
-        <source>Permission selection error</source>
-        <translation>Permission selection error</translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>%1 (%2)</source>
-        <translation>%1 (%2)</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>1 permission selected</source>
-        <translation>1 permission selected</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>%1 permissions selected</source>
-        <translation>%1 permissions selected</translation>
-    </message>
-    <message>
-        <location line="+60"/>
-        <source>Choose the allowed scope for %1 on %2.</source>
-        <translation>Choose the allowed scope for %1 on %2.</translation>
-    </message>
-    <message>
-        <location line="+60"/>
+        <location line="+36"/>
         <source>%1 is paired with the selected access. Return to that device to connect.</source>
         <translation>%1 is paired with the selected access. Return to that device to connect.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+20"/>
         <source>%1 is paired. Start the worker on that computer to receive workflows.</source>
         <translation>%1 is paired. Start the worker on that computer to receive workflows.</translation>
     </message>
@@ -14051,7 +14303,7 @@ This computer already has a broker service. Installing a worker will give it bot
         <translation>Setup opens a terminal for installation and browser sign-in, then configures your connection service. When it finishes, choose Check connection.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+88"/>
         <source>Manages connections and receives work</source>
         <translation>Manages connections and receives work</translation>
     </message>
@@ -14160,29 +14412,32 @@ Configured address: %2</source>
 Configured address: %2</translation>
     </message>
     <message>
-        <location line="-1477"/>
+        <location line="-1285"/>
         <source>Advanced</source>
         <translation>Advanced</translation>
     </message>
     <message>
-        <location line="+551"/>
+        <location line="+557"/>
         <source>The background service change did not finish.</source>
         <translation>The background service change did not finish.</translation>
     </message>
     <message>
-        <location line="-738"/>
+        <location line="-782"/>
         <source>The work service could not be updated.</source>
         <translation>The work service could not be updated.</translation>
     </message>
     <message>
+        <location line="-82"/>
         <source>Retry broker activation…</source>
         <translation>Retry broker activation…</translation>
     </message>
     <message>
+        <location line="+0"/>
         <source>Retry worker activation…</source>
         <translation>Retry worker activation…</translation>
     </message>
     <message>
+        <location line="-1"/>
         <source>Service activation is incomplete. Retry to finish the installation.</source>
         <translation>Service activation is incomplete. Retry to finish the installation.</translation>
     </message>
@@ -14265,6 +14520,13 @@ Configured address: %2</translation>
     <message>
         <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
         <translation>Use the arrow keys to select a resource, then press Enter to open its details.</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Panes</translation>
     </message>
 </context>
 <context>
@@ -17427,6 +17689,17 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
     </message>
 </context>
 <context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Navigate workspace. Current page %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Navigate…</translation>
+    </message>
+</context>
+<context>
     <name>WorkspacePackageManager</name>
     <message>
         <location filename="../src/packages/infrastructure/WorkspacePackageManager.cpp" line="+22"/>
@@ -17497,39 +17770,6 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Looking for the Cockpit download…</translation>
-    </message>
-</context>
-<context>
-    <name>ResponsivePanes</name>
-    <message>
-        <source>Panes</source>
-        <translation>Panes</translation>
-    </message>
-</context>
-<context>
-    <name>WorkspaceNavigationList</name>
-    <message>
-        <source>Navigate workspace. Current page %1</source>
-        <translation>Navigate workspace. Current page %1</translation>
-    </message>
-    <message>
-        <source>Navigate…</source>
-        <translation>Navigate…</translation>
-    </message>
-</context>
-<context>
-    <name>FormField</name>
-    <message>
-        <source>%1 (optional)</source>
-        <translation>%1 (optional)</translation>
-    </message>
-    <message>
-        <source>%1 (required)</source>
-        <translation>%1 (required)</translation>
-    </message>
-    <message>
-        <source>Error: %1</source>
-        <translation>Error: %1</translation>
     </message>
 </context>
 </TS>

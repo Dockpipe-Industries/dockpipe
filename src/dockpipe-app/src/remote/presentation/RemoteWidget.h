@@ -94,6 +94,9 @@ private:
     QPushButton *m_startPairing = nullptr;
     QPushButton *m_reviewPairing = nullptr;
     QString m_pairingEndpoint;
+    QString m_localWorkerName;
+    QPushButton *m_enableLocalWorker = nullptr;
+    void setupLocalWorker();
     QWidget *buildSetup();
     void showPage(int index);
     void updateActions();
@@ -114,7 +117,6 @@ private:
     void updateSetup();
     void run(const QStringList &arguments, RemoteCommand::Completion completion = {}, int timeoutMs = 150000,
              bool allowAuthentication = true);
-    QJsonArray reviewPairingAccess(const QString &name, const QString &code);
     void decidePairing(bool approve);
     ResourceCanvas *m_canvas = nullptr;
     QString m_localConnectionRole;

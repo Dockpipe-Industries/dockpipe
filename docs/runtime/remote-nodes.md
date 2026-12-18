@@ -602,6 +602,32 @@ On the phone, open **Pairing** in the sign-in header to continue a pending
 connection. Use **Check pairing** on that screen to check approval. The
 phone offers **Connect** after the owner approves it.
 
+### Use the broker computer as a worker
+
+In **Network settings**, select **Enable this computer as a worker**. On a new
+connection, check the name, start pairing, and confirm the matching request
+with your registered security key. Choose **Enable worker** to install the
+service. An existing approved local identity can skip pairing. The broker
+continues managing the network. A new worker starts without resource grants.
+
+The CLI equivalent after pairing is `dockpipe remote enable-local-worker --node <name>`
+followed by `dockpipe remote service --role worker`. The first command checks
+the local enrollment and refuses to reactivate stale feature permissions.
+Neither command authorizes workflow delivery or adds file or shell access.
+
+### Review a device’s access
+
+Choose a machine and apply a preset or select individual permissions.
+**Read-only** selects monitoring, desktop viewing and read permissions.
+**Full access** selects all permissions, including Windows administrator input.
+Review the selection before approving. **All** covers current and future
+resources made available by that worker. Full terminal access always needs
+an explicit starting folder. Clear it on machines without a published folder.
+Refresh choices after bringing a worker online. When copying permissions,
+choose folders, containers and workflows separately for each destination.
+**Fix next** jumps to incomplete selections. Failed approval keeps the draft
+in the open review. Closing the review discards it.
+
 To allow a host shell, enable Terminal on the destination computer, then
 choose **Full terminal access** and its starting folders in the pairing
 approval. The shell has the worker account's permissions. Existing pairings
