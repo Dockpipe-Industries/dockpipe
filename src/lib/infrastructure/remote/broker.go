@@ -21,15 +21,6 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
-type Enrollment struct {
-	SecretHash string    `json:"secret_hash"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	TokenHash  string    `json:"token_hash,omitempty"`
-	Revoked    bool      `json:"revoked"`
-	MachineKey string    `json:"machine_key,omitempty"`
-	GuestGrant string    `json:"guest_grant,omitempty"`
-}
-
 type BrokerState struct {
 	AccessPolicy       *contract.AccessPolicy                  `json:"access_policy,omitempty"`
 	Groups             map[string]contract.ConnectionGroup     `json:"groups,omitempty"`
@@ -239,13 +230,13 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
-	case bindingPath, desktopReadinessPath, "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
+	case bindingPath, desktopReadinessPath, "/v1/health", "/v1/edge-health", string(contract.GuestStatusPath), "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		limit = 1024
 	case "/v1/job-log-publish":
 		// The payload is a base64-encoded preview plus bounded job and session IDs.
 		limit = (contract.MaxLiveLog+2)/3*4 + 1024
 	case contract.DesktopAdministratorGrantPath, contract.DesktopAdministratorApprovalPath,
-		contract.DesktopAdministratorRelayTicketPath, contract.DesktopAdministratorServicePath, "/v1/pairing-request", "/v1/guest-grant", "/v1/guest-grant-revoke", "/v1/guest-enroll", "/v1/guest-release":
+		contract.DesktopAdministratorRelayTicketPath, contract.DesktopAdministratorServicePath, "/v1/pairing-request", string(contract.GuestGrantPath), string(contract.GuestGrantRevokePath), "/v1/guest-enroll", "/v1/guest-release":
 		limit = 4096
 	case "/v1/access-policy-preview", "/v1/access-policy-apply":
 		limit = contract.MaxAccessPolicyBody
@@ -417,7 +408,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		return nil, errors.New("connector maintenance pauses new workflow submissions")
 	}
 	switch path {
-	case "/v1/guest-grant", "/v1/guest-grant-revoke":
+	case string(contract.GuestGrantPath), string(contract.GuestGrantRevokePath):
 		return b.manageGuestGrant(path, raw)
 	case contract.TunnelPlanPath, contract.TunnelRecoverPath:
 		return b.tunnelRecovery(path, raw)
@@ -468,6 +459,8 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		return b.removeNode(raw)
 	case "/v1/pairing-open", "/v1/pairing-close", "/v1/pairings", "/v1/approve", "/v1/deny":
 		return b.pairingOperator(path, raw)
+	case string(contract.GuestStatusPath):
+		return b.guestStatus(raw)
 	case "/v1/nodes":
 		nodes := []contract.NodeStatus{}
 		for name, enrollment := range b.state.Nodes {
@@ -550,7 +543,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 			return nil, errors.New("node is not enrolled")
 		}
 		if node.GuestGrant != "" && request.BundleHash == "" {
-			return nil, errors.New("disposable guests only accept delivered workflows")
+			return nil, errors.New("guests only accept delivered workflows")
 		}
 		if request.Group != "" {
 			preview := contract.GroupPreview{WorkflowDelivery: request.BundleHash != "", GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}

@@ -326,8 +326,10 @@ Use the existing host-authorized guest enrollment contract. The paired host
 must have explicit provisioning and delegation authority. The guest produces
 its own identity and receives only the allowed grants. Reboot retains that
 identity. Recreating the guest requires a new identity. Preserve existing
-pairings and the ordinary physical pairing path. The current guest-enrollment
-implementation grants workflow delivery within a scoped run. Extend tested
+pairings and the ordinary physical pairing path. The [guest enrollment contract](../../../runtime/remote-nodes.md#enroll-guest-workflow-workers-through-their-host)
+supports an explicit single `persistent_node` for workflow delivery and locally
+enabled monitoring. Provisioning still needs to install the guest service and
+verify reconnect after login and replacement on recreation. Extend tested
 delegation where needed for guest tools rather than inferring authority from
 topology or from a host's ordinary workflow grant.
 
