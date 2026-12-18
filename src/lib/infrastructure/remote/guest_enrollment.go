@@ -15,15 +15,10 @@ func (b *Broker) validateGuestGrants() error {
 		return errors.New("stored guest grant capacity exceeded")
 	}
 	for id, grant := range b.state.GuestGrants {
-		if !contract.ValidPersistentGuest(grant.Run, grant.PersistentNode, grant.Limit) {
-			return errors.New("invalid stored persistent guest grant")
-		}
-
 		if !contract.ValidEdgeDigest(id) || !contract.ValidID(grant.Host) ||
-			!contract.ValidID(grant.Run) || len(grant.Run) > 48 ||
 			!contract.ValidEdgeDigest(grant.HostTokenHash) || remoteidentity.Fingerprint(grant.HostKey) == "" ||
-			grant.Limit < 1 || grant.Limit > 8 || grant.Remaining < 0 || grant.Remaining > grant.Limit ||
-			grant.LifetimeSeconds < 60 || grant.LifetimeSeconds > 3600 || grant.ExpiresAt.IsZero() {
+			!grant.originalRequest().ValidLimits() || grant.Remaining < 0 ||
+			grant.Remaining > grant.Limit || grant.ExpiresAt.IsZero() {
 			return errors.New("invalid stored guest grant")
 		}
 	}
@@ -73,16 +68,15 @@ func (b *Broker) enrollmentActive(enrollment Enrollment, now time.Time) bool {
 }
 
 func (b *Broker) manageGuestGrant(path string, raw []byte) (any, error) {
-	if path == "/v1/guest-grant-revoke" {
+	if path == string(contract.GuestGrantRevokePath) {
 		return b.releaseGuestGrant("", raw)
 	}
 
 	var request contract.GuestGrantRequest
-	if err := Decode(raw, &request); err != nil || !contract.ValidID(request.Run) || len(request.Run) > 48 ||
-		!contract.ValidPersistentGuest(request.Run, request.PersistentNode, request.Guests) ||
-		request.Guests < 1 || request.Guests > 8 || request.LifetimeSeconds < 60 || request.LifetimeSeconds > 3600 {
+	if err := Decode(raw, &request); err != nil || !request.ValidLimits() {
 		return nil, errors.New("invalid guest grant limits")
 	}
+
 	host, exists := b.state.Nodes[request.Host]
 	if !exists || host.Revoked || host.GuestGrant != "" || !contract.ValidEdgeDigest(host.TokenHash) ||
 		remoteidentity.Fingerprint(host.MachineKey) == "" {
@@ -96,13 +90,16 @@ func (b *Broker) manageGuestGrant(path string, raw []byte) (any, error) {
 			reclaimable[id] = struct{}{}
 			continue
 		}
-		if grant.Run == request.Run {
-			if grant.Host != request.Host || grant.Limit != request.Guests || grant.LifetimeSeconds != request.LifetimeSeconds ||
-				grant.PersistentNode != request.PersistentNode {
-				return nil, errors.New("run already binds a different guest grant")
-			}
-			return b.guestGrantReceipt(id, grant), nil
+
+		if grant.Run != request.Run {
+			continue
 		}
+
+		if grant.originalRequest() != request {
+			return nil, errors.New("run already binds a different guest grant")
+		}
+
+		return b.guestGrantReceipt(id, grant), nil
 	}
 
 	if request.PersistentNode != "" && b.nodeHasUnresolvedJobs(request.PersistentNode) {

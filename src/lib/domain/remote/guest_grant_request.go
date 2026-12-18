@@ -12,6 +12,13 @@ type GuestGrantRequest struct {
 	PersistentNode  string `json:"persistent_node,omitempty"`
 }
 
+func (request GuestGrantRequest) ValidLimits() bool {
+	return ValidID(request.Run) && len(request.Run) <= 48 &&
+		request.Guests >= 1 && request.Guests <= 8 &&
+		request.LifetimeSeconds >= 60 && request.LifetimeSeconds <= 3600 &&
+		ValidPersistentGuest(request.Run, request.PersistentNode, request.Guests)
+}
+
 func ValidPersistentGuest(run, node string, guests int) bool {
 	if node == "" {
 		return true

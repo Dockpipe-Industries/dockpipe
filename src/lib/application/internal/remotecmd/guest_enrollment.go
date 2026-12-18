@@ -68,7 +68,7 @@ func guestCommand(ctx context.Context, root, command, requestPath, id string) er
 		if !contract.ValidEdgeDigest(id) {
 			return errors.New("guest grant revocation requires an exact --id")
 		}
-		return endGuestGrant(ctx, client, "/v1/guest-grant-revoke", id)
+		return endGuestGrant(ctx, client, string(contract.GuestGrantRevokePath), id)
 	}
 
 	var request contract.GuestGrantRequest
@@ -76,7 +76,7 @@ func guestCommand(ctx context.Context, root, command, requestPath, id string) er
 		return err
 	}
 	var receipt contract.GuestGrantReceipt
-	if err := client.Call(ctx, "/v1/guest-grant", request, &receipt); err != nil {
+	if err := client.Call(ctx, string(contract.GuestGrantPath), request, &receipt); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(receipt)
@@ -176,7 +176,7 @@ func guestStatus(ctx context.Context, root, node string) error {
 	defer client.HTTP.CloseIdleConnections()
 
 	var status contract.GuestStatus
-	if err := client.Call(ctx, "/v1/guest-status", map[string]string{"node": node}, &status); err != nil {
+	if err := client.Call(ctx, string(contract.GuestStatusPath), map[string]string{"node": node}, &status); err != nil {
 		return err
 	}
 	if status.Node != node || status.State == "" {

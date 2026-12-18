@@ -21,11 +21,12 @@ func (broker *Broker) serveOperator(w http.ResponseWriter, request *http.Request
 	}
 	var value any
 	var operationError error
+	scope := contract.OperatorPath(request.URL.Path).Scope()
 	if request.URL.Path == contract.TunnelHealthPath {
 		value, operationError = broker.tunnelHealth(request.Context(), body, admission)
-	} else if contract.OperatorScope(request.URL.Path) == "remote.network.users" {
+	} else if scope == contract.NetworkUsersScope {
 		value, operationError = broker.networkUserOperator(request.URL.Path, body, admission)
-	} else if request.URL.Path == "/v1/network-catalog" || request.URL.Path == "/v1/network-connect" || request.URL.Path == "/v1/network-pulse" || request.URL.Path == "/v1/network-trust" {
+	} else if scope == contract.NetworkSessionScope {
 		value, operationError = broker.networkOperator(request.URL.Path, body, admission)
 	} else if desktopOperatorPath(request.URL.Path) {
 		value, operationError = broker.desktopOperator(request.URL.Path, body, admission)
