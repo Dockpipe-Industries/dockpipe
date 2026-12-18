@@ -11,7 +11,9 @@
 #include <iostream>
 #include <cstdlib>
 #include <functional>
-#ifndef Q_OS_WIN
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
 #include <csignal>
 #endif
 
@@ -70,7 +72,15 @@ int main(int argc, char **argv)
     }
 
     if (application.arguments().contains(QStringLiteral("session-crash-child"))) {
-        QTimer::singleShot(10, &application, []() { std::abort(); });
+        QTimer::singleShot(0, &application, []() {
+#ifdef Q_OS_WIN
+            // QProcess classifies this exception status as CrashExit. Avoid the
+            // variable Windows Error Reporting delay that abort() can trigger.
+            ExitProcess(EXCEPTION_ILLEGAL_INSTRUCTION);
+#else
+            std::abort();
+#endif
+        });
         return application.exec();
     }
 
@@ -103,6 +113,7 @@ int main(int argc, char **argv)
     int starts = 0;
     int stops = 0;
     int failures = 0;
+    QProcess::ExitStatus lastExitStatus = QProcess::NormalExit;
     int heartbeats = 0;
     bool cancellationReturned = false;
     bool inputReturned = false;
@@ -112,7 +123,10 @@ int main(int argc, char **argv)
     QObject::connect(&heartbeat, &QTimer::timeout, &application, [&]() { ++heartbeats; });
     QObject::connect(&manager, &SessionManager::sessionStarted, &application, [&](const QString &) { ++starts; });
     QObject::connect(&manager, &SessionManager::sessionStopped, &application,
-                     [&](const QString &, int, QProcess::ExitStatus) { ++stops; });
+                     [&](const QString &, int, QProcess::ExitStatus status) {
+        ++stops;
+        lastExitStatus = status;
+    });
     QObject::connect(&manager, &SessionManager::sessionFailed, &application,
                      [&](const QString &, const QString &) { ++failures; });
     QObject::connect(&manager, &SessionManager::sessionOutput, &application,
@@ -160,13 +174,30 @@ int main(int argc, char **argv)
         return 1;
 
     context.workflow = QStringLiteral("session-crash-child");
-    if (!check(manager.launch(context, directory.path()), "crash fixture was not admitted"))
-        return 1;
-    if (!check(waitFor([&]() { return stops == 3; }) && failures == 1
-               && manager.info(context.id).status == SessionStatus::Failed
-               && !manager.info(context.id).errorString.isEmpty(),
-               "runtime crash lost its failure/stop signals or final diagnostic"))
-        return 1;
+    // Reuse the same context to verify each crash publishes its own outcome.
+    constexpr int crashAttempts = 3;
+    for (int attempt = 1; attempt <= crashAttempts; ++attempt) {
+        if (!check(manager.launch(context, directory.path()), "crash fixture was not admitted"))
+            return 1;
+
+        const int expectedStops = 2 + attempt;
+        if (!check(waitFor([&]() { return stops >= expectedStops; }), "timed out waiting for crash completion"))
+            return 1;
+        if (!check(stops == expectedStops, "crash published duplicate stop signals"))
+            return 1;
+        if (!check(lastExitStatus == QProcess::CrashExit, "crash child reported a normal exit"))
+            return 1;
+        if (!check(failures == attempt, "expected one failure signal per crash"))
+            return 1;
+
+        const SessionInfo result = manager.info(context.id);
+        if (!check(result.status == SessionStatus::Failed, "crashed session did not retain failed status"))
+            return 1;
+        if (!check(!result.errorString.isEmpty(), "crashed session lost its final diagnostic"))
+            return 1;
+    }
+
+    const int stopsAfterCrashes = stops;
     QList<quint64> promptIds;
     QStringList promptPayloads;
     int promptBatches = 0;
@@ -192,7 +223,7 @@ int main(int argc, char **argv)
 
     const quint64 cancelledPrompt = promptIds.last();
     manager.stop(context.id);
-    if (!check(invalidatedPrompt == cancelledPrompt && waitFor([&]() { return stops == 4; })
+    if (!check(invalidatedPrompt == cancelledPrompt && waitFor([&]() { return stops == stopsAfterCrashes + 1; })
                && promptIds.size() == 1,
                "cancelled workflow left an open prompt or displayed a queued prompt"))
         return 1;
@@ -217,7 +248,7 @@ int main(int argc, char **argv)
                "replacement workflow lost the second prompt"))
         return 1;
 
-    if (!check(waitFor([&]() { return stops == 5; }) && manager.info(context.id).status == SessionStatus::Stopped,
+    if (!check(waitFor([&]() { return stops == stopsAfterCrashes + 2; }) && manager.info(context.id).status == SessionStatus::Stopped,
                "replacement process did not receive both responses in order"))
         return 1;
 
@@ -245,7 +276,7 @@ int main(int argc, char **argv)
     if (!check(completions == 0 && !manager.launch(late, directory.path()),
                "shutdown finished synchronously or admitted a new session"))
         return 1;
-    if (!check(waitFor([&] { return completions == 1; }) && finalStops == 7
+    if (!check(waitFor([&] { return completions == 1; }) && finalStops == stopsAfterCrashes + 4
                && starts == startsBeforeQuit && !manager.hasSessions()
                && !manager.launch(late, directory.path()),
                "shutdown lost final outcomes, spawned a queued start or allowed relaunch"))

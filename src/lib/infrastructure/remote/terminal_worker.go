@@ -68,6 +68,7 @@ type terminalWorkerService struct {
 	sleepGeneration      uint64
 	wake                 chan struct{}
 	interactiveUntil     time.Time
+	nextChallenge        *terminalChallenge
 }
 
 // runTerminalWorker is independent of durable feature reconciliation and workflow
@@ -271,6 +272,9 @@ func terminalInvocationTarget(target contract.FeatureTarget) invocation.Target {
 }
 
 func (service *terminalWorkerService) cancelSessions() error {
+	service.discardChallenge()
+	service.interactiveUntil = time.Time{}
+
 	for _, record := range service.records {
 		if record.cancel != nil {
 			record.cancel()
@@ -455,7 +459,14 @@ func (service *terminalWorkerService) exchange(ctx context.Context) (contract.Te
 	var response contract.TerminalExchangeResult
 	callContext, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	err := service.client.Call(callContext, "/v1/terminal-worker", request, &response)
+
+	err := service.client.call(callContext, "/v1/terminal-worker", request, &response, nil, service.exchangeChallenge)
+	if err != nil {
+		service.discardChallenge()
+	} else {
+		service.prefetchChallenge(ctx)
+	}
+
 	return response, err
 }
 
