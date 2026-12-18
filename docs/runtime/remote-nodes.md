@@ -900,10 +900,13 @@ The broker rejects guest claims from other hosts, over-limit claims, and
 claims outside the grant's run. Loss of the host enrollment invalidates all
 its guests, including persistent ones. Release the old grant and provision
 a fresh identity when recreating a VM. Never reuse a prior guest's state.
+Revoking a persistent guest directly also retires its consumed grant. Resolve
+any outstanding jobs before requesting a replacement grant for that node.
 
 Use `dockpipe remote guest-status --node ci-builder` on the broker to
 distinguish `active`, `expired`, `revoked`, `host_inactive` and `grant_missing`
-for retained enrollments. An active authorization alone cannot confirm that
+for retained enrollments. A guest retained after release keeps its original
+`persistent` flag for reporting only. An active authorization alone cannot confirm that
 the worker is online. The older `nodes` listing groups inactive enrollments
 under `revoked`. When the broker issues a new grant,
 it also reclaims inactive grants and their guest registrations if all of their

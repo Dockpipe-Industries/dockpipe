@@ -10,18 +10,6 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
-type guestGrant struct {
-	PersistentNode  string    `json:"persistent_node,omitempty"`
-	Host            string    `json:"host"`
-	HostTokenHash   string    `json:"host_token_hash"`
-	HostKey         string    `json:"host_key"`
-	Run             string    `json:"run"`
-	Limit           int       `json:"limit"`
-	LifetimeSeconds int       `json:"lifetime_seconds"`
-	Remaining       int       `json:"remaining"`
-	ExpiresAt       time.Time `json:"expires_at"`
-}
-
 func (b *Broker) validateGuestGrants() error {
 	if len(b.state.GuestGrants) > 32 {
 		return errors.New("stored guest grant capacity exceeded")
@@ -59,11 +47,18 @@ func (b *Broker) guestGrantHostMatches(grant guestGrant) bool {
 		host.MachineKey == grant.HostKey && host.TokenHash == grant.HostTokenHash
 }
 
-func (b *Broker) guestGrantActive(grant guestGrant, now time.Time) bool {
-	// Only an already consumed, single-node grant retains authority. The
-	// deadline for accepting any new identity is enforced in enrollGuest.
-	enrolled := grant.PersistentNode != "" && grant.Remaining == 0
-	return (enrolled || now.Before(grant.ExpiresAt)) && b.guestGrantHostMatches(grant)
+func (b *Broker) guestGrantActive(id string, grant guestGrant, now time.Time) bool {
+	if !b.guestGrantHostMatches(grant) {
+		return false
+	}
+
+	if grant.PersistentNode == "" || grant.Remaining != 0 {
+		return now.Before(grant.ExpiresAt)
+	}
+
+	// A consumed grant only survives as long as its original guest does.
+	guest, exists := b.state.Nodes[grant.PersistentNode]
+	return exists && !guest.Revoked && guest.GuestGrant == id
 }
 
 func (b *Broker) enrollmentActive(enrollment Enrollment, now time.Time) bool {
@@ -74,7 +69,7 @@ func (b *Broker) enrollmentActive(enrollment Enrollment, now time.Time) bool {
 		return true
 	}
 	grant, exists := b.state.GuestGrants[enrollment.GuestGrant]
-	return exists && b.guestGrantActive(grant, now)
+	return exists && b.guestGrantActive(enrollment.GuestGrant, grant, now)
 }
 
 func (b *Broker) manageGuestGrant(path string, raw []byte) (any, error) {
@@ -97,7 +92,7 @@ func (b *Broker) manageGuestGrant(path string, raw []byte) (any, error) {
 	now := time.Now().UTC()
 	reclaimable := make(map[string]struct{})
 	for id, grant := range b.state.GuestGrants {
-		if !b.guestGrantActive(grant, now) {
+		if !b.guestGrantActive(id, grant, now) {
 			reclaimable[id] = struct{}{}
 			continue
 		}
@@ -108,6 +103,10 @@ func (b *Broker) manageGuestGrant(path string, raw []byte) (any, error) {
 			}
 			return b.guestGrantReceipt(id, grant), nil
 		}
+	}
+
+	if request.PersistentNode != "" && b.nodeHasUnresolvedJobs(request.PersistentNode) {
+		return nil, errors.New("resolve outstanding jobs before replacing a persistent guest")
 	}
 
 	for node, enrollment := range b.state.Nodes {
@@ -207,6 +206,8 @@ func (b *Broker) releaseGuestGrant(host string, raw []byte) (any, error) {
 			continue
 		}
 		if b.nodeHasUnresolvedJobs(node) {
+			enrollment.ReleasedPersistentGuest = grant.PersistentNode == node
+			b.state.Nodes[node] = enrollment
 			receipt.Retained = append(receipt.Retained, node)
 			continue
 		}
@@ -227,7 +228,7 @@ func (b *Broker) enrollGuest(host string, raw []byte) (any, error) {
 	}
 
 	grant, exists := b.state.GuestGrants[request.Grant]
-	if !exists || grant.Host != host || !b.guestGrantActive(grant, time.Now()) ||
+	if !exists || grant.Host != host || !b.guestGrantActive(request.Grant, grant, time.Now()) ||
 		request.Persistent != (grant.PersistentNode != "") || (request.Persistent && request.Node != grant.PersistentNode) ||
 		!strings.HasPrefix(request.Node, grant.Run+"-") {
 		return nil, errors.New("guest enrollment is outside the host grant")
@@ -273,7 +274,10 @@ func (b *Broker) guestStatus(raw []byte) (contract.GuestStatus, error) {
 		return contract.GuestStatus{}, errors.New("node has no guest enrollment")
 	}
 
-	status := contract.GuestStatus{Node: request.Node}
+	status := contract.GuestStatus{
+		Node:       request.Node,
+		Persistent: enrollment.ReleasedPersistentGuest,
+	}
 	grant, present := b.state.GuestGrants[enrollment.GuestGrant]
 	if present {
 		status.Host = grant.Host
@@ -288,7 +292,7 @@ func (b *Broker) guestStatus(raw []byte) (contract.GuestStatus, error) {
 		status.State = "grant_missing"
 	case !b.guestGrantHostMatches(grant):
 		status.State = "host_inactive"
-	case !b.guestGrantActive(grant, time.Now()):
+	case !b.guestGrantActive(enrollment.GuestGrant, grant, time.Now()):
 		status.State = "expired"
 	default:
 		status.State = "active"

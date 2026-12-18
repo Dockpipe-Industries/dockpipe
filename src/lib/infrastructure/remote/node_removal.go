@@ -20,7 +20,7 @@ func (b *Broker) removeNode(raw []byte) (any, error) {
 	if !exists {
 		return nil, errors.New("node not found")
 	}
-	if grant, exists := b.state.GuestGrants[enrollment.GuestGrant]; exists && b.guestGrantActive(grant, time.Now()) {
+	if grant, exists := b.state.GuestGrants[enrollment.GuestGrant]; exists && b.guestGrantActive(enrollment.GuestGrant, grant, time.Now()) {
 		return nil, errors.New("revoke the guest grant before removing a guest")
 	}
 	if b.nodeHasUnresolvedJobs(request.ID) {

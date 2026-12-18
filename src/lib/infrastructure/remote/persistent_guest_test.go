@@ -153,3 +153,109 @@ func TestPersistentGuestEnrollment(t *testing.T) {
 		t.Fatal("revoked host retained guest access")
 	}
 }
+
+func TestPersistentGuestReplacement(t *testing.T) {
+	for _, action := range []string{"revoke", "release"} {
+		t.Run(action, func(t *testing.T) {
+			root, broker, _, _ := testBroker(t)
+			broker.state.Nodes["host"] = Enrollment{
+				MachineKey: remoteidentityMustNew(t).PublicKey,
+				TokenHash:  Hash("host"),
+			}
+			request := contract.GuestGrantRequest{
+				Host: "host", Run: "ci", Guests: 1, LifetimeSeconds: 60, PersistentNode: "ci-builder",
+			}
+			response, err := archiveOperator(broker, "/v1/guest-grant", request)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			grant := response.(contract.GuestGrantReceipt)
+			node := request.PersistentNode
+			claim := signedPersistentGuest(t, grant)
+			if _, err := broker.enrollGuest("host", claim); err != nil {
+				t.Fatal(err)
+			}
+
+			stored := broker.state.GuestGrants[grant.ID]
+			stored.ExpiresAt = time.Now().Add(-time.Minute)
+			broker.state.GuestGrants[grant.ID] = stored
+			bundle := contract.Bundle{
+				WorkflowFile: "config.yml",
+				Files:        []contract.BundleFile{{Path: "config.yml", Data: []byte("name: fixture\nsteps: []\n")}},
+			}
+			digest, err := bundle.Digest()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			submit := contract.SubmitRequest{
+				Submission: contract.Submission{ID: "queued", Node: node, BundleHash: digest},
+				Bundle:     &bundle,
+			}
+			if _, err := archiveOperator(broker, "/v1/submit", submit); err != nil {
+				t.Fatal(err)
+			}
+
+			expectedState := "revoked"
+			if action == "release" {
+				expectedState = "grant_missing"
+				_, err = archiveOperator(broker, "/v1/guest-grant-revoke", map[string]string{"id": grant.ID})
+			} else {
+				_, err = archiveOperator(broker, "/v1/revoke", map[string]string{"id": node})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			restarted, err := NewBroker(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			query := marshal(t, map[string]string{"node": node})
+			status, err := restarted.guestStatus(query)
+			if err != nil || !status.Persistent || status.State != expectedState {
+				t.Fatalf("unexpected retained status: %+v, %v", status, err)
+			}
+			if _, err := archiveOperator(restarted, "/v1/guest-grant", request); err == nil {
+				t.Fatal("returned a grant while the old guest had unresolved work")
+			}
+
+			if _, err := archiveOperator(restarted, "/v1/cancel", map[string]string{"id": submit.ID}); err != nil {
+				t.Fatal(err)
+			}
+
+			replacement, err := archiveOperator(restarted, "/v1/guest-grant", request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fresh := replacement.(contract.GuestGrantReceipt)
+			if fresh.ID == grant.ID {
+				t.Fatal("reused a retired grant")
+			}
+			if _, err := restarted.enrollGuest("host", claim); err == nil {
+				t.Fatal("accepted the retired claim")
+			}
+			if _, err := restarted.enrollGuest("host", signedPersistentGuest(t, fresh)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func signedPersistentGuest(t *testing.T, grant contract.GuestGrantReceipt) []byte {
+	t.Helper()
+
+	guest := remoteidentityMustNew(t)
+	claim := contract.GuestEnrollment{
+		Grant: grant.ID, Node: grant.PersistentNode, Persistent: true,
+		PublicKey: guest.PublicKey, TokenHash: Hash(guest.PublicKey),
+	}
+	proof, err := guest.Sign(claim.ProofMessage(grant.BrokerKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return marshal(t, contract.GuestEnrollmentRequest{GuestEnrollment: claim, Proof: proof})
+}

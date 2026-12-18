@@ -21,15 +21,6 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
-type Enrollment struct {
-	SecretHash string    `json:"secret_hash"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	TokenHash  string    `json:"token_hash,omitempty"`
-	Revoked    bool      `json:"revoked"`
-	MachineKey string    `json:"machine_key,omitempty"`
-	GuestGrant string    `json:"guest_grant,omitempty"`
-}
-
 type BrokerState struct {
 	AccessPolicy       *contract.AccessPolicy                  `json:"access_policy,omitempty"`
 	Groups             map[string]contract.ConnectionGroup     `json:"groups,omitempty"`
