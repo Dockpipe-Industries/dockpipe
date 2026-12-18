@@ -100,12 +100,17 @@ func TestTerminalInputEchoLatencyMeasurement(t *testing.T) {
 	transport.mutex.Lock()
 	transport.challenges, transport.exchanges = 0, 0
 	transport.mutex.Unlock()
+	singleKey := os.Getenv("DOCKPIPE_TEST_TERMINAL_SINGLE_KEY") == "1"
 	var echoMillis, ackMillis []float64
 	started := time.Now()
 	for index := uint64(1); index <= 12; index++ {
 		// Printable bytes without Enter exercise native TTY echo, not shell
 		// commands. Unique short batches cannot match an earlier prompt/echo.
 		marker := []byte("Q" + strconv.FormatUint(index+100, 10))
+		if singleKey {
+			marker = []byte{byte('A' + index)}
+		}
+
 		at := time.Now()
 		view, err = admin.InputTerminal(ctx, contract.TerminalInput{Reference: reference, Sequence: index, Data: marker})
 		if err != nil {
@@ -154,6 +159,8 @@ func TestTerminalInputEchoLatencyMeasurement(t *testing.T) {
 	measurement := map[string]any{"samples": len(echoMillis), "simulated_worker_rtt_ms": roundTrip, "elapsed_ms": elapsed.Milliseconds(),
 		"echo_p50_ms": percentile(echoMillis, 50), "echo_p95_ms": percentile(echoMillis, 95), "ack_p50_ms": percentile(ackMillis, 50),
 		"worker_challenges": challenges, "worker_exchanges": exchanges, "tail_worker_exchanges_1s": tailExchanges, "echo_ms": echoMillis}
+	measurement["single_key"] = singleKey
+	measurement["inputs_per_second"] = float64(len(echoMillis)) / elapsed.Seconds()
 	encoded, _ := json.Marshal(measurement)
 	t.Log(string(encoded))
 }
