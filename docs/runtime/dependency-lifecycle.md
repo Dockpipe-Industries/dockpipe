@@ -263,6 +263,14 @@ available. The fallback must be health checked too. A successful fallback report
 `active-healthy` is an observation with a check time, not a future availability
 promise. The provider displays activation identity, check time and recovery deadline.
 
+Outside a replacement window, a previously committed connector can be running
+while the network is offline. When its process is alive and the approved
+image digest still matches, the supervisor reports `unavailable` and continues
+checking the same process. The durable deployment stays committed. An owned
+readiness check and signed public probe must succeed before health returns.
+No replacement or fallback is started by those checks. A dead process or
+changed image remains a failure, and interrupted manual approvals stay closed.
+
 Queued, running or uncertain jobs block activation. New submissions stay paused
 while replacement or its rollback window can disrupt worker connectivity. Timing
 is bounded: startup 2–30 seconds, stable observation 2–20 seconds, total recovery

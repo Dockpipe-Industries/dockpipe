@@ -15,6 +15,10 @@ import (
 )
 
 func serve(ctx context.Context, root string) error {
+	return serveWithReadiness(ctx, root, func() {})
+}
+
+func serveWithReadiness(ctx context.Context, root string, ready func()) error {
 	if err := requireLocalBroker(root); err != nil {
 		return err
 	}
@@ -95,6 +99,7 @@ func serve(ctx context.Context, root string) error {
 		defer closeEdge()
 		edgeFailures = failures
 	}
+	ready()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()

@@ -134,6 +134,8 @@ const usage = `dockpipe remote <command> [options]
   service --role broker|worker --enable           Enable a disabled user service and start it
   service --role broker|worker --uninstall        Stop and remove a user service, keeping saved settings and pairing
   service --role worker --update                  Update an existing standard worker registration
+  broker-boot --state <directory>                Print a native boot definition for the current broker owner
+  broker-service --state <directory>             Run the Windows boot broker under Service Control Manager
   worker-service --state <directory>             Run the Windows boot worker under Service Control Manager
 Remote commands use --state <directory> unless specified otherwise. Workers support Linux, macOS, and Windows.
 Locked operator actions re-authenticate before sending. Use --auth never for unattended
@@ -444,6 +446,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 		defer stop()
 		return prepareFeature(ctx, *activationRequest, os.Stdout)
 	}
+	if command == "broker-service" && !filepath.IsAbs(*state) {
+		return errors.New("remote broker-service requires an explicit absolute broker state directory")
+	}
 	if command == "worker-service" && !filepath.IsAbs(*state) {
 		return errors.New("remote worker-service requires an explicit absolute worker state directory")
 	}
@@ -459,7 +464,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	// Setup hands the terminal to dependency installers and provider authentication.
 	// An outer spinner would overwrite their prompts even when nested operations are quiet.
 	options := infrastructure.OperationOptions{Spinner: command != "setup" && command != "pair" && command != "approve" && command != "security-key-register" && command != "unlock" && command != "security-policy" && command != "terminal" && command != "desktop" && command != "desktop-worker" && command != "desktop-relay" && command != "desktop-administrator-relay" && command != "desktop-cleanup" && command != "network-proxy" && command != "network-worker"}
-	if *authentication == "auto" || desktopWorkerService || command == "worker-service" {
+	if *authentication == "auto" || desktopWorkerService || command == "worker-service" || command == "broker-service" {
 		options.Spinner = false
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
@@ -585,6 +590,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 				return err
 			}
 			return remoteio.RunWorker(ctx, root, executable, config)
+		case "broker-boot":
+			return printBrokerBoot(root, os.Stdout)
+		case "broker-service":
+			return runBootBrokerService(root)
 		case "worker-service":
 			return runBootWorkerService(root)
 		case "service-worker-desktop":
