@@ -876,3 +876,40 @@ func TestTerminalOnlyCatalogCannotQueueFileRead(t *testing.T) {
 		t.Fatal("read queued without a feature worker")
 	}
 }
+
+func TestTerminalInteractiveSplitUTF8AndPaste(t *testing.T) {
+	_, admin, _, _, _, catalog := terminalFixture(t)
+	request := terminalIntent(t, catalog)
+	if _, err := admin.OpenTerminal(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+
+	reference := request.Reference()
+	awaitTerminal(t, admin, reference, func(view contract.TerminalView) bool {
+		return view.State == "running"
+	})
+
+	// No newline. Exercise native echo with a character split between two
+	// acknowledged frames, then a larger paste while the burst is active.
+	expected := []byte("λ界" + strings.Repeat("abc", 16))
+	frames := [][]byte{expected[:1], expected[1:5], expected[5:]}
+	for index, data := range frames {
+		sequence := uint64(index + 1)
+		input := contract.TerminalInput{Reference: reference, Sequence: sequence, Data: data}
+		if _, err := admin.InputTerminal(t.Context(), input); err != nil {
+			t.Fatal(err)
+		}
+
+		awaitTerminal(t, admin, reference, func(view contract.TerminalView) bool {
+			return view.AckSequence == sequence
+		})
+	}
+
+	awaitTerminal(t, admin, reference, func(view contract.TerminalView) bool {
+		return bytes.Contains(view.Data, expected)
+	})
+
+	if _, err := admin.CloseTerminal(t.Context(), reference); err != nil {
+		t.Fatal(err)
+	}
+}

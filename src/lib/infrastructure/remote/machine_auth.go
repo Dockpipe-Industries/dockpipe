@@ -2,6 +2,7 @@ package remote
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -155,7 +156,7 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 	_, _ = w.Write(response)
 }
 
-func (c *Client) machineNonce(ctxRequest *http.Request) (string, error) {
+func (c *Client) machineNonce(ctx context.Context) (string, error) {
 	requestNonce, err := Secret()
 	if err != nil {
 		return "", err
@@ -164,7 +165,7 @@ func (c *Client) machineNonce(ctxRequest *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	challengeRequest, err := http.NewRequestWithContext(ctxRequest.Context(), http.MethodPost, c.Endpoint+"/v1/machine-challenge", bytes.NewReader(payload))
+	challengeRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint+"/v1/machine-challenge", bytes.NewReader(payload))
 	if err != nil {
 		return "", err
 	}

@@ -64,7 +64,7 @@ func (c *Client) Call(ctx context.Context, path string, input, output any) error
 	switch path {
 	case terminalInputPath, "/v1/submit", "/v1/cancel":
 		var dispatched bool
-		err := c.call(ctx, path, input, output, &dispatched)
+		err := c.call(ctx, path, input, output, &dispatched, c.machineNonce)
 		if err == nil || dispatched {
 			return err
 		}
@@ -73,11 +73,11 @@ func (c *Client) Call(ctx context.Context, path string, input, output any) error
 		}
 		return workflowMutationNotDispatched{err}
 	default:
-		return c.call(ctx, path, input, output, nil)
+		return c.call(ctx, path, input, output, nil, c.machineNonce)
 	}
 }
 
-func (c *Client) call(ctx context.Context, path string, input, output any, dispatched *bool) error {
+func (c *Client) call(ctx context.Context, path string, input, output any, dispatched *bool, challenge func(context.Context) (string, error)) error {
 	if c.CheckScopedSession != nil {
 		if err := c.CheckScopedSession(); err != nil {
 			return err
@@ -110,7 +110,7 @@ func (c *Client) call(ctx context.Context, path string, input, output any, dispa
 		if remoteidentity.Fingerprint(c.BrokerKey) == "" {
 			return errors.New("paired broker machine identity is required")
 		}
-		nonce, err = c.machineNonce(request)
+		nonce, err = challenge(ctx)
 		if err != nil {
 			return err
 		}
