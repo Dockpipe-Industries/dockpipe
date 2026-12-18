@@ -101,7 +101,7 @@ func operatorSecurityPeerPID(connection net.Conn, serverSide bool) (int, func(),
 		return 0, nil, err
 	}
 	release := func() { _ = windows.CloseHandle(process) }
-	if err := verifyOperatorSecurityProcess(process, pid); err != nil {
+	if err := verifyOperatorSecurityProcess(process, pid, serverSide); err != nil {
 		release()
 		return 0, nil, err
 	}
@@ -111,7 +111,7 @@ func operatorSecurityPeerPID(connection net.Conn, serverSide bool) (int, func(),
 	return int(pid), release, nil
 }
 
-func verifyOperatorSecurityProcess(process windows.Handle, pid uint32) error {
+func verifyOperatorSecurityProcess(process windows.Handle, pid uint32, serverSide bool) error {
 	var token windows.Token
 	if err := windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token); err != nil {
 		return err
@@ -137,11 +137,10 @@ func verifyOperatorSecurityProcess(process windows.Handle, pid uint32) error {
 	if err := windows.ProcessIdToSessionId(pid, &peerSession); err != nil {
 		return err
 	}
-	if currentSession != peerSession {
-		return errors.New("remote security pipe peer belongs to a different Windows session")
+	if currentSession == peerSession && (currentSession != 0 || pid == windows.GetCurrentProcessId()) {
+		return nil
 	}
-
-	return nil
+	return verifyServiceConsolePair(process, pid, serverSide, currentSession, peerSession)
 }
 
 func readOperatorSecurityResponse(connection net.Conn) ([]byte, error) {

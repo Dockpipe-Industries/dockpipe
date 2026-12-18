@@ -268,7 +268,9 @@ while the network is offline. When its process is alive and the approved
 image digest still matches, the supervisor reports `unavailable` and continues
 checking the same process. The durable deployment stays committed. An owned
 readiness check and signed public probe must succeed before health returns.
-No replacement or fallback is started by those checks. A dead process or
+Repeating an approved activation returns the durable activation result.
+Use `remote edge-status` separately for current reachability. No replacement or
+fallback is started by those checks. A dead process or
 changed image remains a failure, and interrupted manual approvals stay closed.
 
 Queued, running or uncertain jobs block activation. New submissions stay paused

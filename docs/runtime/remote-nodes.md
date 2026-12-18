@@ -886,12 +886,24 @@ from a supported desktop locker takes precedence over a false logind hint.
 If required screen-lock or suspend signals are unavailable, access remains
 locked. macOS packages include a signed
 `dockpipe-system-auth` helper; a bare CLI without its helper cannot unlock.
-The Windows 11 broker asks Windows Hello to verify the signed-in operator.
-It requires an unlocked local console session shared by the broker and the
-requesting process. The background broker uses a least-privilege Task Scheduler
-registration for that account. Windows uses a fixed timeout from unlock for
-the idle policy. Paired Windows workers can keep working through their broker.
-`security-status` reports capabilities and unavailable integrations.
+The Windows 11 broker requires Windows Hello on the unlocked local console.
+An ordinary Task Scheduler broker displays the prompt in its own interactive
+session. A boot broker runs in Session 0 and continues serving paired workers
+while logged out. Operator unlock still requires the owner to be signed in.
+Use the same installed Dockpipe executable and Windows account as the service.
+A different installation, account, remote desktop or inactive console cannot
+authorize a service prompt.
+
+For a boot broker, the command starts a short-lived copy of that executable
+on the interactive desktop. The service and helper check the named pipe peer's
+Windows account, process image, session and registered service PID. The helper
+runs Windows Hello and answers a fresh challenge on a separate, one-use private
+pipe only after successful verification. The requesting process cannot submit a
+verification result on the operator connection. The service queries the active
+console lock state before and after authentication and samples it throughout
+the unlocked session. Missing evidence, a changed console or a cancelled prompt
+leaves access locked. Windows uses a fixed timeout from unlock for the idle
+policy. Use `security-status` to check capabilities and unavailable integrations.
 
 Canceled requests remain denied. An OS sample interrupted solely by caller
 cancellation cannot overwrite global security evidence, refresh its timestamps

@@ -86,7 +86,7 @@ func (supervisor *EdgeSupervisor) accept(request contract.EdgeActivationRequest,
 		return contract.EdgeActivationStatus{}, errors.New("edge journal requires inspection")
 	}
 	if supervisor.journal.Result.ID == request.ID() {
-		return supervisor.observedStatus(), nil
+		return supervisor.journal.Result, nil
 	}
 	status := supervisor.journal.Result.Status
 	if status == "accepted" || status == "activating" || status == "recovering" || (status == "healthy" && supervisor.journal.Request.ManualRecovery == nil && supervisor.now().Before(supervisor.journal.Result.RecoveryUntil)) {

@@ -153,6 +153,14 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return nil
 	}
 	command := args[0]
+	if command == "broker-hello" {
+		if len(args) != 2 {
+			return errors.New("the broker console helper requires a private rendezvous")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return remoteio.RunConsoleHelper(ctx, args[1])
+	}
 	if command == "cli-delivery-digest" {
 		return writeCLIDeliveryDigest(args[1:], os.Stdout)
 	}

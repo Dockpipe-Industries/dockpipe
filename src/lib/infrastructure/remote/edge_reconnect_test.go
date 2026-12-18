@@ -5,6 +5,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,9 +21,10 @@ func TestCommittedEdgeSurvivesOfflineBootAndNetworkLoss(t *testing.T) {
 			t.Fatal(err)
 		}
 		supervisor.current.stop()
-		offline := true
+		var offline atomic.Bool
+		offline.Store(true)
 		supervisor.public = func(context.Context, string) error {
-			if offline {
+			if offline.Load() {
 				return errors.New("offline")
 			}
 			return nil
@@ -40,7 +42,7 @@ func TestCommittedEdgeSurvivesOfflineBootAndNetworkLoss(t *testing.T) {
 		supervisor.watchInterval = time.Second
 		go supervisor.run()
 		for _, want := range []string{"unavailable", "healthy", "unavailable", "healthy"} {
-			offline = want == "unavailable"
+			offline.Store(want == "unavailable")
 			time.Sleep(5 * time.Second)
 			synctest.Wait()
 			status, err := supervisor.status(request.ID())
@@ -49,6 +51,19 @@ func TestCommittedEdgeSurvivesOfflineBootAndNetworkLoss(t *testing.T) {
 			}
 			if child != supervisor.current || !child.alive() {
 				t.Fatal("network failure replaced the committed image")
+			}
+			// A duplicate approval is a receipt for the completed operation.
+			// Live connectivity is queried independently through edge-status.
+			receipt, err := supervisor.accept(request, false)
+			if err != nil || receipt.Status != "healthy" || receipt.ID != request.ID() {
+				t.Fatalf("duplicate approval reported %q: %v", receipt.Status, err)
+			}
+			if len(supervisor.requests) != 0 {
+				t.Fatal("duplicate approval queued a second activation")
+			}
+			observed, err := supervisor.status(request.ID())
+			if err != nil || observed.Status != want {
+				t.Fatalf("duplicate changed observed health to %q: %v", observed.Status, err)
 			}
 			var stored edgeActivationJournal
 			if err := ReadPrivate(supervisor.journalPath(), &stored); err != nil || stored.Result.Status != "healthy" {

@@ -6,11 +6,11 @@ import (
 	"context"
 	"time"
 
+	remoteio "dockpipe/src/lib/infrastructure/remote"
+
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
 )
-
-const bootBrokerName = "DockpipeBroker"
 
 type bootBrokerService struct {
 	run    func(context.Context, func()) error
@@ -19,12 +19,12 @@ type bootBrokerService struct {
 
 func runBootBrokerService(root string) error {
 	report := func(string) {}
-	log, err := eventlog.Open(bootBrokerName)
+	log, err := eventlog.Open(remoteio.BrokerServiceName)
 	if err == nil {
 		defer log.Close()
 		report = func(message string) { _ = log.Error(1, message) }
 	}
-	return svc.Run(bootBrokerName, bootBrokerService{
+	return svc.Run(remoteio.BrokerServiceName, bootBrokerService{
 		report: report,
 		run: func(ctx context.Context, ready func()) error {
 			if err := requireStandardWindowsServiceAccount(); err != nil {
