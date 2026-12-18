@@ -1,33 +1,26 @@
 #pragma once
 
+#include "PairingMachine.h"
 #include "ResponsiveDialog.h"
 #include <QCoreApplication>
-#include <QBoxLayout>
+#include <QList>
 #include <QJsonArray>
 #include <functional>
 
 class AccessChoiceCatalog;
-class AccessScopePicker;
-class QCheckBox;
+class QBoxLayout;
 class QComboBox;
 class QLabel;
 class QListWidget;
 class QPushButton;
-class QScrollArea;
 class QStackedWidget;
 
 class PairingAccessDialog final : public dockpipe::ui::ResponsiveDialog {
     Q_DECLARE_TR_FUNCTIONS(RemoteWidget)
 
 public:
-    struct Destination {
-        QString name;
-        QString fingerprint;
-        bool local = false;
-    };
-
     PairingAccessDialog(QWidget *parent, const QString &name, const QString &code,
-                        const QList<Destination> &targets, bool offerLocalSetup);
+                        const QList<PairingDestination> &targets, bool offerLocalSetup);
 
     std::function<void(const QJsonArray &)> submit;
     std::function<void()> cancelSubmission;
@@ -35,19 +28,6 @@ public:
     void reject() override;
 
 private:
-    struct Permission {
-        QString id;
-        QCheckBox *check;
-        AccessScopePicker *scope;
-        QBoxLayout *row;
-        QLabel *issue;
-    };
-    struct Machine {
-        Destination target;
-        QScrollArea *scroll;
-        QList<Permission> permissions;
-    };
-
     void resizeEvent(QResizeEvent *event) override;
     void updateLayout(int width);
     void updateSelection();
@@ -55,7 +35,7 @@ private:
     void applyPreset(Preset choice);
     void copyPermissions();
 
-    QList<Machine> m_destinations;
+    QList<PairingMachine> m_destinations;
     AccessChoiceCatalog *m_catalog;
     QWidget *m_editor;
     QListWidget *m_list;

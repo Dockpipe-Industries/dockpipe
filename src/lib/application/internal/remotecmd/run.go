@@ -94,8 +94,8 @@ const usage = `dockpipe remote <command> [options]
           [--recovery verify|retire-container]    Retirement requires independent worker recovery permission
           [--expected-container <full-id>]        Required exact reviewed resource for container retirement
   features-config [--request <json-file|-> | --terminal-home]
-  enable-local-worker --node <name>              Enable a paired local worker without adding resource grants
                                                  Inspect or configure worker-local feature permissions
+  enable-local-worker --node <name>              Enable a paired local worker without adding resource grants
   terminal --request <intent-file>              Private interactive terminal NDJSON transport
   terminal-status --request <reference-file>    Inspect the captured terminal session
   terminal-close --request <reference-file>     Request closure of the captured terminal session

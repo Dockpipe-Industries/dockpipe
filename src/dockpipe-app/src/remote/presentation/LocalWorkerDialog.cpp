@@ -96,11 +96,18 @@ void LocalWorkerDialog::run(QStringList arguments, const QString &progress, std:
     m_diagnostic.clear();
     arguments.prepend("remote");
     arguments << "--auth" << "auto";
-    m_broker.run(m_binary, arguments, [this, success](bool ok, const QByteArray &output) {
+    const auto requestedCode = m_code;
+    m_broker.run(m_binary, arguments, [this, success, requestedCode](bool ok, const QByteArray &output) {
         if (m_pairingResult != PairingResult::Waiting) {
             finishPairing(m_pairingResult == PairingResult::Approved);
             return;
         }
+
+        if (!m_code.isEmpty() && m_code != requestedCode) {
+            reviewRequest();
+            return;
+        }
+
         if (!ok) {
             m_status->setText(tr("Could not finish this step. %1").arg(m_diagnostic));
             m_action->setEnabled(true);

@@ -104,48 +104,29 @@ private slots:
     void localWorker_data()
     {
         QTest::addColumn<bool>("matching");
-        QTest::newRow("match") << true;
-        QTest::newRow("wrong-code") << false;
+        QTest::addColumn<bool>("rotate");
+        QTest::newRow("match") << true << false;
+        QTest::newRow("changed-code") << true << true;
+        QTest::newRow("wrong-code") << false << false;
     }
 
     void localWorker()
     {
         QFETCH(bool, matching);
+        QFETCH(bool, rotate);
+
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        const auto fixture = QFINDTESTDATA("fixtures/local-worker.sh");
+        QVERIFY(!fixture.isEmpty());
         QFile script(directory.filePath("fixture"));
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write(QByteArray(R"FIX(#!/bin/sh
-cd "$(dirname "$0")" || exit 1
-case "$2" in
-    pairing-open) exit 0 ;;
-    pair)
-        echo '{"node":"local","status":"pending","code":"sample"}'
-        while [ ! -f approved ]; do
-            sleep 0.05
-        done
-        ;;
-    pairings)
-        echo '[{"node":"local","status":"pending","code":"CODE"}]'
-        ;;
-    approve)
-        test "$4" = sample || exit 1
-        touch approved
-        sleep 0.15
-        ;;
-    enable-local-worker)
-        test -f approved || exit 1
-        touch enabled
-        ;;
-    service)
-        test -f enabled || exit 1
-        touch installed
-        ;;
-    *) exit 1 ;;
-esac
-)FIX").replace("CODE", matching ? "sample" : "different"));
-        script.close();
+        QVERIFY(QFile::copy(fixture, script.fileName()));
         QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+
+        if (!matching || rotate) {
+            QFile scenario(directory.filePath(rotate ? "rotate" : "mismatch"));
+            QVERIFY(scenario.open(QIODevice::WriteOnly));
+        }
 
         LocalWorkerDialog dialog(nullptr, script.fileName(), "https://example.invalid", "local", false);
         dialog.show();

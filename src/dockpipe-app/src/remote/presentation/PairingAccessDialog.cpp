@@ -1,5 +1,6 @@
 #include "PairingAccessDialog.h"
 #include "AccessScopePicker.h"
+#include "PairingFeature.h"
 #include "MachineSelectionComboBox.h"
 
 #include <QCheckBox>
@@ -92,16 +93,10 @@ QList<int> choosePermissionDestinations(QWidget *parent, const QStringList &name
 } // namespace
 
 PairingAccessDialog::PairingAccessDialog(QWidget *parent, const QString &name, const QString &code,
-                                         const QList<Destination> &targets, bool offerLocalSetup)
+                                         const QList<PairingDestination> &targets, bool offerLocalSetup)
     : ResponsiveDialog(parent)
 {
-    struct Feature {
-        const char *id;
-        const char *label;
-        const char *scope;
-        const char *section = nullptr;
-    };
-    const Feature features[] = {
+    const PairingFeature features[] = {
         {"monitoring.system", QT_TR_NOOP("System monitoring"), nullptr, QT_TR_NOOP("Monitoring")},
         {"monitoring.containers", QT_TR_NOOP("Container monitoring"), nullptr},
         {"desktop.view", QT_TR_NOOP("View desktop"), nullptr, QT_TR_NOOP("Remote desktop")},
@@ -149,7 +144,6 @@ PairingAccessDialog::PairingAccessDialog(QWidget *parent, const QString &name, c
     m_machines->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     details->addWidget(m_machines);
 
-
     m_catalog = new AccessChoiceCatalog(this);
     m_actions = new QBoxLayout(QBoxLayout::LeftToRight);
     auto *preset = new QComboBox;
@@ -186,7 +180,7 @@ PairingAccessDialog::PairingAccessDialog(QWidget *parent, const QString &name, c
         m_machines->addItem(target.name);
         m_list->addItem(target.name);
 
-        Machine machine{target, scroll, {}};
+        PairingMachine machine{target, scroll, {}};
         for (const auto &feature : features) {
             if (feature.section) {
                 permissions->addSpacing(6);

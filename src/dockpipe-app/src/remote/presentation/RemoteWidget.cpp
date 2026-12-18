@@ -2332,7 +2332,7 @@ void RemoteWidget::decidePairing(bool approve)
     const QString name = m_pairings->item(row, 0)->text();
     const bool scopedClient = m_pairings->item(row, 0)->data(PairingClientRole).toBool();
     if (approve && scopedClient) {
-        QList<PairingAccessDialog::Destination> targets;
+        QList<PairingDestination> targets;
         for (int index = 0; index < m_nodes->rowCount(); ++index) {
             const auto *node = m_nodes->item(index, 0);
             const auto fingerprint = node->data(MachineFingerprintRole).toString();
