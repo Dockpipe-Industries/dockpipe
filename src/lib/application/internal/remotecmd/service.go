@@ -327,6 +327,10 @@ func flatpakServiceArguments(applicationID, command, root string) []string {
 }
 
 func systemdUnitWithPath(arguments []string, environmentPath string) string {
+	return systemdService(arguments, environmentPath, "")
+}
+
+func systemdService(arguments []string, environmentPath, uid string) string {
 	quoted := make([]string, len(arguments))
 	for index, argument := range arguments {
 		argument = strings.ReplaceAll(argument, "%", "%%")
@@ -338,5 +342,26 @@ func systemdUnitWithPath(arguments []string, environmentPath string) string {
 		environmentPath = strings.ReplaceAll(environmentPath, "%", "%%")
 		environment = "Environment=" + strconv.Quote("PATH="+environmentPath) + "\n"
 	}
-	return "[Unit]\nDescription=Dockpipe remote node\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=" + strings.Join(quoted, " ") + "\n" + environment + "Restart=on-failure\nRestartSec=10\nKillMode=control-group\nUMask=0077\n\n[Install]\nWantedBy=default.target\n"
+	target := "default.target"
+	var ordering, account string
+	if uid != "" {
+		ordering = "Wants=network-online.target\n"
+		account = "User=" + uid + "\n"
+		target = "multi-user.target"
+	}
+	return fmt.Sprintf(`[Unit]
+Description=Dockpipe remote node
+%sAfter=network-online.target
+
+[Service]
+%sType=simple
+ExecStart=%s
+%sRestart=on-failure
+RestartSec=10
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=%s
+`, ordering, account, strings.Join(quoted, " "), environment, target)
 }

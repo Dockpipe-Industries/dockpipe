@@ -96,6 +96,9 @@ func (supervisor *EdgeSupervisor) connectorHealth() contract.TunnelHealth {
 
 	if supervisor.current != nil && supervisor.current.alive() {
 		health.Connector = "running"
+		if !supervisor.unavailableSince.IsZero() {
+			health.Failure = supervisor.observedStatus().Message
+		}
 		if journal.Result.Status == "failed" {
 			health.Failure = "Connector activation or health checks failed. Inspect the running process before recovery."
 		}

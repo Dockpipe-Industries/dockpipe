@@ -31,8 +31,9 @@ type edgeActivationJournal struct {
 // EdgeSupervisor is part of the existing broker process. It owns its children
 // and one bounded activation/recovery transaction, independently of HTTP clients.
 type EdgeSupervisor struct {
-	pendingRecovery *contract.EdgeActivationRequest
-	lastVerified    time.Time
+	pendingRecovery  *contract.EdgeActivationRequest
+	lastVerified     time.Time
+	unavailableSince time.Time
 
 	baseline      edgeBaseline
 	watchInterval time.Duration
@@ -129,7 +130,37 @@ func (supervisor *EdgeSupervisor) status(id string) (contract.EdgeActivationStat
 	if supervisor.journal.Result.ID != id {
 		return contract.EdgeActivationStatus{}, errors.New("activation identity not found")
 	}
-	return supervisor.journal.Result, nil
+	return supervisor.observedStatus(), nil
+}
+
+// observedStatus runs under mutex. Temporary network health must not
+// overwrite the durable startup decision for an already committed image.
+func (supervisor *EdgeSupervisor) observedStatus() contract.EdgeActivationStatus {
+	result := supervisor.journal.Result
+	if !supervisor.unavailableSince.IsZero() && (result.Status == "healthy" || result.Status == "recovered") {
+		result.Status = "unavailable"
+		result.CheckedAt = supervisor.unavailableSince
+		result.Message = "Approved connector is running. Waiting for local readiness and signed public verification."
+	}
+	return result
+}
+
+func (supervisor *EdgeSupervisor) retainRunningImage(id, digest string) bool {
+	child := supervisor.current
+	if child == nil || !child.alive() {
+		return false
+	}
+	actual, err := child.digest()
+	if err != nil || actual != digest {
+		return false
+	}
+	supervisor.mutex.Lock()
+	defer supervisor.mutex.Unlock()
+	if supervisor.journal.Result.ID != id || supervisor.poisoned {
+		return false
+	}
+	supervisor.unavailableSince = supervisor.now().UTC()
+	return true
 }
 
 func (supervisor *EdgeSupervisor) publish(journal *edgeActivationJournal, status, message, digest string) error {
@@ -148,6 +179,7 @@ func (supervisor *EdgeSupervisor) publish(journal *edgeActivationJournal, status
 		supervisor.journal.Result.Message = "Durable edge journal failed; preserve state and inspect locally."
 		return err
 	}
+	supervisor.unavailableSince = time.Time{}
 	supervisor.journal = *journal
 	operationrecord.LogOperationResult(os.Stderr, operationrecord.OperationResult{Unit: "remote.edge.activation", Status: operationrecord.OperationStatusProgress, Message: status, IDs: map[string]string{"activation": journal.Result.ID}})
 	return nil
@@ -277,8 +309,16 @@ func (supervisor *EdgeSupervisor) boot() error {
 		defer deadlineCancel()
 	}
 	if err := supervisor.waitHealthy(ctx, child, supervisor.readiness, expected, journal.Request.StableSeconds, true); err != nil {
+		if supervisor.ctx.Err() != nil {
+			return supervisor.ctx.Err()
+		}
 		if resumedStatus == "healthy" && journal.Request.ManualRecovery == nil && supervisor.now().Before(journal.Result.RecoveryUntil) {
 			supervisor.recover(&journal)
+			return nil
+		}
+		if !recoveryBudget && journal.Result.Status == resumedStatus &&
+			supervisor.retainRunningImage(journal.Result.ID, expected) {
+			supervisor.selectBaseline(config, expected, supervisor.readiness)
 			return nil
 		}
 		child.stop()
@@ -340,15 +380,21 @@ func (supervisor *EdgeSupervisor) run() {
 			} else {
 				failures = 0
 				supervisor.mutex.Lock()
-				supervisor.journal.Result.CheckedAt = supervisor.now().UTC()
+				if supervisor.journal.Result.ID == journal.Result.ID {
+					supervisor.unavailableSince = time.Time{}
+					supervisor.journal.Result.CheckedAt = supervisor.now().UTC()
+				}
 				supervisor.mutex.Unlock()
+			}
+			if supervisor.ctx.Err() != nil {
+				return
 			}
 			if failures < 2 {
 				continue
 			}
 			if journal.Result.Status == "healthy" && journal.Request.ManualRecovery == nil && supervisor.now().Before(journal.Result.RecoveryUntil) {
 				supervisor.recover(&journal)
-			} else {
+			} else if !supervisor.retainRunningImage(journal.Result.ID, expected) {
 				_ = supervisor.publish(&journal, "failed", "Connector health was lost outside available recovery authority; automatic restart/rollback stopped. Inspect locally.", "")
 			}
 			failures = 0

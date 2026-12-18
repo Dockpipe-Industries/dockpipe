@@ -173,6 +173,7 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 	defer cancel()
 	// A closed client or extra request bytes cancel an in-progress OS dialog.
 	go func() { _, _ = reader.ReadByte(); cancel() }()
+	ctx = bindConsolePrompt(ctx, connection, peerPID)
 	response := SecurityResponse{}
 	if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
 		err = errors.New("unexpected fields in remote security request")
@@ -251,7 +252,7 @@ func callSecurityAt(ctx context.Context, directory string, request SecurityReque
 		return response, errors.New("OS remote authority is unavailable; start the updated local broker service before unlocking")
 	}
 	defer connection.Close()
-	_, releasePeer, err := operatorSecurityPeerPID(connection, false)
+	serverPID, releasePeer, err := operatorSecurityPeerPID(connection, false)
 	if err != nil {
 		return response, errors.New("remote security authority has an invalid OS identity")
 	}
@@ -269,7 +270,7 @@ func callSecurityAt(ctx context.Context, directory string, request SecurityReque
 	if _, err := connection.Write(append(encoded, '\n')); err != nil {
 		return response, err
 	}
-	data, err := readOperatorSecurityResponse(connection)
+	data, err := readSecurityReply(ctx, connection, serverPID, request.Action)
 	if ctx.Err() != nil {
 		return response, ctx.Err()
 	}

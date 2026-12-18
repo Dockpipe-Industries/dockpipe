@@ -115,6 +115,61 @@ encrypted tunnel to the loopback HTTP origin. It is part of the trusted transpor
 is not opaque end-to-end encryption through Cloudflare. The broker authenticates operators and nodes
 itself, without depending on an Access browser challenge for background worker requests.
 
+### Running the broker without a desktop login
+
+Use one supervisor per broker. The ordinary user service remains available for
+interactive installations. For an always-on broker use the system service
+instructions below. This changes broker startup only. Workers, Docker and any
+desktop access still have their own startup and permission requirements.
+
+Use a stable native installation and the existing private state directory.
+Run `dockpipe remote broker-boot --state <absolute-directory>` as the broker
+owner, with a standard account and storage accessible at boot. It prints a
+definition for review. It never elevates, changes OS settings or copies
+credentials. Keep operator authentication enabled. The administrator should
+verify the executable, account and arguments before installing anything.
+An encrypted disk that needs interactive unlock can still delay startup.
+
+Before migrating, drain active jobs and stop the old registration with
+`dockpipe remote service --role broker --uninstall --state <absolute-directory>`.
+Keep the original state. Manage a system registration through the OS service
+manager. Do not also install a login service for the same broker.
+
+**Linux with systemd.** Save the output as `dockpipe-broker.service`. Verify
+with `systemd-analyze verify ./dockpipe-broker.service`. Install the reviewed
+file as root-owned mode 0644 in `/etc/systemd/system/`, run
+`systemctl daemon-reload` and `systemctl enable --now dockpipe-broker.service`
+as administrator. It runs under the owner's UID. For an existing enabled
+systemd user service, enabling linger with `loginctl enable-linger USER`
+instead keeps that user's manager running from boot through logout. Linger
+applies to **all** enabled user units for that account. Use only one method.
+
+**macOS.** Save the output as `com.dockpipe.remote.broker.plist` and validate
+with `plutil -lint`. As administrator install it under `/Library/LaunchDaemons/`
+with owner root, group wheel and mode 0644. Run
+`launchctl bootstrap system /Library/LaunchDaemons/com.dockpipe.remote.broker.plist`.
+The daemon uses the specified owner's identity and home in the system domain.
+
+**Windows 11.** Record the single command line printed by the CLI. In elevated
+PowerShell, set `$command` to this reviewed value, including the double quotes
+around both paths. Grant the standard broker owner **Log on as a service**.
+Use the account that owns the existing private state. The service rejects
+built-in service identities and members of Administrators.
+
+```powershell
+New-Service -Name DockpipeBroker -BinaryPathName $command -StartupType Automatic -Credential (Get-Credential)
+Start-Service -Name DockpipeBroker
+Get-Service -Name DockpipeBroker
+```
+
+Test after logout and after boot before login from a separate authorized
+machine. Check the public endpoint and a fresh worker observation. Service
+registration alone cannot prove tunnel or worker health. To roll back, stop
+and disable the system service and remove its registration before restoring
+the prior user service. Preserve private state in both directions.
+
+### User-session services
+
 Services use systemd user units on Linux and LaunchAgents on macOS. They retain the installation
 user's PATH. They are user-session services, not a promise of operation before login or while the
 machine sleeps. Configure power/session policy separately for an always-on benchmark worker.
@@ -831,12 +886,24 @@ from a supported desktop locker takes precedence over a false logind hint.
 If required screen-lock or suspend signals are unavailable, access remains
 locked. macOS packages include a signed
 `dockpipe-system-auth` helper; a bare CLI without its helper cannot unlock.
-The Windows 11 broker asks Windows Hello to verify the signed-in operator.
-It requires an unlocked local console session shared by the broker and the
-requesting process. The background broker uses a least-privilege Task Scheduler
-registration for that account. Windows uses a fixed timeout from unlock for
-the idle policy. Paired Windows workers can keep working through their broker.
-`security-status` reports capabilities and unavailable integrations.
+The Windows 11 broker requires Windows Hello on the unlocked local console.
+An ordinary Task Scheduler broker displays the prompt in its own interactive
+session. A boot broker runs in Session 0 and continues serving paired workers
+while logged out. Operator unlock still requires the owner to be signed in.
+Use the same installed Dockpipe executable and Windows account as the service.
+A different installation, account, remote desktop or inactive console cannot
+authorize a service prompt.
+
+For a boot broker, the command starts a short-lived copy of that executable
+on the interactive desktop. The service and helper check the named pipe peer's
+Windows account, process image, session and registered service PID. The helper
+runs Windows Hello and answers a fresh challenge on a separate, one-use private
+pipe only after successful verification. The requesting process cannot submit a
+verification result on the operator connection. The service queries the active
+console lock state before and after authentication and samples it throughout
+the unlocked session. Missing evidence, a changed console or a cancelled prompt
+leaves access locked. Windows uses a fixed timeout from unlock for the idle
+policy. Use `security-status` to check capabilities and unavailable integrations.
 
 Canceled requests remain denied. An OS sample interrupted solely by caller
 cancellation cannot overwrite global security evidence, refresh its timestamps
