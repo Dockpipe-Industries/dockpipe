@@ -88,6 +88,9 @@ for typed inputs, step calls and limits.
 
 `dockpipe remote` provides provider-neutral setup, pairing, outbound workers, explicit workflow
 submission (including source/assets/package delivery with `--workflow-file`), cancellation, and result download.
+On the broker computer, `dockpipe remote enable-local-worker --node <name>`
+enables the matching approved worker identity without adding resource grants.
+Install its service separately with `dockpipe remote service --role worker`.
 Workers explicitly opt in with `remote pair --allow-delivery`; existing profiles remain supported. See [Remote nodes](runtime/remote-nodes.md) for the
 Cloudflare resolver, local profiles, credentials, recovery, and current qualification limits.
 
