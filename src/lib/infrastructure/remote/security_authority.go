@@ -50,13 +50,13 @@ type SecurityStatus struct {
 }
 
 type operatorProof struct {
-	Session   string `json:"session"`
-	UID       string `json:"uid"`
-	Audience  string `json:"audience"`
-	Scope     string `json:"scope"`
-	Nonce     string `json:"nonce"`
-	Deadline  int64  `json:"deadline"`
-	Signature string `json:"signature"`
+	Session   string                  `json:"session"`
+	UID       string                  `json:"uid"`
+	Audience  string                  `json:"audience"`
+	Scope     contract.OperationScope `json:"scope"`
+	Nonce     string                  `json:"nonce"`
+	Deadline  int64                   `json:"deadline"`
+	Signature string                  `json:"signature"`
 }
 
 type SecurityProof struct {
@@ -466,7 +466,8 @@ func bodyDigest(body []byte) string {
 }
 
 func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, digest string) (SecurityProof, error) {
-	if audience != authority.audience || contract.OperatorScope(path) == "" || len(digest) != 64 {
+	scope := contract.OperatorPath(path).Scope()
+	if audience != authority.audience || scope == contract.NoOperatorScope || len(digest) != 64 {
 		return SecurityProof{}, errors.New("remote signing request has an invalid audience, operation or body digest")
 	}
 	if _, err := hex.DecodeString(digest); err != nil {
@@ -499,7 +500,7 @@ func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, di
 		expires = authority.expiresAt
 	}
 	proof := operatorProof{Session: authority.session, UID: authority.owner.id, Audience: audience,
-		Scope: contract.OperatorScope(path), Nonce: nonce, Deadline: expires.UnixMilli()}
+		Scope: scope, Nonce: nonce, Deadline: expires.UnixMilli()}
 	proof.Signature, err = authority.identity.Sign(operatorMessage(proof, path, digest))
 	if err != nil {
 		return SecurityProof{}, err
@@ -540,7 +541,7 @@ func (authority *SecurityAuthority) Verify(ctx context.Context, header, path str
 	expires, exists := authority.nonces[proof.Nonce]
 	delete(authority.nonces, proof.Nonce)
 	if !exists || proof.Session != authority.session || proof.UID != authority.owner.id || proof.Audience != authority.audience ||
-		proof.Scope == "" || proof.Scope != contract.OperatorScope(path) || proof.Deadline != expires.UnixMilli() ||
+		proof.Scope == contract.NoOperatorScope || proof.Scope != contract.OperatorPath(path).Scope() || proof.Deadline != expires.UnixMilli() ||
 		!securityBefore(authority.now(), expires) || !remoteidentity.Verify(authority.identity.PublicKey, operatorMessage(proof, path, bodyDigest(body)), proof.Signature) {
 		authority.mutex.Unlock()
 		return operatorAdmission{}, errors.New("invalid, expired or replayed remote session proof")

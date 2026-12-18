@@ -37,7 +37,7 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 	}
 	now := time.Now().UTC()
 	if b.state.Nodes[request.Node].GuestGrant != "" {
-		return nil, errors.New("node is reserved by a disposable guest enrollment")
+		return nil, errors.New("node is reserved by a guest enrollment")
 	}
 	hash := Hash(request.Token)
 	var registeredDevice bool

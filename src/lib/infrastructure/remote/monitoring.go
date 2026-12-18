@@ -120,7 +120,7 @@ func (b *Broker) publishMonitoring(node string, raw []byte) (any, error) {
 
 func (b *Broker) observeMachine(request MonitoringRequest) (MachineSnapshot, error) {
 	enrollment, ok := b.state.Nodes[request.Node]
-	if !ok || enrollment.Revoked || enrollment.TokenHash == "" {
+	if !ok || !b.enrollmentActive(enrollment, time.Now()) || enrollment.TokenHash == "" {
 		return MachineSnapshot{}, errors.New("machine is not paired")
 	}
 	currentFingerprint := remoteidentity.Fingerprint(enrollment.MachineKey)

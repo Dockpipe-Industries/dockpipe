@@ -183,7 +183,7 @@ harness. Keep the ordinary physical-machine flow on hardware-key pairing.
   on a disposable guest before widening coverage.
 
 The broker and CLI implement the workflow-delivery grant, guest-generated
-claim, expiry, and host teardown. Use the [guest enrollment commands](../../../runtime/remote-nodes.md#enroll-disposable-workflow-workers-through-their-host)
+claim, expiry, and host teardown. Use the [guest enrollment commands](../../../runtime/remote-nodes.md#enroll-guest-workflow-workers-through-their-host)
 through the owning guest transport. An isolated broker and a disposable
 Ubuntu 24.04 VM passed candidate DEB installation, delegated enrollment,
 delivery of a real workflow, host release, exact guest removal, worker

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func guestCommand(ctx context.Context, root, command, requestPath, id string) er
 
 	switch command {
 	case "guest-prepare":
-		return prepareGuest(root, requestPath)
+		return prepareGuest(root, requestPath, os.Stdout)
 	case "guest-enroll", "guest-release":
 		var host contract.WorkerConfig
 		if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &host); err != nil {
@@ -67,7 +68,7 @@ func guestCommand(ctx context.Context, root, command, requestPath, id string) er
 		if !contract.ValidEdgeDigest(id) {
 			return errors.New("guest grant revocation requires an exact --id")
 		}
-		return endGuestGrant(ctx, client, "/v1/guest-grant-revoke", id)
+		return endGuestGrant(ctx, client, string(contract.GuestGrantRevokePath), id)
 	}
 
 	var request contract.GuestGrantRequest
@@ -75,7 +76,7 @@ func guestCommand(ctx context.Context, root, command, requestPath, id string) er
 		return err
 	}
 	var receipt contract.GuestGrantReceipt
-	if err := client.Call(ctx, "/v1/guest-grant", request, &receipt); err != nil {
+	if err := client.Call(ctx, string(contract.GuestGrantPath), request, &receipt); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(receipt)
@@ -89,7 +90,7 @@ func endGuestGrant(ctx context.Context, client *remoteio.Client, path, id string
 	return json.NewEncoder(os.Stdout).Encode(receipt)
 }
 
-func prepareGuest(root, requestPath string) error {
+func prepareGuest(root, requestPath string, output io.Writer) error {
 	var input struct {
 		Endpoint string                     `json:"endpoint"`
 		Node     string                     `json:"node"`
@@ -99,6 +100,11 @@ func prepareGuest(root, requestPath string) error {
 		return err
 	}
 	grant := input.Grant
+	if !contract.ValidPersistentGuest(grant.Run, grant.PersistentNode, grant.Guests) ||
+		(grant.PersistentNode != "" && grant.PersistentNode != input.Node) {
+		return errors.New("persistent grant requires the exact authorized guest")
+	}
+
 	if contract.Endpoint(input.Endpoint) != nil || !contract.ValidID(input.Node) ||
 		!contract.ValidID(grant.Run) || !strings.HasPrefix(input.Node, grant.Run+"-") ||
 		!contract.ValidEdgeDigest(grant.ID) || remoteidentity.Fingerprint(grant.BrokerKey) == "" ||
@@ -147,12 +153,34 @@ func prepareGuest(root, requestPath string) error {
 	}
 
 	claim := contract.GuestEnrollment{
-		Grant: grant.ID, Node: config.Node, PublicKey: config.MachineKey, TokenHash: remoteio.Hash(config.Token),
+		Persistent: grant.PersistentNode != "",
+		Grant:      grant.ID, Node: config.Node, PublicKey: config.MachineKey, TokenHash: remoteio.Hash(config.Token),
 	}
 	identity := remoteidentity.Identity{PublicKey: config.MachineKey, PrivateKey: config.MachinePrivateKey}
 	proof, err := identity.Sign(claim.ProofMessage(grant.BrokerKey))
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(os.Stdout).Encode(contract.GuestEnrollmentRequest{GuestEnrollment: claim, Proof: proof})
+	return json.NewEncoder(output).Encode(contract.GuestEnrollmentRequest{GuestEnrollment: claim, Proof: proof})
+}
+
+func guestStatus(ctx context.Context, root, node string) error {
+	if !contract.ValidID(node) {
+		return errors.New("guest-status requires --node")
+	}
+
+	client, err := operatorClient(root)
+	if err != nil {
+		return err
+	}
+	defer client.HTTP.CloseIdleConnections()
+
+	var status contract.GuestStatus
+	if err := client.Call(ctx, string(contract.GuestStatusPath), map[string]string{"node": node}, &status); err != nil {
+		return err
+	}
+	if status.Node != node || status.State == "" {
+		return errors.New("invalid guest status response")
+	}
+	return json.NewEncoder(os.Stdout).Encode(status)
 }
