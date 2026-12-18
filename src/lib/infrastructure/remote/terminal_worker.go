@@ -459,12 +459,12 @@ func (service *terminalWorkerService) exchange(ctx context.Context) (contract.Te
 	var response contract.TerminalExchangeResult
 	callContext, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	challenge := func(current context.Context) (string, error) {
-		return service.exchangeChallenge(current, ctx)
-	}
-	err := service.client.call(callContext, "/v1/terminal-worker", request, &response, nil, challenge)
+
+	err := service.client.call(callContext, "/v1/terminal-worker", request, &response, nil, service.exchangeChallenge)
 	if err != nil {
 		service.discardChallenge()
+	} else {
+		service.prefetchChallenge(ctx)
 	}
 
 	return response, err

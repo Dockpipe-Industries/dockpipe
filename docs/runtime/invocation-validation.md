@@ -508,20 +508,29 @@ DOCKPIPE_TEST_TERMINAL_LATENCY_RTT_MS=50 \
 go test ./src/lib/infrastructure/remote -run '^TestTerminalInputEchoLatencyMeasurement$' -count=1 -v
 ```
 
+Both runs used this branch's `terminal_latency_test.go` and reported
+`single_key: true`. The original fixture on dev sends four-byte markers.
+To reproduce the baseline, use a clean checkout of `20519c1b8`, copy only
+`src/lib/infrastructure/remote/terminal_latency_test.go` from this branch
+over its counterpart, then run the same command at both delays. The measured
+baseline used a Go overlay with that equivalent production code. It restored
+`client.go`, `machine_auth.go` and `terminal_worker.go` from `20519c1b8` and
+excluded `terminal_challenge.go` and `terminal_challenge_test.go`.
+
 | Added RTT | Worker | Median ack | Median echo | First echo | Keys/s including first key |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 50 ms | dev 20519c1b8 | 225.2 ms | 225.6 ms | 398 ms | 4.17 |
-| 50 ms | Overlapped challenge | 123.5 ms | 123.9 ms | 397 ms | 6.82 |
-| 0 ms | dev 20519c1b8 | 22.4 ms | 22.7 ms | 196 ms | 26.89 |
-| 0 ms | Overlapped challenge | 22.0 ms | 22.4 ms | 193 ms | 27.29 |
+| 50 ms | dev 20519c1b8 | 225.0 ms | 225.3 ms | 397 ms | 4.17 |
+| 50 ms | Prefetch after verification | 204.8 ms | 205.2 ms | 397 ms | 4.52 |
+| 0 ms | dev 20519c1b8 | 22.4 ms | 22.8 ms | 194 ms | 27.00 |
+| 0 ms | Prefetch after verification | 22.1 ms | 22.5 ms | 192 ms | 27.22 |
 
-At 50 ms, 24 worker exchanges delivered and acknowledged 12 inputs. Each
-exchange previously waited for its own signed challenge. During the 250 ms
-interactive window the worker requests one fresh challenge ahead, saving about
-two RTTs per successive key. The worker still waits up to 20 ms between
-interactive polls unless woken. The first key can still pay the 200 ms idle
-poll interval. The next challenge shares the normal per-machine budget and
-authentication failure still closes sessions without retrying input.
+At 50 ms, both workers used 24 challenges and 24 exchanges for 12 inputs.
+During the 250 ms interactive window, the worker starts the next challenge
+only after verifying a successful response. By then the broker has consumed
+the current nonce, so the prefetch cannot evict it from the shared per-machine
+budget. The challenge can overlap processing and the wait of up to 20 ms
+before the next poll. The first key can still pay the 200 ms idle poll
+interval. Authentication failure still closes sessions without retrying input.
 
 These samples include broker output polling with a local operator and exclude
 desktop rendering. Source inspection found a 4 ms native provider command

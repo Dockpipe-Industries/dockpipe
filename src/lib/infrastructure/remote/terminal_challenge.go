@@ -22,30 +22,30 @@ func (service *terminalWorkerService) discardChallenge() {
 	}
 }
 
-func (service *terminalWorkerService) exchangeChallenge(current, lifetime context.Context) (string, error) {
-	var nonce string
-	var err error
-
-	if pending := service.nextChallenge; pending != nil {
-		service.nextChallenge = nil
-		select {
-		case <-current.Done():
-			pending.cancel()
-			<-pending.done
-			return "", current.Err()
-		case <-pending.done:
-			nonce, err = pending.nonce, pending.err
-		}
-	} else {
-		nonce, err = service.client.machineNonce(current)
+func (service *terminalWorkerService) exchangeChallenge(current context.Context) (string, error) {
+	pending := service.nextChallenge
+	if pending == nil {
+		return service.client.machineNonce(current)
 	}
 
-	if err != nil || !time.Now().Before(service.interactiveUntil) {
-		return nonce, err
+	service.nextChallenge = nil
+	select {
+	case <-current.Done():
+		pending.cancel()
+		<-pending.done
+		return "", current.Err()
+	case <-pending.done:
+		return pending.nonce, pending.err
+	}
+}
+
+func (service *terminalWorkerService) prefetchChallenge(lifetime context.Context) {
+	if service.client.Identity == nil || !time.Now().Before(service.interactiveUntil) {
+		return
 	}
 
-	// Overlap just the next challenge with this signed exchange. Its lifetime
-	// spans the response, but remains bounded even if the worker stalls.
+	// Only a verified response confirms the broker consumed the previous
+	// nonce. Issuing another sooner can evict it at the per-identity limit.
 	ctx, cancel := context.WithTimeout(lifetime, 2*time.Second)
 	next := &terminalChallenge{cancel: cancel, done: make(chan struct{})}
 	service.nextChallenge = next
@@ -57,6 +57,4 @@ func (service *terminalWorkerService) exchangeChallenge(current, lifetime contex
 
 		next.nonce, next.err = client.machineNonce(ctx)
 	}()
-
-	return nonce, nil
 }
