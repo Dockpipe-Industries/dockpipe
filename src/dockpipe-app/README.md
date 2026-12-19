@@ -1722,6 +1722,8 @@ exported libraries before installing only the `LauncherSDK` component:
 cmake -S src/dockpipe-app -B /absolute/path/to/host-sdk-build \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
   -DDOCKPIPE_INSTALL_LAUNCHER_SDK=ON \
+  -DDOCKPIPE_ELF_ARTIFACTS="$CLI_ELFARTIFACTS_BIN" \
+  -DDOCKPIPE_ELF_ARTIFACTS_SHA256="$CLI_ELFARTIFACTS_SHA256" \
   -DCMAKE_PREFIX_PATH=/absolute/path/to/Qt/6.10.3/gcc_64 \
   -DCMAKE_INSTALL_PREFIX=/absolute/path/to/app-sdk
 cmake --build /absolute/path/to/host-sdk-build \

@@ -11,7 +11,6 @@ on:
       - .github/actions/sdk-tools/**
       - src/dockpipe-app/**
       - src/dockpipe-mobile/resources/inter/**
-      - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
@@ -35,7 +34,6 @@ on:
       - .github/actions/sdk-tools/**
       - src/dockpipe-app/**
       - src/dockpipe-mobile/resources/inter/**
-      - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
@@ -76,8 +74,8 @@ jobs:
           tools="$DOCKPIPE_CI_SCRATCH/sdk-tools"
           mkdir -m 700 "$tools"
           cd "$tools"
-          cp "$(dirname "$CLI_CANDIDATE_RUNNER")"/{dockpipe,SdkBuilder,ArchiveCases} .
-          digest=$(sha256sum dockpipe SdkBuilder ArchiveCases | sha256sum | cut -d' ' -f1)
+          cp "$(dirname "$CLI_CANDIDATE_RUNNER")"/{dockpipe,SdkBuilder,ArchiveCases,ElfArtifacts} .
+          digest=$(sha256sum dockpipe SdkBuilder ArchiveCases ElfArtifacts | sha256sum | cut -d' ' -f1)
           echo "sha256=$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
