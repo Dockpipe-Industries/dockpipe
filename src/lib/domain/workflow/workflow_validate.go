@@ -404,6 +404,9 @@ func ValidateStepVMField(i int, s Step) error {
 
 // ValidateStepHostBuiltin checks host_builtin steps (see Step.HostBuiltin).
 func ValidateStepHostBuiltin(i int, s Step) error {
+	if err := validateTrustedExecutable(i, s); err != nil {
+		return err
+	}
 	b := s.EffectiveHostBuiltin()
 	if b == "" {
 		return nil
@@ -420,7 +423,7 @@ func ValidateStepHostBuiltin(i int, s Step) error {
 	if b.IsValid() {
 		return nil
 	}
-	return fmt.Errorf("step %d: unknown host_builtin %q (allowed: package_build_store, compose_up, compose_down, compose_ps)", i+1, string(b))
+	return fmt.Errorf("step %d: unknown host_builtin %q (allowed: package_build_store, compose_up, compose_down, compose_ps, trusted_executable)", i+1, string(b))
 }
 
 func ValidateStepHostShape(i int, s Step) error {
