@@ -71,6 +71,7 @@ const DOCKPIPE_STEP_KEYS = [
   "capture_stdout",
   "manifest",
   "host_builtin",
+  "executable",
   "is_blocking"
 ];
 
@@ -141,6 +142,7 @@ const STEP_KEY_DETAILS = {
   capture_stdout: "Host path that also receives this step's stdout.",
   manifest: "Host path for a JSON manifest describing this step result.",
   host_builtin: "Built-in host action for host steps such as package_build_store, compose_up, compose_down, or compose_ps.",
+  executable: "Use host_builtin: trusted_executable with path_env and sha256_env from the operator and literal args.",
   is_blocking: "Blocking join control for explicit async groups. For new workflow authoring, use group: { mode: async, tasks: [...] } instead of plain-step is_blocking: false."
 };
 

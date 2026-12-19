@@ -994,3 +994,33 @@ clock pauses while an ordinary step runs, and that step retains its existing
 lifetime policy. The fixed SDK source execution budget is 65536 and is not a YAML
 setting. All callback attempts count against the call budget; protocol violations
 are fatal. These bounds govern orchestration and do not sandbox trusted host code.
+
+### Pinned host executable
+
+```yaml
+steps:
+  - id: verify
+    kind: host
+    cwd: repo
+    host_builtin: trusted_executable
+    executable:
+      path_env: VERIFIER_BIN
+      sha256_env: VERIFIER_SHA256
+      args: ["verify", "runtime"]
+```
+
+Provision a standalone executable with an absolute path and an independently
+reviewed lowercase SHA-256 in the DockPipe process environment. Workflow
+variables and step outputs cannot supply or change those bindings. Use up to
+128 literal arguments of at most 4096 bytes each. No shell expansion occurs.
+The host uses its normal authorization, observation and cancellation path.
+It checks a private copy of a regular executable up to 64 MiB and runs that
+copy. Tools must support relocation and obtain data paths explicitly.
+The digest authenticates the executable only. Host workflows still require
+trusted authors, inputs, shared libraries and environment.
+
+The OS loader receives a native program. Script files are rejected, including
+executable files with a shebang. The host supplies `DOCKPIPE_STEP_OUTPUTS_FILE`
+from the workflow's output scope. Package manifests may set `test.script`
+to a YAML workflow. DockPipe runs that workflow with the current CLI and
+package context. Existing script hooks retain their interpreter behavior.
