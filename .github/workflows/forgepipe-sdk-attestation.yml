@@ -28,6 +28,10 @@ jobs:
       - uses: ./.github/actions/job-scratch
         with:
           cleanup-failure: warn
+      - uses: ./.github/actions/cli-builder
+        with:
+          toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
+          contracts: elf
       - name: Audit the exact public SDK bytes before attestation
         env:
           FORGEPIPE_SDK_TAG: ${{ inputs.forgepipe_sdk_tag }}
