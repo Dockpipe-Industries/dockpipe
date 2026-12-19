@@ -1,11 +1,19 @@
 name: publish-cli-candidate
-description: Publish a qualified immutable CLI candidate.
+description: Verify and reconcile the immutable CLI prerelease.
+platforms: [deb]
 docker_preflight: false
+vault: none
 steps:
-  - id: run
+  - id: publish
     kind: host
     cwd: repo
     scopes:
       source: repo
       artifacts: artifacts
-    cmd: python3 workflows/shared/run.py python3 workflows/publish/cli-candidate/assets/scripts/publish.py
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_PUBLISHER_BIN
+      sha256_env: CLI_PUBLISHER_SHA256
+      args: []
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

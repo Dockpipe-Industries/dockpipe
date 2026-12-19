@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Exercise the two historical user-facing Python hooks in a store-free project.</summary>
+public Class Smoke {
+    public static Result<void,string> Run(GoBuild build, string work, string binary, string version, CancellationToken token) {
+        string root = work + "/native-smoke";
+        string package = root + "/packages/fixture";
+        try Commands.Execute("mkdir", ["-p", package], token);
+        string cli = "DOCKPIPE_BIN=" + binary;
+        string state = "XDG_STATE_HOME=" + work + "/state";
+        string cache = "XDG_CACHE_HOME=" + work + "/cache";
+        string config = "XDG_CONFIG_HOME=" + work + "/config";
+        string actual = try build.Invoke([cli, state, cache, config, binary, "--version"], root, 15000, token);
+        if (Commands.Line(actual) != version)
+            return Result<void,string>.Failure("candidate.native_version");
+        try Host.Write(root + "/dockpipe.config.json", "{\"schema\":1,\"dockpipe_version\":\"" + version +
+            "\",\"compile\":{\"workflows\":[\"packages\"]}}", token);
+        try Host.Write(package + "/package.yml", "schema: 1\nkind: package\nname: cli-python-fixture\n" +
+            "version: 1.0.0\nbuild:\n  source:\n    script: build.py\n", token);
+        try Host.Write(package + "/build.py", "from pathlib import Path\n" +
+            "Path(__file__).with_name('source-built.txt').write_text('python-source-hook')\n", token);
+        string sourceRun = try build.Invoke([cli, state, cache, config, binary, "package", "build", "source",
+            "--workdir", root], root, 30000, token);
+        if (try Host.Read(package + "/source-built.txt", token) != "python-source-hook")
+            return Result<void,string>.Failure("candidate.source_hook");
+
+        try Host.Write(root + "/host.py", "from pathlib import Path\n" +
+            "Path(__file__).with_name('host-built.txt').write_text('python-host-step')\n", token);
+        try Host.Write(root + "/proof.yml", "name: cli-python-host-smoke\ndocker_preflight: false\nsteps:\n" +
+            "  - id: python-host\n    kind: host\n    run: host.py\n", token);
+        string hostRun = try build.Invoke([cli, state, cache, config, binary, "--no-compile-deps",
+            "--no-vault", "--no-op-inject", "--workdir", root, "--workflow-file", root + "/proof.yml"], root, 30000, token);
+        if (try Host.Read(root + "/host-built.txt", token) != "python-host-step")
+            return Result<void,string>.Failure("candidate.host_hook");
+        return Result<void,string>.Success();
+    }
+}

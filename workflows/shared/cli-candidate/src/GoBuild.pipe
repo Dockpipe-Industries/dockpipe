@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Build from the reviewed public module graph with no inherited Go overrides.</summary>
+public Class GoBuild {
+    public const string Toolchain = "go1.26.12";
+    private Inputs input;
+    private string path;
+    public string moduleHash;
+    public string sumHash;
+
+    public GoBuild(Inputs options, string searchPath) {
+        input = options;
+        path = searchPath;
+    }
+
+    public Result<string,string> Invoke(Array<string> command, string directory, int timeout, CancellationToken token) {
+        Array<string> environment = ["-i", "PATH=" + path, "HOME=" + input.work,
+            "GOWORK=off", "GOENV=off", "GO111MODULE=on", "GOTOOLCHAIN=local", "CGO_ENABLED=0",
+            "GOPROXY=https://proxy.golang.org", "GOSUMDB=sum.golang.org", "GOAUTH=off",
+            "GOMODCACHE=" + input.work + "/modules", "GOCACHE=" + input.work + "/go-cache",
+            "GOFLAGS=-mod=readonly -modcacherw"];
+        var args = Array<string>.Create(environment.Count + command.Count, "");
+        for (int index = 0; index < environment.Count; index = index + 1)
+            args.Set(index, environment.At(index));
+        for (int index = 0; index < command.Count; index = index + 1)
+            args.Set(index + environment.Count, command.At(index));
+        return Commands.Run("/usr/bin/env", args, directory, timeout, token);
+    }
+
+    public Result<void,string> Prepare(CancellationToken token) {
+        string go = input.go;
+        string root = input.source;
+        string version = try Invoke([go, "env", "GOVERSION"], root, 300000, token);
+        if (Commands.Line(version) != Toolchain)
+            return Result<void,string>.Failure("candidate.toolchain_mismatch");
+        moduleHash = try Host.Digest(root + "/go.mod", token);
+        sumHash = try Host.Digest(root + "/go.sum", token);
+        string modules = try Invoke([go, "mod", "edit", "-json"], root, 300000, token);
+        string modulePath = input.work + "/module.json";
+        try File.WriteBytesAtomic(modulePath, ByteBuffer.FromUtf8(modules), 1048576, token);
+        string filter = "if type == \"object\" then .Replace // [] else error(\"invalid module\") end";
+        string replace = try Commands.Run("/usr/bin/jq", ["-c", filter, modulePath], "/", 30000, token);
+        if (replace != "[]\n")
+            return Result<void,string>.Failure("candidate.module_replacements");
+        string download = try Invoke([go, "mod", "download", "all"], root, 600000, token);
+        string verify = try Invoke([go, "mod", "verify"], root, 300000, token);
+        try Commands.Execute("mkdir", [input.work + "/binaries"], token);
+        return VerifyPins(token);
+    }
+
+    public Result<void,string> VerifyPins(CancellationToken token) {
+        string currentModule = try Host.Digest(input.source + "/go.mod", token);
+        string sums = try Host.Digest(input.source + "/go.sum", token);
+        if (currentModule != moduleHash || sums != sumHash)
+            return Result<void,string>.Failure("candidate.module_pins_changed");
+        return Result<void,string>.Success();
+    }
+
+    public Result<void,string> Compile(string os, string arch, string binary, string version, CancellationToken token) {
+        string build = try Invoke(["GOOS=" + os, "GOARCH=" + arch, input.go, "build",
+            "-buildvcs=false", "-trimpath", "-ldflags", "-s -w -X main.Version=" + version,
+            "-o", binary, "./src/cmd"], input.source, 600000, token);
+        return Result<void,string>.Success();
+    }
+}

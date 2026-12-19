@@ -18,7 +18,6 @@ def fixture(name, relative):
 
 launcher_tests = fixture('launcher_transaction_fixture', 'workflows/publish/launcher-sdk/tests/test_publish_launcher_sdk.py')
 display_tests = fixture('display_transaction_fixture', 'workflows/publish/display-sdk/tests/test_publish_display_sdk.py')
-cli_tests = fixture('cli_transaction_fixture', 'workflows/build/cli-candidate/tests/test_cli_candidate.py')
 
 SOURCE = 'a' * 40
 ASSETS = {'fixture': {'size': 2, 'digest': 'sha256:aa'}}
@@ -85,8 +84,7 @@ class SDKTransactionTests(unittest.TestCase):
         environment = {'GITHUB_REPOSITORY': shared.SOURCE_REPOSITORY, 'GITHUB_REF': 'refs/heads/dev',
                        'GITHUB_EVENT_NAME': 'push', 'GITHUB_SHA': SOURCE}
         with patch.dict(shared.os.environ, environment, clear=True), \
-                patch.object(module, 'validate', return_value=(remote.tag, ASSETS)
-                             if module is cli_tests.PUBLISHER else ASSETS), \
+                patch.object(module, 'validate', return_value=ASSETS), \
                 patch.object(shared, 'run', side_effect=remote.execute), patch('builtins.print'):
             if module is display_tests.PUBLISHER:
                 module.publish(root, 'darwin-arm64', repository)
@@ -96,7 +94,6 @@ class SDKTransactionTests(unittest.TestCase):
     def publishers(self):
         yield launcher_tests.publisher, launcher_tests.publisher.SHARED, 'launcher-sdk-1.1.0-staging.' + SOURCE
         yield display_tests.PUBLISHER, display_tests.PUBLISHER.SHARED, 'display-sdk-1.0.0-darwin-arm64-staging.' + SOURCE
-        yield cli_tests.PUBLISHER, cli_tests.PUBLISHER.SHARED, 'v0.6.26-staging.cli.sha' + SOURCE[:12]
 
     def test_explicit_destination_routes_every_remote_operation(self):
         destination = 'ExampleOperator/release-candidates'
