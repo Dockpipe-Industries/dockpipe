@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record ReleaseFile {
+    public string Name;
+    public int Size;
+    public string Digest;
+    public string UploadState;
+}
+
+public json(snake_case) Record Receipt {
+    public int Schema;
+    public string Product;
+    public string ArtifactClass;
+    public string SourceRepository;
+    public string SourceSha;
+    public string SourceState;
+    public string GoVersion;
+    public string ModuleAcquisition;
+    public string Tag;
+    public string Version;
+    public Allocation VersionAllocation;
+    public List<string> Pins;
+    public List<string> Checks;
+    public List<string> Targets;
+    public List<Artifact> Archives;
+}
+
+/// <summary>Admit only the exact build receipt and its five regular, checksum-bound archives.</summary>
+public Class Inventory {
+    public string tag = "";
+    public List<ReleaseFile> files = List<ReleaseFile>.Empty();
+
+    private static bool Includes(List<string> values, string required) {
+        foreach (string value in values) {
+            if (value == required)
+                return true;
+        }
+        return false;
+    }
+
+    private static Result<ReleaseFile,string> Measure(string directory, string name, CancellationToken token) {
+        string path = directory + "/" + name;
+        int size = try Commands.Size(path, token);
+        string hash = try Host.Digest(path, token);
+        return Result<ReleaseFile,string>.Success(ReleaseFile(name, size, "sha256:" + hash, "uploaded"));
+    }
+
+    private static Result<void,string> VerifyReceipt(Inputs input, Receipt data, CancellationToken token) {
+        if (data.Schema != 1 || data.Product != "DockpipeCLI" || data.ArtifactClass != "cli-only" ||
+            data.SourceRepository != History.Repository || data.SourceSha != input.revision ||
+            data.SourceState != "committed-snapshot" || data.GoVersion != GoBuild.Toolchain ||
+            data.ModuleAcquisition != "fresh-public-proxy-and-checksum-database")
+            return Result<void,string>.Failure("publisher.source_identity");
+
+        var saved = data.VersionAllocation;
+        string baseline = Commands.Line(try Host.Read(input.source + "/VERSION", token));
+        var receipt = try History.Allocate(input, baseline, saved.History, token);
+        if (saved.Schema != 1 || saved.SourceSha != input.revision || saved.ReleaseLine != baseline ||
+            saved.History != receipt.History || saved.HistorySha256 != receipt.HistorySha256 ||
+            saved.HistorySource != receipt.HistorySource || saved.AllocatedBase != receipt.AllocatedBase ||
+            data.Tag != VersionLine.Tag(receipt) || data.Version != VersionLine.Version(receipt))
+            return Result<void,string>.Failure("publisher.allocation");
+
+        if (data.Pins.Count != 2 || !Format.LowerHex(data.Pins.At(0), 64) || !Format.LowerHex(data.Pins.At(1), 64))
+            return Result<void,string>.Failure("publisher.module_pins");
+
+        Array<string> checks = ["public-module-download", "module-integrity", "pure-go-five-platform-build",
+            "native-linux-version", "native-python-package-source-hook", "native-python-host-step"];
+        foreach (string check in checks) {
+            if (!Includes(data.Checks, check))
+                return Result<void,string>.Failure("publisher.missing_check " + check);
+        }
+        return Result<void,string>.Success();
+    }
+
+    public Result<void,string> Load(Inputs input, CancellationToken token) {
+        string directory = input.output;
+        string path = directory + "/cli-candidate.json";
+        string kind = try Host.Execute("stat", ["--format=%f", "--", directory], token);
+        if (!string.StartsWith(kind, "4") || try Commands.Size(path, token) > 131072)
+            return Result<void,string>.Failure("publisher.metadata_path");
+
+        var manifest = try Measure(directory, "cli-candidate.json", token);
+        // Project keyed JSON objects into parallel ordered arrays for the typed codec.
+        string projection = "if (.module_files|keys) != [\"go.mod\",\"go.sum\"] then error(\"pins\") else " +
+            ".pins = [.module_files[\"go.mod\"],.module_files[\"go.sum\"]] | .targets = (.artifacts|keys) | " +
+            ".archives = [.artifacts[.targets[]]] | del(.module_files,.artifacts,.excluded,.native_execution_platforms) end";
+        string body = try Commands.Run("/usr/bin/jq", ["-c", projection, path], "/", 30000, token);
+        var data = try ReceiptJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(body),
+            new JsonReadLimits { inputBytes = 262144 }, true, token);
+        try VerifyReceipt(input, data, token);
+        tag = data.Tag;
+        files.Add(manifest);
+
+        Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64"];
+        if (data.Targets.Count != targets.Count || data.Archives.Count != targets.Count)
+            return Result<void,string>.Failure("publisher.target_count");
+
+        for (int i = 0; i < targets.Count; i = i + 1) {
+            string target = targets.At(i);
+            var parts = Format.Fields(target, "/");
+            string executable = "dockpipe";
+            string extension = ".tar.gz";
+            if (target == "windows/amd64") {
+                executable = "dockpipe.exe";
+                extension = ".zip";
+            }
+
+            string name = "dockpipe_" + data.Version + "_" + parts.At(0) + "_" + parts.At(1) + extension;
+            var archive = data.Archives.At(i);
+            if (target != data.Targets.At(i) || archive.Name != name || archive.Executable != executable ||
+                archive.ExecutableSizeBytes <= 0 || archive.ExecutableSizeBytes > 67108864 ||
+                !Format.LowerHex(archive.ExecutableSha256, 64))
+                return Result<void,string>.Failure("publisher.archive_identity");
+
+            var asset = try Measure(directory, name, token);
+            if (asset.Size != archive.SizeBytes || asset.Digest != "sha256:" + archive.Sha256)
+                return Result<void,string>.Failure("publisher.archive_bytes");
+            files.Add(asset);
+        }
+
+        string count = try Host.Execute("find", [directory, "-mindepth", "1", "-maxdepth", "1", "-printf", "."], token);
+        if (count != "......" || manifest.Digest != "sha256:" + try Host.Digest(path, token))
+            return Result<void,string>.Failure("publisher.inventory_changed");
+        return Result<void,string>.Success();
+    }
+}
