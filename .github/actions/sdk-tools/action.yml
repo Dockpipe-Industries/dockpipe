@@ -1,5 +1,5 @@
 name: Verify SDK archive tools
-description: Restore only the archive producer, its tests and bootstrap from this run's read-only contract job.
+description: Restore the archive producer, ELF helper, tests and bootstrap from this run's read-only contract job.
 inputs:
   sha256:
     required: true
@@ -18,11 +18,11 @@ runs:
         set -euo pipefail
         cd "${DOCKPIPE_CI_SCRATCH:?}/sdk-tools"
         [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
-        actual=$(sha256sum dockpipe SdkBuilder ArchiveCases | sha256sum | cut -d' ' -f1)
+        actual=$(sha256sum dockpipe SdkBuilder ArchiveCases ElfArtifacts | sha256sum | cut -d' ' -f1)
         [[ "$actual" == "$EXPECTED" ]]
-        chmod 700 dockpipe SdkBuilder ArchiveCases
+        chmod 700 dockpipe SdkBuilder ArchiveCases ElfArtifacts
         echo "CLI_CANDIDATE_RUNNER=$PWD/dockpipe" >> "$GITHUB_ENV"
-        for entry in SdkBuilder ArchiveCases; do
+        for entry in SdkBuilder ArchiveCases ElfArtifacts; do
           echo "CLI_${entry^^}_BIN=$PWD/$entry" >> "$GITHUB_ENV"
           echo "CLI_${entry^^}_SHA256=$(sha256sum < "$entry" | cut -d' ' -f1)" >> "$GITHUB_ENV"
         done

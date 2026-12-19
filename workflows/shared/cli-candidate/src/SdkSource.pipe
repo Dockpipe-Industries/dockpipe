@@ -28,7 +28,7 @@ public Class SdkSource {
             "-o", "-name", ".dockpipe", "-o", "-name", "__pycache__", "-o", "-name", "CMakeFiles",
             "-o", "-name", "node_modules", "-o", "-name", "build", "-o", "-name", "build-*", ")",
             "-prune", "-o", "!", "-type", "d", "-printf", "%y\\t%s\\t%p\\n"], token);
-        listing = listing + try Scan(root, ["workflows/shared/lib/elf_artifacts.py",
+        listing = listing + try Scan(root, [
             "workflows/build/desktop/assets/licenses/Qt-LGPL-3.txt", "workflows/build/desktop/assets/licenses/Qt-GPL-3.txt",
             "workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py",
             "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py",

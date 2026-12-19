@@ -16,7 +16,7 @@ public Class ProducerCases {
         try Commands.Execute("mkdir", [tree], token);
         string command = try Commands.Run("/usr/bin/cp", ["-a", "--parents", "LICENSE", "src/dockpipe-app",
             "src/dockpipe-mobile/resources/inter",
-            "workflows/shared/cli-candidate", "workflows/shared/lib/elf_artifacts.py",
+            "workflows/shared/cli-candidate",
             "workflows/build/desktop/assets/licenses", "workflows/dependencies/browser-sdk/assets", tree], source, 60000, token);
         try Commands.Execute("mkdir", ["-p", tree + "/workflows/build/launcher-sdk/assets"], token);
 
@@ -25,9 +25,8 @@ public Class ProducerCases {
         try Commands.Execute("mkdir", ["-p", app + "/build-fixture"], token);
         try Host.Write(app + "/build-fixture/generated", "ignored", token);
         try Contracts.Check(try SdkSource.Identity(tree, root, token) == launcher, "generated files excluded", token);
-
-        Array<string> inputs = [BrowserLock.DefaultPath, "src/dockpipe-mobile/resources/inter/Inter-Medium.otf", "LICENSE"];
-
+        Array<string> inputs = [BrowserLock.DefaultPath, "src/dockpipe-mobile/resources/inter/Inter-Medium.otf", "LICENSE",
+            "workflows/shared/cli-candidate/src/ElfArtifacts.pipe", "workflows/shared/cli-candidate/src/ElfSections.pipe"];
         foreach (string name in inputs) {
             string path = tree + "/" + name;
             try Host.Write(path, "altered", token);

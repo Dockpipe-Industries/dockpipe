@@ -103,8 +103,12 @@ public Class SdkBuilder {
         string build = work + "/build";
         string project = source + "/src/dockpipe-app";
         string install = work + "/installed";
+        string auditor = try Session.Get("CLI_ELFARTIFACTS_BIN", token);
+        string pin = try Session.Get("CLI_ELFARTIFACTS_SHA256", token);
+        try PublicationDriver.Verify(auditor, pin, token);
         try Invoke([cmake, "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
             "-DDOCKPIPE_COCKPIT_ASSETS=", "-DDOCKPIPE_INSTALL_LAUNCHER_SDK=ON",
+            "-DDOCKPIPE_ELF_ARTIFACTS=" + auditor, "-DDOCKPIPE_ELF_ARTIFACTS_SHA256=" + pin,
             "-DDOCKPIPE_LAUNCHER_SDK_BROWSER_LOCK=" + pinPath, "-DCMAKE_PREFIX_PATH=" + qt + ";" + browser,
             "-DQt6_DIR=" + qt + "/lib/cmake/Qt6", "-DCMAKE_INSTALL_PREFIX=" + install,
             "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG -ffile-prefix-map=" + source + "=. -ffile-prefix-map=" + work + "=."], 300000, token);
@@ -113,6 +117,9 @@ public Class SdkBuilder {
             "dockpipe-workspace-reader", "dockpipe-terminal-host", "--parallel", jobs], 1800000, token);
         try Invoke([cmake, "--install", build, "--component", "LauncherSDK"], 120000, token);
         try Commands.Execute("mv", [install, prefix], token);
+        string installed = prefix + "/share/DockPipeLauncherSDK/tools/elf-artifacts";
+        try PublicationDriver.Verify(installed, pin, token);
+        try Commands.Execute("test", ["-x", installed], token);
         try RuntimeAudit.Protect(prefix, work, token);
 
         string consumer = work + "/consumer";

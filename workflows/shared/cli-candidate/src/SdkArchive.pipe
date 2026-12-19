@@ -93,8 +93,9 @@ public Class SdkArchive {
         int size = try ArchiveIO.Size(source, remaining, token);
         int mode = 420;
         if (windows) {
-            // NTFS has no Unix execute bits. Only the two installed Launcher helpers run on Linux.
-            if (name == "bin/dockpipe-terminal-host" || name == "bin/dockpipe-workspace-reader")
+            // NTFS has no Unix execute bits. Only the installed Launcher tools run on Linux.
+            if (name == "share/DockPipeLauncherSDK/tools/elf-artifacts" ||
+                name == "bin/dockpipe-terminal-host" || name == "bin/dockpipe-workspace-reader")
                 mode = 493;
         } else if (resolved.scalar == 1) {
             mode = 493;
