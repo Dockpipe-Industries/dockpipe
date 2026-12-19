@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Native;
+import PipeLang.Archives;
+
+/// <summary>Replace a disposable fixture with an exclusively created sparse file.</summary>
+public Class ArchiveFixtures {
+    public static Result<void,string> Oversized(string path, int size, CancellationToken token) {
+        var data = ByteBuffer.FromUtf8(path);
+        var removed = try ArchiveIO.Require(Native.Call("unlink_regular", NativePacket(0, data), 0, token), "fixture_remove");
+        var opened = try ArchiveIO.Require(Native.Call("create_output", NativePacket(size, data), 0, token), "fixture_create");
+        var packet = NativePacket(opened.scalar, ByteBuffer.Empty());
+        var closed = try ArchiveIO.Require(Native.Call("finish_output", packet, 0, CancellationToken.None), "fixture_close");
+        if (try ArchiveIO.Size(path, size, token) != size)
+            return Result<void,string>.Failure("contracts.fixture_size");
+        return Result<void,string>.Success();
+    }
+}

@@ -1,0 +1,19 @@
+name: test-launcher-browser
+description: Verify the selected browser dependency, candidate pin and compiler ABI.
+platforms: [deb]
+docker_preflight: false
+vault: none
+steps:
+  - id: contracts
+    kind: host
+    cwd: repo
+    scopes:
+      source: repo
+      artifacts: artifacts
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_ARCHIVECASES_BIN
+      sha256_env: CLI_ARCHIVECASES_SHA256
+      args: [browser]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Native;
+import PipeLang.Json;
+import PipeLang.Packages;
+
+public json(snake_case) Record Arguments {
+    public List<string> Values;
+}
+
+/// <summary>Run qualification, packaging and a second independent read on the native host.</summary>
+public Class Display {
+    public string source = "";
+    public string work = "";
+    public string output = "";
+    public string qt = "";
+    public string revision = "";
+    public string target = "";
+    public string cmake = "";
+    public string ctest = "";
+    public string jobs = "2";
+    public string generator = "";
+    public bool verify = false;
+    public bool contracts = false;
+
+    public static Result<void,string> Directory(string path, CancellationToken token) {
+        var packet = NativePacket(1, ByteBuffer.FromUtf8(path));
+        var created = try ArchiveIO.Require(Native.Call("physical_directory", packet, 0, token), "mkdir " + path);
+        return Result<void,string>.Success();
+    }
+
+    private static Result<List<string>,string> Options(Array<string> args, CancellationToken token) {
+        var options = List<string>.Empty();
+        if (args.Count == 0) {
+            var name = NativePacket(0, ByteBuffer.FromUtf8("DOCKPIPE_ARGS_JSON"));
+            var value = try ArchiveIO.Require(Native.Call("environment_value", name, 4096, token), "arguments");
+            var bytes = ByteBuffer.FromUtf8("{\"values\":" + value.bytes.DecodeUtf8() + "}");
+            var decoded = try ArgumentsJsonCodec.DecodeOwned(bytes, new JsonReadLimits { inputBytes = 8192 }, true, token);
+            return Result<List<string>,string>.Success(decoded.Values);
+        }
+        for (int i = 0; i < args.Count; i = i + 1)
+            options.Add(args.At(i));
+        return Result<List<string>,string>.Success(options);
+    }
+
+    private static bool Inside(string path, string root) {
+        return string.StartsWith(Format.Fold(path) + "/", Format.Fold(root) + "/");
+    }
+
+    private Result<void,string> Parse(List<string> args, CancellationToken token) {
+        bool development = false;
+        string seen = "\n";
+        for (int i = 0; i < args.Count; i = i + 1) {
+            string key = args.At(i);
+            if (string.Utf8IndexOf(seen, "\n" + key + "\n", 0) >= 0)
+                return Result<void,string>.Failure("display.duplicate_argument");
+            seen = seen + key + "\n";
+            if (key == "--development-source") {
+                development = true;
+                continue;
+            }
+            if (key == "--contracts") {
+                contracts = true;
+                continue;
+            }
+            if (key == "--verify-only") {
+                verify = true;
+                continue;
+            }
+            i = i + 1;
+            if (i >= args.Count || args.At(i) == "")
+                return Result<void,string>.Failure("display.missing_value");
+            string value = args.At(i);
+            if (key == "--source-root")
+                source = value;
+            else if (key == "--source-sha")
+                revision = value;
+            else if (key == "--qt-root")
+                qt = value;
+            else if (key == "--work-directory")
+                work = value;
+            else if (key == "--output")
+                output = value;
+            else if (key == "--platform")
+                target = value;
+            else if (key == "--cmake")
+                cmake = value;
+            else if (key == "--ctest")
+                ctest = value;
+            else if (key == "--generator")
+                generator = value;
+            else if (key == "--jobs")
+                jobs = value;
+            else
+                return Result<void,string>.Failure("display.invalid_argument " + key);
+        }
+        if (!PublicationDriver.Absolute(source) || !PublicationDriver.Absolute(output) ||
+            !PublicationDriver.Absolute(work) || !PublicationDriver.Absolute(qt) ||
+            !PublicationDriver.Absolute(cmake) || !PublicationDriver.Absolute(ctest))
+            return Result<void,string>.Failure("display.absolute_paths_required");
+        if ((development && revision != "") || (!development && !Format.LowerHex(revision, 40)) ||
+            work == "" || output == "" || source == "" || qt == "" || cmake == "" || ctest == "" ||
+            Inside(work, source) || Inside(output, source) || Inside(output, work) || Inside(work, output))
+            return Result<void,string>.Failure("display.inputs");
+        if (string.Utf8Length(jobs) > 9 || string.StartsWith(jobs, "0"))
+            return Result<void,string>.Failure("display.jobs");
+        for (int i = 0; i < string.Utf8Length(jobs); i = i + 1) {
+            int digit = string.ByteAtOr(jobs, i, 0);
+            if (digit < 48 || digit > 57)
+                return Result<void,string>.Failure("display.jobs");
+        }
+        var packet = NativePacket(0, ByteBuffer.Empty());
+        var host = try ArchiveIO.Require(Native.Call("host_target", packet, 64, token), "target");
+        string machine = host.bytes.DecodeUtf8();
+        if ((machine == "linux-x64" && target == "linux-amd64") ||
+            (machine == "windows-x64" && target == "windows-amd64") ||
+            (machine == "macos-arm64" && target == "darwin-arm64") ||
+            (machine == "macos-x64" && target == "darwin-amd64"))
+            return Result<void,string>.Success();
+        return Result<void,string>.Failure("display.host_mismatch " + machine);
+    }
+
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        var build = new Display();
+        try build.Parse(try Options(args, token), token);
+        if (build.contracts && build.verify)
+            return Result<void,string>.Failure("display.fresh_contract_build_required");
+        if (!build.verify)
+            try Directory(build.work, token);
+        string identity = try Source.Identity(build, token);
+        if (!build.verify) {
+            try Host.Write(build.work + "/source.sha256", identity, token);
+            try Qualification.Build(build, token);
+        }
+        if (identity != try Host.Read(build.work + "/source.sha256", token))
+            return Result<void,string>.Failure("display.source_changed");
+        var candidate = try Qualification.Validate(build, token);
+        string stage = build.work + "/delivery";
+        if (!build.verify) {
+            try Directory(stage, token);
+            try Delivery.Create(build, candidate, identity, stage, token);
+            if (build.contracts)
+                try Contracts.Run(build, identity, stage, token);
+        } else {
+            stage = build.output;
+        }
+        try Delivery.Verify(build, candidate, identity, stage, token);
+        if (identity != try Source.Identity(build, token))
+            return Result<void,string>.Failure("display.source_changed");
+        if (!build.verify) {
+            var paths = NativePacket(0, ByteBuffer.FromUtf8(stage + "\n" + build.output));
+            var promoted = try ArchiveIO.Require(Native.Call("rename_exclusive", paths, 0, token), "promote");
+        }
+        return Result<void,string>.Success();
+    }
+}

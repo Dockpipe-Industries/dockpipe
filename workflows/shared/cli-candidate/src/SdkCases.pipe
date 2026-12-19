@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Qualify the SDK entry points without a token, network provider or real release.</summary>
+public Class SdkCases {
+    private static Result<string,string> Delivery(Contracts tests, CancellationToken token) {
+        string name = "DockPipeDisplaySDK-1.0.0-" + tests.target + ".tar.gz";
+        string product = "DockPipeDisplaySDK";
+        string version = "1.0.0";
+        string check = "native-consumer-run";
+        string details = "\"compiler\":{\"id\":\"AppleClang\",\"version\":\"17.0\"}," +
+            "\"interface\":\"com.dockpipe.launcher.DisplayPackage/1.0\"";
+        tests.tag = "display-sdk-1.0.0-" + tests.target + "-staging." + Contracts.Revision;
+        if (tests.product == "launcher-sdk") {
+            name = "DockPipeLauncherSDK-1.1.0-Linux-amd64.tar.gz";
+            product = "DockPipeLauncherSDK";
+            version = "1.1.0";
+            check = "shared-runtime-symbol-cleanup";
+            string path = tests.root + "/" + BrowserLock.DefaultPath;
+            string browser = try Host.Execute("jq", ["-c",
+                "del(.platforms) + .platforms[\"linux-amd64\"] + {platform:\"linux-amd64\"}", path], token);
+            string compiler = try Host.Execute("jq", ["-c", ".platforms[\"linux-amd64\"].compiler", path], token);
+            details = "\"dependencies\":{\"spatialweb_browser\":" + browser + "},\"compiler\":" + compiler +
+                ",\"abi\":{\"cxx_standard\":17,\"workspace_interface\":\"com.dockpipe.launcher.WorkspacePackage/2.0\"," +
+                "\"display_interface\":\"com.dockpipe.launcher.DisplayPackage/1.0\"}";
+            tests.tag = "launcher-sdk-1.1.0-staging." + Contracts.Revision;
+        }
+
+        try Host.Write(tests.root + "/tag", tests.tag, token);
+        try Host.Write(tests.root + "/calls", "", token);
+        tests.output = tests.root + "/" + tests.product + "-" + tests.target;
+        try Commands.Execute("mkdir", [tests.output], token);
+        string archive = tests.output + "/" + name;
+        string files = tests.output + "/sdk-files.json";
+        try Host.Write(archive, "demo", token);
+        try Host.Write(files, "{}\n", token);
+        string hash = try Host.Digest(archive, token);
+        string manifest = try Host.Digest(files, token);
+        string body = "{\"schema\":1,\"product\":\"" + product + "\",\"platform\":\"" + tests.target +
+            "\",\"version\":\"" + version + "\",\"qt_version\":\"6.10.3\",\"source_sha\":\"" + Contracts.Revision +
+            "\",\"source_digest\":\"" + hash + "\",\"source_repository\":\"Dockpipe-Industries/dockpipe\"," +
+            "\"source_state\":\"committed-snapshot\",\"archive\":{\"name\":\"" + name +
+            "\",\"size_bytes\":4,\"sha256\":\"" + hash + "\"},\"file_manifest\":{\"name\":\"sdk-files.json\"," +
+            "\"sha256\":\"" + manifest + "\"},\"checks\":[\"sdk-component-install\",\"" + check +
+            "\",\"relocated-external-consumer-compile-link\"]," + details + "}";
+        try Host.Write(tests.output + "/sdk-release.json", body, token);
+        return Result<string,string>.Success(archive);
+    }
+
+    private static Result<void,string> RejectChanges(Contracts tests, Array<string> changes, CancellationToken token) {
+        string path = tests.output + "/sdk-release.json";
+        string saved = tests.root + "/receipt";
+        string receipt = try Host.Read(path, token);
+        try Host.Write(saved, receipt, token);
+        foreach (string change in changes) {
+            string modified = try Host.Execute("jq", ["-c", change, saved], token);
+            try Host.Write(path, modified, token);
+            try tests.Push(false, token);
+        }
+        return Host.Write(path, receipt, token);
+    }
+
+    private static Result<void,string> Admission(Contracts tests, CancellationToken token) {
+        string origin = History.Repository;
+        string repo = Contracts.Destination;
+        string manual = try tests.Publish(repo, origin, "dev", "workflow_dispatch", "true", false, token);
+        string production = try tests.Publish(repo, origin, "master", "push", "", false, token);
+        string review = try tests.Publish(repo, origin, "dev", "pull_request", "", false, token);
+        string fork = try tests.Publish(repo, "elsewhere/repo", "dev", "push", "", false, token);
+        tests.revision = "dev";
+        try tests.Push(false, token);
+        tests.revision = Contracts.Revision;
+        Array<string> invalid = ["", "owner/../repo", "owner/repo?x=1", "-org/repo"];
+        foreach (string target in invalid) {
+            string denied = try tests.Publish(target, origin, "dev", "push", "", false, token);
+        }
+        if (tests.product == "display-sdk") {
+            string target = tests.target;
+            tests.target = "darwin-amd64";
+            string intel = try tests.Publish(repo, origin, "dev", "push", "", false, token);
+            tests.target = target;
+            if (string.Utf8IndexOf(intel, "invalid_platform", 0) < 0)
+                return Result<void,string>.Failure("contracts.intel_gate");
+        }
+        return Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
+            tests.product + " source, event, platform and destination gates", token);
+    }
+
+    private static Result<void,string> Pins(Contracts tests, CancellationToken token) {
+        string path = tests.root + "/" + BrowserLock.Candidate;
+        string original = tests.root + "/" + BrowserLock.DefaultPath;
+        Array<string> mutations = [".release.tag=\"other\"", "del(.platforms[\"darwin-arm64\"])",
+            ".platforms[\"windows-amd64\"].msvc_runtime=\"wrong\"",
+            ".platforms[\"linux-arm64\"].metadata.size_bytes=0",
+            ".platforms[\"darwin-amd64\"].compiler.version=\"bad\"",
+            ".platforms[\"windows-amd64\"].artifact.sha256=\"bad\""];
+        foreach (string change in mutations) {
+            string data = try Host.Execute("jq", ["-c", change, original], token);
+            try Host.Write(path, data, token);
+            try tests.Push(false, token);
+        }
+        string data = try Host.Read(original, token);
+        try Host.Write(path, "{\"schema\":1," + string.Utf8Slice(data, 1, string.Utf8Length(data) - 1), token);
+        try tests.Push(false, token);
+        try Commands.Execute("ln", ["-sf", original, path], token);
+        try tests.Push(false, token);
+        try Commands.Execute("unlink", [path], token);
+        return Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
+            "Browser lock overrides, all platforms, duplicate and linked pins", token);
+    }
+
+    private static Result<void,string> Qualify(Contracts tests, CancellationToken token) {
+        string archive = try Delivery(tests, token);
+        try SdkCases.Admission(tests, token);
+        Array<string> common = [".source_repository=\"fork/repo\"", ".source_sha=\"other\"",
+            ".source_state=\"development\"", ".source_digest=\"bad\"", ".platform=\"darwin-amd64\"",
+            ".compiler.id=\"\"", ".compiler.version=(\"x\"*129)", ".qt_version=\"wrong\"",
+            ".checks=[\"sdk-component-install\"]", ".archive.size_bytes=5", ".file_manifest.name=\"other\""];
+        try SdkCases.RejectChanges(tests, common, token);
+        int oversized = 4194305;
+        if (tests.product == "launcher-sdk") {
+            oversized = 536870913;
+            Array<string> launcher = [".dependencies={}", ".dependencies.spatialweb_browser.source_sha=\"other\"",
+                ".abi.workspace_interface=\"wrong\"", ".abi.display_interface=\"wrong\"", ".abi.cxx_standard=20",
+                ".compiler.version=\"13.3.0\"", ".checks-=[\"shared-runtime-symbol-cleanup\"]"];
+            try SdkCases.RejectChanges(tests, launcher, token);
+            try SdkCases.Pins(tests, token);
+        } else {
+            Array<string> display = [".interface=\"wrong\"", ".checks-=[\"native-consumer-run\"]"];
+            try SdkCases.RejectChanges(tests, display, token);
+        }
+
+        string manifest = tests.output + "/sdk-files.json";
+        try Host.Write(manifest, "changed", token);
+        try tests.Push(false, token);
+        try Host.Write(manifest, "{}\n", token);
+        try Host.Write(archive, "fake", token);
+        try tests.Push(false, token);
+        try ArchiveFixtures.Oversized(archive, oversized, token);
+        try tests.Push(false, token);
+        try Host.Write(archive, "demo", token);
+        try Commands.Execute("mv", [manifest, tests.root + "/saved-files"], token);
+        try Commands.Execute("ln", ["-s", tests.root + "/saved-files", manifest], token);
+        try tests.Push(false, token);
+        try Commands.Execute("unlink", [manifest], token);
+        try Commands.Execute("mv", [tests.root + "/saved-files", manifest], token);
+
+        string extra = tests.output + "/extra";
+        try Host.Write(extra, "unexpected", token);
+        try tests.Push(false, token);
+        try Commands.Execute("unlink", [extra], token);
+        try Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
+            tests.tag + " ABI, checks, inventory and size limits before network", token);
+        return TransactionCases.Run(tests, token);
+    }
+
+    public static Result<void,string> Run(Contracts tests, CancellationToken token) {
+        try Commands.Execute("mkdir", ["-p", tests.root + "/workflows/build/launcher-sdk/assets",
+            tests.root + "/workflows/dependencies/browser-sdk/assets"], token);
+        string source = try BrowserLock.Source(token);
+        try Host.Write(tests.root + "/" + BrowserLock.DefaultPath, try Host.Read(source, token), token);
+        tests.product = "launcher-sdk";
+        tests.target = "linux-amd64";
+        try SdkCases.Qualify(tests, token);
+
+        tests.product = "display-sdk";
+        Array<string> targets = ["linux-amd64", "windows-amd64", "darwin-arm64"];
+        foreach (string target in targets) {
+            tests.target = target;
+            try SdkCases.Qualify(tests, token);
+        }
+        return Result<void,string>.Success();
+    }
+}

@@ -19,6 +19,20 @@ python3 workflows/shared/launch.py workflows/build/go-sdk/locked.yml -- \
 ```
 
 The explicit source directory is a producer input, never a consumer fallback.
+The [PipeLang publisher](../workflows/shared/cli-candidate/src/GoDelivery.pipe)
+validates both locked files, module, ordered targets and the reproduced source
+commit. A branch dispatch identifies the caller. The immutable release target
+comes from the source lock even when those commits differ.
+
+Use the [verified tools](../workflows/publish/shared/README.md) to check an
+existing delivery locally. Pass the source commit recorded in the lock.
+
+```sh
+export GITHUB_WORKSPACE="$PWD"
+"$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$PWD" \
+  --workflow-file workflows/publish/go-sdk/config.yml -- --directory "$SDK_OUTPUT" \
+  --verify-only "$SDK_COMMIT" --repository Dockpipe-Industries/dockpipe
+```
 
 The registered CI workflow provides the manual entrypoint, including when the
 reusable SDK workflow is absent from the default branch. A build-only run creates

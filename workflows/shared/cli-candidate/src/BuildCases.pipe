@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 module Dockpipe.Candidate;
 
+import PipeLang.Archives;
 import PipeLang.Packages;
 import PipeLang.Processes;
 import PipeLang.Json;
@@ -21,27 +22,25 @@ public Class BuildCases {
         try Contracts.Check(try Host.Read(tests.root + "/2/source/tags-read", token) == "ok",
             "public tags ignore untagged drafts and reproduce identical bytes", token);
 
-        string destination = tests.root + "/extract";
-        try Commands.Execute("mkdir", [destination], token);
+        string fixture = tests.tools + "/go";
+        int size = try ArchiveIO.Size(fixture, 67108864, token);
         Array<string> targets = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64"];
         foreach (string target in targets) {
             string path = tests.output + "/dockpipe_" + version + "_" + target;
-            string member = destination + "/dockpipe";
             if (target == "windows_amd64") {
-                member = member + ".exe";
-                string names = try Host.Execute("unzip", ["-Z1", path + ".zip"], token);
-                if (names != "dockpipe.exe\n")
-                    return Result<void,string>.Failure("contracts.zip_layout");
-                try Commands.Execute("unzip", ["-qq", path + ".zip", "-d", destination], token);
+                try SingleZip.Verify(ZipFile("dockpipe.exe", fixture, size, 493), path + ".zip", token);
+                var wrong = SingleZip.Verify(ZipFile("dockpipe.exe", fixture, size, 420), path + ".zip", token);
+                try Contracts.Check(wrong.IsFailure, "flat executable bytes and mode " + target, token);
             } else {
-                string names = try Host.Execute("tar", ["-tzf", path + ".tar.gz"], token);
-                if (names != "dockpipe\n")
-                    return Result<void,string>.Failure("contracts.tar_layout");
-                try Commands.Execute("tar", ["-xzpf", path + ".tar.gz", "-C", destination], token);
+                var files = List<TarFile>.Empty();
+                files.Add(TarFile("dockpipe", fixture, size, 493));
+                var reader = new TarGzip();
+                try reader.Verify(files, path + ".tar.gz", token);
+                var wrong = List<TarFile>.Empty();
+                wrong.Add(TarFile("dockpipe", fixture, size, 420));
+                var rejected = reader.Verify(wrong, path + ".tar.gz", token);
+                try Contracts.Check(rejected.IsFailure, "flat executable bytes and mode " + target, token);
             }
-            try Commands.Execute("cmp", [member, tests.tools + "/go"], token);
-            string attributes = try Host.Execute("stat", ["--format=%f", member], token);
-            try Contracts.Check(attributes == "81ed\n", "flat executable bytes and mode " + target, token);
         }
         return Result<void,string>.Success();
     }

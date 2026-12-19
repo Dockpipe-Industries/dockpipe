@@ -1,6 +1,10 @@
-name: Prepare PipeLang CLI candidate tools
+name: Prepare PipeLang candidate tools
 description: Compile the candidate tools with the reviewed Linux x64 SDK and separate bootstrap.
 inputs:
+  contracts:
+    description: Run CLI, SDK or both sets of offline publication contracts.
+    required: false
+    default: "cli"
   publisher-only:
     description: Build only the publisher for the separate write job.
     required: false
@@ -16,44 +20,53 @@ runs:
       run: |
         set -euo pipefail
         if [[ ! -x /usr/lib/llvm-18/bin/llc || ! -x /usr/lib/llvm-18/bin/ld.lld ||
-              ! -x /usr/bin/pigz || ! -x /usr/bin/jq || ! -x /usr/bin/unzip ]]; then
+              ! -x /usr/bin/jq ]]; then
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends llvm-18 lld-18 pigz jq unzip
+          sudo apt-get install -y --no-install-recommends llvm-18 lld-18 jq
         fi
     - name: Verify bootstrap inputs and compile the release tools
       shell: bash
       env:
         TOOLCHAIN_URL: ${{ inputs.toolchain-url }}
+        CONTRACTS: ${{ inputs.contracts }}
         PUBLISHER_ONLY: ${{ inputs.publisher-only }}
       run: |
         set -euo pipefail
         work=$(mktemp -d "${DOCKPIPE_CI_SCRATCH:?}/cli-builder.XXXXXXXX")
-        bundle="$work/toolchain.tar.gz"
+        bundle="$work/toolchain.zip"
         if [[ -n "${DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE:-}" ]]; then
           cp -- "$DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE" "$bundle"
         else
           curl --proto '=https' --proto-redir '=https' --location --fail --silent --show-error \
             --max-time 120 --max-filesize 40000000 --output "$bundle" -- "${TOOLCHAIN_URL:?Set DOCKPIPE_CLI_TOOLCHAIN_URL}"
         fi
-        echo "765f1d95a296ba309dfc7422625a34ae6616b2eb4e4264ce2913c71d5db9bedd  $bundle" | sha256sum --check
-        tar -xzf "$bundle" -C "$work"
+        echo "f576b9a435658d7f8d57e689cd3961995b7cc7268140cb350a9bdffa60cb374c  $bundle" | sha256sum --check
+        BUNDLE="$bundle" DESTINATION="$work" pwsh -NoProfile -NonInteractive -Command \
+          '$ErrorActionPreference = "Stop"; [IO.Compression.ZipFile]::ExtractToDirectory($env:BUNDLE, $env:DESTINATION)'
+        chmod 700 "$work/dockpipe" "$work/link/pipelang-objectc" "$work/sdk/bin/"* \
+          "$work/sdk/share/pipelang-model/native-application/"{pipelang-objectc,pipelang-packages,pipelang-data}
         project="$GITHUB_WORKSPACE/workflows/shared/cli-candidate"
+        jq --arg root "$work/archives" '(.libraries[] | select(.root=="archives").root)=$root' \
+          "$project/libraries.json" > "$work/libraries.json"
         manifest="$work/sdk/share/pipelang-model/sdk-manifest.json"
         digest=3abfd5ec3a96145e245d62c98d9bb0ec9569c58605ff6b3036b94057431b7ad1
         "$work/sdk/bin/pipelang-sdk-tool" verify --prefix "$work/sdk" --manifest "$manifest" --sha256 "$digest"
         entries=(Publisher)
         if [[ "$PUBLISHER_ONLY" != true ]]; then
           entries+=(Builder Fixture Contracts)
+          if [[ "$CONTRACTS" != cli ]]; then
+            entries+=(SdkBuilder ArchiveCases)
+          fi
         fi
         for entry in "${entries[@]}"; do
           "$work/sdk/bin/pipelang" build --resource-budget "$project/budget.json" \
             --project-root "$project" --project-entry "$entry.pipe" --entry "Dockpipe.Candidate.$entry.Run" \
-            --source-libraries "$project/libraries.json" --sdk-prefix "$work/sdk" \
+            --source-libraries "$work/libraries.json" --sdk-prefix "$work/sdk" \
             --sdk-manifest "$manifest" --sdk-manifest-sha256 "$digest" \
             --target linux-x64 --profile release --llc /usr/lib/llvm-18/bin/llc --linker /usr/lib/llvm-18/bin/ld.lld \
             --link-sdk "$work/link" --link-sdk-sha256 2aabc40fa506908e7ea23c19f19c4b49ddbcd6bb71786d71374be94c3aad906b \
             --native-dependencies "$work/platform/host.json" \
-            --native-dependencies-sha256 84238a5590af45eb07e98c4999fe336e083da04a6b09474a03d548211f5d7c71 \
+            --native-dependencies-sha256 54ebd6e125d6c207a06e0f478f2ed823a85caf8197822eaf5260b6a69d34c592 \
             --output "$work/$entry"
           digest_bin=$(sha256sum < "$work/$entry" | cut -d' ' -f1)
           echo "CLI_${entry^^}_BIN=$work/$entry" >> "$GITHUB_ENV"
@@ -62,8 +75,17 @@ runs:
         echo "CLI_CANDIDATE_RUNNER=$work/dockpipe" >> "$GITHUB_ENV"
 
     - name: Verify candidate boundaries without credentials
-      if: inputs.publisher-only != 'true'
+      if: inputs.publisher-only != 'true' && inputs.contracts != 'sdk'
       shell: bash
       run: |
         "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
           --workflow-file workflows/publish/cli-candidate/contracts.yml
+
+    - name: Verify Go, Launcher and Display SDK publication without credentials
+      if: inputs.publisher-only != 'true' && inputs.contracts != 'cli'
+      shell: bash
+      run: |
+        "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
+          --workflow-file workflows/publish/shared/contracts.yml
+        "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
+          --workflow-file workflows/build/display-sdk/contracts.yml

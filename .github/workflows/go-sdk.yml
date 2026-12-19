@@ -43,8 +43,12 @@ jobs:
           ref: aecdf031dc48a1f085778aecbc613f49d145a209
           path: build/sdk-source
           persist-credentials: false
-      - name: Verify locked SDK producer and publisher
-        run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/go-sdk/tests --suite workflows/publish/go-sdk/tests --suite workflows/publish/shared/tests
+      - uses: ./.github/actions/cli-builder
+        with:
+          toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
+          contracts: sdk
+      - name: Verify locked SDK producer
+        run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/go-sdk/tests
       - name: Install the separate locked workflow bootstrap
         run: python3 workflows/shared/bootstrap.py --output "$DOCKPIPE_CI_SCRATCH/dockpipe-bootstrap"
       - name: Reproduce the exact SDK archive and manifest
@@ -75,6 +79,10 @@ jobs:
       - uses: ./.github/actions/job-scratch
         with:
           cleanup-failure: warn
+      - uses: ./.github/actions/cli-builder
+        with:
+          publisher-only: "true"
+          toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
       - uses: actions/download-artifact@v8
         with:
           name: dockpipe-go-sdk
@@ -86,4 +94,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SDK_TAG: ${{ needs.reproduce.outputs.tag }}
           SDK_COMMIT: ${{ needs.reproduce.outputs.source_commit }}
-        run: python3 workflows/shared/launch.py workflows/publish/go-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/go-sdk"
+        run: |
+          "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
+            --workflow-file workflows/publish/go-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/go-sdk"
