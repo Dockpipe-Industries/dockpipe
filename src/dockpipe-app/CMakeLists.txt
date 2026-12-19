@@ -850,6 +850,12 @@ if(BUILD_TESTING)
     foreach(route sidebar keyboard compact view)
         add_test(NAME package-navigation-${route} COMMAND package-navigation-test --package-route=${route})
         set_tests_properties(package-navigation-${route} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+        if(WIN32)
+            # Each route starts the same GUI executable as both launcher and
+            # catalog responder. Keep other CTest targets parallel.
+            set_property(TEST package-navigation-${route} PROPERTY RESOURCE_LOCK package_navigation_launcher)
+            set_property(TEST package-navigation-${route} APPEND PROPERTY ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+        endif()
     endforeach()
 
     add_executable(package-surface-test tests/PackageSurfaceTest.cpp src/packages/presentation/PackageSurfacePage.cpp)
