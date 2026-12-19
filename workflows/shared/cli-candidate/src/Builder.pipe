@@ -33,14 +33,14 @@ public Class Builder {
         string archive = input.output + "/" + name;
         try build.Compile(os, arch, binary, version, token);
         int size = try Commands.Size(binary, token);
-        string hash = try Host.Digest(binary, token);
+        string hash = try PublicationDriver.Digest(binary, token);
         if (target == "linux/amd64")
             try Smoke.Run(build, input.work, binary, version, token);
         try Archive.Pack(binary, archive, windows, token);
-        if (try Host.Digest(binary, token) != hash)
+        if (try PublicationDriver.Digest(binary, token) != hash)
             return Result<string,string>.Failure("candidate.executable_changed");
         var item = Artifact("dockpipe" + suffix, size, hash, name,
-            try Commands.Size(archive, token), try Host.Digest(archive, token));
+            try Commands.Size(archive, token), try PublicationDriver.Digest(archive, token));
         var json = try ArtifactJsonCodec.EncodeOwned(item, 4096, false, token);
         return Result<string,string>.Success("\"" + target + "\":" + json.DecodeUtf8());
     }

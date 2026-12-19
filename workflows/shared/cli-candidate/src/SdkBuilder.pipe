@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Qualify the Launcher SDK source tree before committing its three delivery files.</summary>
+public Class SdkBuilder {
+    public string source = "";
+    public string qt = "";
+    public string browser = "";
+    public string revision = "";
+    public string work = "";
+    public string output = "";
+    public string jobs = "2";
+    public string cmake = "cmake";
+    public string stem = "";
+    public string prefix = "";
+    public string identity = "";
+    public string target = "linux-amd64";
+
+    private Result<void,string> Parse(Array<string> args, CancellationToken token) {
+        if (args.Count == 0 || args.At(0) != "launcher-sdk")
+            return Result<void,string>.Failure("sdk.product_required");
+        var options = try Session.Tail(args, 1, token);
+        bool development = false;
+        for (int i = 0; i < options.Count; i = i + 1) {
+            string key = options.At(i);
+            if (key == "--development-source") {
+                development = true;
+                continue;
+            }
+            i = i + 1;
+            if (i >= options.Count)
+                return Result<void,string>.Failure("sdk.missing_value");
+            string value = options.At(i);
+            if (key == "--source-root")
+                source = try Inputs.Path(value, token);
+            else if (key == "--source-sha")
+                revision = value;
+            else if (key == "--qt-root")
+                qt = try Inputs.Path(value, token);
+            else if (key == "--work-directory")
+                work = try Inputs.Path(value, token);
+            else if (key == "--output")
+                output = try Inputs.Path(value, token);
+            else if (key == "--jobs")
+                jobs = value;
+            else if (key == "--browser-sdk")
+                browser = try Inputs.Path(value, token);
+            else
+                return Result<void,string>.Failure("sdk.invalid_argument " + key);
+        }
+        if ((development && revision != "") || (!development && !Format.LowerHex(revision, 40)) ||
+            try SdkArchive.Number(jobs, 2147483647) < 1 || qt == "" || browser == "")
+            return Result<void,string>.Failure("sdk.invalid_inputs");
+        if (source == "" || source == "/" || output == "" || work == "" ||
+            string.StartsWith(output + "/", source + "/") || string.StartsWith(work + "/", source + "/") ||
+            string.StartsWith(output + "/", work + "/") || string.StartsWith(work + "/", output + "/"))
+            return Result<void,string>.Failure("sdk.separate_paths_required");
+        if (try Host.Execute("uname", ["-sm"], token) != "Linux x86_64\n")
+            return Result<void,string>.Failure("sdk.linux_amd64_required");
+        try Commands.Execute("test", ["-f", qt + "/lib/cmake/Qt6/Qt6Config.cmake"], token);
+        try Commands.Execute("mkdir", ["-m", "700", "--", work], token);
+        try Commands.Execute("mkdir", ["-m", "700", "--", output], token);
+        stem = SdkArchive.Launcher;
+        prefix = work + "/" + stem;
+        return Result<void,string>.Success();
+    }
+
+    public Result<void,string> Invoke(Array<string> args, int timeout, CancellationToken token) {
+        try Session.Print(args.At(0) + " " + args.At(1) + " " + args.At(2) + "\n", token);
+        var command = Array<string>.Create(args.Count + 3, "");
+        command.Set(0, "QT_RCC_SOURCE_DATE_OVERRIDE=1");
+        command.Set(1, "SOURCE_DATE_EPOCH=1");
+        command.Set(2, "PATH=" + qt + "/bin:" + try Session.Get("PATH", token));
+        for (int i = 0; i < args.Count; i = i + 1)
+            command.Set(i + 3, args.At(i));
+        string log = try Commands.Run("/usr/bin/env", command, work, timeout, token);
+        return Result<void,string>.Success();
+    }
+
+    private Result<void,string> LauncherBuild(CancellationToken token) {
+        string version = try Commands.Run(qt + "/bin/qmake", ["-query", "QT_VERSION"], work, 30000, token);
+        if (Commands.Line(version) != "6.10.3")
+            return Result<void,string>.Failure("sdk.qt_version");
+        string pinPath = try BrowserLock.Select(source, token);
+        string dependency = try BrowserInstall.Verify(browser, pinPath, work, token);
+        string build = work + "/build";
+        string project = source + "/src/dockpipe-app";
+        string install = work + "/installed";
+        try Invoke([cmake, "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
+            "-DDOCKPIPE_COCKPIT_ASSETS=", "-DDOCKPIPE_INSTALL_LAUNCHER_SDK=ON",
+            "-DDOCKPIPE_LAUNCHER_SDK_BROWSER_LOCK=" + pinPath, "-DCMAKE_PREFIX_PATH=" + qt + ";" + browser,
+            "-DQt6_DIR=" + qt + "/lib/cmake/Qt6", "-DCMAKE_INSTALL_PREFIX=" + install,
+            "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG -ffile-prefix-map=" + source + "=. -ffile-prefix-map=" + work + "=."], 300000, token);
+        try BrowserInstall.Compiler(build, work + "/dependency.json", token);
+        try Invoke([cmake, "--build", build, "--target", "dockpipe-launcher-ui", "dockpipe-browser",
+            "dockpipe-workspace-reader", "dockpipe-terminal-host", "--parallel", jobs], 1800000, token);
+        try Invoke([cmake, "--install", build, "--component", "LauncherSDK"], 120000, token);
+        try Commands.Execute("mv", [install, prefix], token);
+        try RuntimeAudit.Protect(prefix, work, token);
+        string consumer = work + "/consumer";
+        try Invoke([cmake, "-S", project + "/tests/sdk-consumer", "-B", consumer,
+            "-DCMAKE_PREFIX_PATH=" + prefix + ";" + qt + ";" + browser], 120000, token);
+        try Invoke([cmake, "--build", consumer, "--parallel", jobs], 300000, token);
+        if (dependency != try BrowserInstall.Verify(browser, pinPath, work, token))
+            return Result<void,string>.Failure("sdk.browser_changed");
+        return BrowserInstall.Compiler(build, work + "/dependency.json", token);
+    }
+
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        var build = new SdkBuilder();
+        try build.Parse(args, token);
+        build.identity = try SdkSource.Identity(build.source, build.work, token);
+        try build.LauncherBuild(token);
+
+        if (build.identity != try SdkSource.Identity(build.source, build.work, token))
+            return Result<void,string>.Failure("sdk.source_changed");
+        var archive = new SdkArchive();
+        string staging = build.output + "/.staging";
+        try Commands.Execute("mkdir", ["-m", "700", staging], token);
+        try archive.Write(build.prefix, build.stem, build.work, staging, token);
+        try Commands.Execute("mv", [staging + "/" + build.stem + ".tar.gz", staging + "/sdk-files.json", build.output], token);
+        try Commands.Execute("rmdir", [staging], token);
+        return SdkMetadata.Write(build, token);
+    }
+}

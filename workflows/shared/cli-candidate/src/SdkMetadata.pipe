@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>The external metadata file is the final delivery marker, after both checksums are known.</summary>
+public Class SdkMetadata {
+    public static Result<void,string> Write(SdkBuilder build, CancellationToken token) {
+        string archive = build.output + "/" + build.stem + ".tar.gz";
+        string manifest = build.output + "/sdk-files.json";
+        int size = try Commands.BoundedSize(archive, 545259520, token);
+        string source = "\"source_sha\":null,\"source_state\":\"development\"";
+        if (build.revision != "")
+            source = "\"source_sha\":\"" + build.revision + "\",\"source_state\":\"committed-snapshot\"";
+        string common = "{\"schema\":1,\"platform\":\"" + build.target + "\",\"qt_version\":\"6.10.3\"," +
+            "\"source_repository\":\"" + History.Repository + "\"," + source + ",\"source_digest\":\"" + build.identity +
+            "\",\"archive\":{\"name\":\"" + build.stem + ".tar.gz\",\"size_bytes\":" + string.FromInt(size) +
+            ",\"sha256\":\"" + try Host.Digest(archive, token) + "\"},\"file_manifest\":{\"name\":\"sdk-files.json\",\"sha256\":\"" +
+            try Host.Digest(manifest, token) + "\"},";
+        string browser = build.work + "/dependency.json";
+        string compiler = try Host.Execute("jq", ["-c", ".compiler", browser], token);
+        string details = "\"product\":\"DockPipeLauncherSDK\",\"version\":\"1.1.0\",\"compiler\":" + compiler +
+            ",\"dependencies\":{\"spatialweb_browser\":" + try Host.Read(browser, token) +
+            "},\"abi\":{\"cxx_standard\":17,\"workspace_interface\":\"" + SdkDelivery.WorkspaceInterface +
+            "\",\"display_interface\":\"" + SdkDelivery.DisplayInterface + "\"}," +
+            "\"symbol_policy\":{\"shared_library\":\"strip-unneeded\",\"static_archive\":\"link-symbols-retained\"}," +
+            "\"checks\":[\"sdk-component-install\",\"shared-runtime-symbol-cleanup\",\"relocated-external-consumer-compile-link\"]}";
+        string raw = build.work + "/metadata.json";
+        try Host.Write(raw, common + details, token);
+        string destination = build.output + "/sdk-release.json";
+        try Host.Write(destination, try Host.Execute("jq", ["-aS", ".", raw], token), token);
+        return Session.Print(destination + "\n", token);
+    }
+}

@@ -16,13 +16,26 @@ It uses aqtinstall **3.3.0** and the same native Qt kit families as the desktop
 release, without WebEngine. Linux arm64 has no qualified acquisition/CI lane in
 this workflow; do not infer its support from the portable headers.
 
-Each build installs the seven-file SDK component, relocates it, compiles and
-executes an external consumer using the exact supplied Qt kit, and verifies the
-consumer's native machine architecture. The producer rejects runtime payloads,
-links, wrong targets and payloads beyond its 64-file/2-MiB contract. The source
-identity binds the headers, leaf CMake/consumer sources and archive tooling;
-`source_sha` identifies the caller-supplied committed checkout. The workflow
-provides that checkout's exact `GITHUB_SHA`.
+The [native build](../workflows/build/display-sdk/action.yml) runs the
+[PipeLang producer](../workflows/build/display-sdk/producer/src/Display.pipe)
+through a trusted Dockpipe executable step. The same host installs and relocates
+the interface, builds a consumer, checks its machine type, runs CTest and verifies
+the resulting delivery. Only the completed archive, file manifest and release
+receipt move to the publication job.
+
+The producer hashes the selected sources before and after qualification and
+checks the installed interface headers and license against the original files.
+It admits exactly seven regular files totaling at most 2 MiB. It rejects links,
+aliases, unexpected runtime payloads and target mismatches. PipeLang.Archives
+writes ordered deterministic TAR members and a single gzip stream. The producer
+checks the stream, regenerates the expected archive from the installed files
+and compares the digest and both receipts. The final directory becomes visible
+only after verification through an exclusive rename on the same volume.
+
+The source identity includes the headers, consumer, CMake files, workflow,
+producer and pinned dependencies. `source_sha` identifies the caller-supplied
+checkout. Hosted jobs provide the exact `GITHUB_SHA`.
+
 
 Pull requests and promotion pushes qualify artifacts only. An accepted `dev`
 push must pass all three development builds before publishing their matching
@@ -50,7 +63,7 @@ publisher checks product/version/interface/Qt/platform/source/compiler identity,
 archive size and SHA-256, manifest SHA-256 and required native qualification
 receipts. Archive delivery is capped at 4 MiB and each JSON asset at 128 KiB.
 
-The existing Launcher SDK publication helpers supply bounded release inventory
+The shared PipeLang publisher provides bounded release inventory
 lookup, exact commit/tag verification, sanitized command failures and remote
 asset hash/size comparison. A new release is created as a draft, checked by its
 numeric release ID, then made a prerelease with `--latest=false`. Complete
@@ -64,16 +77,36 @@ and manifest hashes; discovery of a newer candidate does not update an existing
 lock. A Display SDK candidate does not publish catalog packages, update core
 package-store pins or release the Dockpipe application.
 
-## Local checks and remaining CI proof
+## Native qualification
 
-Run the producer and publication contract tests:
+Use a reviewed per-platform bundle from the private build inputs. Each ZIP
+contains the native Dockpipe and Display executables and a generated
+`sources.json` mapping every path under `workflows/build/display-sdk/producer`
+to the SHA-256 of the file compiled or used as input. The composite action checks
+the independent bundle pin before extraction and rejects stale sources. Rebuild
+the bundle when any producer input changes.
 
-```bash
-python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/display-sdk/tests
-python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/publish/display-sdk/tests
-python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/ci/runtime/tests --pattern test_display_sdk_routing.py
+Hosted CI uses `DOCKPIPE_DISPLAY_TOOLS_URL` as an HTTPS base URL and
+`DOCKPIPE_DISPLAY_TOOLS_SHA256` as a JSON map keyed by platform. Local replay
+can set `DOCKPIPE_DISPLAY_TOOLS_DIR` to the directory containing the ZIPs.
+Both paths require the reviewed pin. Intel needs its own bundle for promotion.
+
+After verifying a local bundle, bind its Display executable and digest to
+`DISPLAY_PRODUCER_BIN` and `DISPLAY_PRODUCER_SHA256`. Use absolute paths with
+forward slashes, fresh sibling work and output directories outside the checkout,
+and the native Qt 6.10.3 compiler environment.
+
+```sh
+"$DISPLAY_CLI" --no-vault --no-op-inject --no-compile-deps --workdir "$PWD" \
+  --workflow-file workflows/build/display-sdk/config.yml -- \
+  --source-root "$PWD" --development-source --platform "$TARGET" \
+  --work-directory "$SCRATCH/work" --output "$SCRATCH/display-sdk" \
+  --qt-root "$QT_ROOT" --cmake "$CMAKE" --ctest "$CTEST" --contracts
 ```
 
-The publisher accepts only a qualifying dev push. Local tests verify the routing
-and artifact contracts. Hosted runs are required to verify the three dev builds,
-attestation and release readback, and Intel qualification on promotion.
+Repeat with `--verify-only` in place of `--contracts` to check the existing
+delivery and build records. For a committed checkout replace
+`--development-source` with `--source-sha` and the full revision. A development
+receipt cannot pass the publisher. Run the [publication contract suite](../workflows/publish/shared/README.md)
+separately. Hosted attestations, GitHub release readback and promotion-only
+Intel execution require their respective hosted lanes.
