@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record GoLock {
+    public int Schema;
+    public string SourceCommit;
+    public string Version;
+    public string SourceDigest;
+    public string ManifestAsset;
+    public string ManifestSha256;
+    public string ArchiveAsset;
+    public string ArchiveSha256;
+    public int ArchiveBytes;
+}
+
+public json(snake_case) Record GoReceipt {
+    public int Schema;
+    public string ModuleName;
+    public string SdkVersion;
+    public string SourceCommit;
+    public string SourceDigest;
+    public string Artifact;
+    public string Sha256;
+    public int ByteCount;
+    public List<string> Targets;
+}
+
+/// <summary>Keep dispatch provenance separate from the source commit bound by the compatibility SDK lock.</summary>
+public Class GoDelivery {
+    public const string LockPath = "/workflows/build/go-sdk/assets/source.lock.json";
+
+    private static Result<GoLock,string> Read(CancellationToken token) {
+        string workspace = try Session.Get("GITHUB_WORKSPACE", token);
+        if (!string.StartsWith(workspace, "/"))
+            return Result<GoLock,string>.Failure("go.workspace_required");
+
+        string path = workspace + LockPath;
+        int size = try Commands.BoundedSize(path, 65536, token);
+        var data = try File.ReadBytes(path, size, token);
+        var pins = try GoLockJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 65536 }, true, token);
+        if (pins.Schema != 1 || !Format.LowerHex(pins.SourceCommit, 40) || !Format.LowerHex(pins.SourceDigest, 64) ||
+            !Format.LowerHex(pins.ManifestSha256, 64) || !Format.LowerHex(pins.ArchiveSha256, 64) ||
+            pins.ArchiveBytes <= 0 || pins.ArchiveBytes > 67108864)
+            return Result<GoLock,string>.Failure("go.invalid_pins");
+
+        string identity = string.Utf8Slice(pins.SourceDigest, 0, 16);
+        string stem = "dockpipe-go-sdk-" + identity;
+        if (pins.Version != "0.1.0-source." + identity || pins.ManifestAsset != stem + ".json" ||
+            pins.ArchiveAsset != stem + ".tar.gz")
+            return Result<GoLock,string>.Failure("go.invalid_names");
+        return Result<GoLock,string>.Success(pins);
+    }
+
+    public static Result<void,string> Load(Inputs input, Inventory inventory, bool offline, CancellationToken token) {
+        var pins = try Read(token);
+        inventory.tag = "dockpipe-go-sdk-" + pins.Version;
+        inventory.title = "Dockpipe Go SDK " + pins.Version;
+        inventory.notes = "Immutable compatibility SDK reproduced from committed source and content pins. " +
+            "No runtime, compiler or production-channel publication.";
+        if (offline) {
+            if (input.revision != pins.SourceCommit)
+                return Result<void,string>.Failure("go.offline_commit");
+        } else {
+            if (try Session.Get("SDK_TAG", token) != inventory.tag ||
+                try Session.Get("SDK_COMMIT", token) != pins.SourceCommit)
+                return Result<void,string>.Failure("go.reproduction_identity");
+        }
+        input.revision = pins.SourceCommit;
+
+        string directory = input.output;
+        string kind = try Host.Execute("stat", ["--format=%f", "--", directory], token);
+        if (!string.StartsWith(kind, "4") ||
+            try Host.Execute("find", [directory, "-mindepth", "1", "-maxdepth", "1", "-printf", "."], token) != "..")
+            return Result<void,string>.Failure("go.inventory");
+        string path = directory + "/" + pins.ManifestAsset;
+        string archive = directory + "/" + pins.ArchiveAsset;
+        int manifestSize = try Commands.BoundedSize(path, 8388608, token);
+        int archiveSize = try Commands.Size(archive, token);
+        if (archiveSize != pins.ArchiveBytes || try Host.Digest(path, token) != pins.ManifestSha256 ||
+            try Host.Digest(archive, token) != pins.ArchiveSha256)
+            return Result<void,string>.Failure("go.content_mismatch");
+
+        string fields = "{schema,module_name:.module,sdk_version,source_commit,source_digest,artifact,sha256,byte_count:.bytes,targets}";
+        string result = try Host.Execute("jq", ["-c", fields, path], token);
+        var receipt = try GoReceiptJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(result),
+            new JsonReadLimits { inputBytes = 65536 }, true, token);
+        if (receipt.Schema != 1 || receipt.ModuleName != "dockpipe" || receipt.SdkVersion != pins.Version ||
+            receipt.SourceCommit != pins.SourceCommit || receipt.SourceDigest != pins.SourceDigest ||
+            receipt.Artifact != pins.ArchiveAsset || receipt.Sha256 != pins.ArchiveSha256 ||
+            receipt.ByteCount != pins.ArchiveBytes || receipt.Targets.Count != 5)
+            return Result<void,string>.Failure("go.manifest");
+
+        Array<string> targets = ["linux/amd64", "linux/arm64", "windows/amd64", "darwin/amd64", "darwin/arm64"];
+        for (int i = 0; i < targets.Count; i = i + 1) {
+            if (receipt.Targets.At(i) != targets.At(i))
+                return Result<void,string>.Failure("go.target_order");
+        }
+        inventory.files.Add(ReleaseFile(pins.ManifestAsset, manifestSize, "sha256:" + pins.ManifestSha256, "uploaded"));
+        inventory.files.Add(ReleaseFile(pins.ArchiveAsset, archiveSize, "sha256:" + pins.ArchiveSha256, "uploaded"));
+        return Result<void,string>.Success();
+    }
+}

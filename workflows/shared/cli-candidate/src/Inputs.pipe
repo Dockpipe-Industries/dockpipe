@@ -17,6 +17,8 @@ public Class Inputs {
     public string output = "";
     public string go = "go";
     public string repository = "";
+    public string product = "cli";
+    public string target = "";
 
     /// <summary>Validate the owner and repository path before constructing API requests.</summary>
     /// <param name="name">Name to look up.</param>
@@ -43,8 +45,7 @@ public Class Inputs {
         return true;
     }
 
-    /// <summary>Resolve the named input to its required path.</summary>
-    private static Result<string,string> Path(string name, CancellationToken token) {
+    public static Result<string,string> Path(string name, CancellationToken token) {
         if (!string.StartsWith(name, "/") || string.Utf8IndexOf(name, "\n", 0) >= 0)
             return Result<string,string>.Failure("candidate.absolute_path_required");
         return Result<string,string>.Success(Commands.Line(try Host.Execute("realpath", ["-m", "--", name], token)));

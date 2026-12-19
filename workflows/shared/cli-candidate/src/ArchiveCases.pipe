@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Exercise the Launcher producer against private, disposable trees and a copied Browser SDK.</summary>
+public Class ArchiveCases {
+    public static Result<void,string> Integrity(string root, CancellationToken token) {
+        string source = root + "/sample";
+        try Host.Write(source, "sample", token);
+        var writer = new TarGzip();
+        var files = List<TarFile>.Empty();
+        string name = "headers/escaped-ü/012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789.h";
+        files.Add(TarFile(name, source, 6, 420));
+        string archive = root + "/pax.tar.gz";
+        try writer.Write(files, archive, token);
+
+        var conflict = writer.Write(files, archive, token);
+        try writer.Verify(files, archive, token);
+        var bytes = try File.ReadBytes(archive, 65536, token);
+        try File.WriteBytesAtomic(archive, bytes.Slice(0, bytes.Length - 1), 65536, token);
+        var truncated = writer.Verify(files, archive, token);
+        bytes.Add(0u);
+        try File.WriteBytesAtomic(archive, bytes, 65536, token);
+        var trailing = writer.Verify(files, archive, token);
+        try Contracts.Check(conflict.IsFailure && truncated.IsFailure && trailing.IsFailure,
+            "PAX names, exclusive creation, truncation and trailing gzip bytes", token);
+
+        var unsafe = List<TarFile>.Empty();
+        unsafe.Add(TarFile("../escape", source, 6, 420));
+        var traversal = writer.Write(unsafe, root + "/invalid.tar.gz", token);
+        files.Add(TarFile(name, source, 6, 420));
+        var duplicate = writer.Write(files, root + "/duplicate.tar.gz", token);
+        try Contracts.Check(traversal.IsFailure && duplicate.IsFailure, "unsafe and duplicate TAR names rejected", token);
+
+        string zip = root + "/fixture.zip";
+        var member = ZipFile("program.exe", source, 6, 493);
+        try SingleZip.Write(member, zip, token);
+        var original = try File.ReadBytes(zip, 65536, token);
+        var broken = original.Slice(0, 14);
+        broken.Add((original.At(14) + 1u) % 256u);
+        broken.Append(original.Slice(15, original.Length - 15));
+        try File.WriteBytesAtomic(zip, broken, 65536, token);
+        var crc = SingleZip.Verify(member, zip, token);
+        try File.WriteBytesAtomic(zip, original.Slice(0, original.Length - 1), 65536, token);
+        var missing = SingleZip.Verify(member, zip, token);
+        original.Add(0u);
+        try File.WriteBytesAtomic(zip, original, 65536, token);
+        var junk = SingleZip.Verify(member, zip, token);
+        return Contracts.Check(crc.IsFailure && missing.IsFailure && junk.IsFailure,
+            "ZIP CRC, directory truncation and appended bytes rejected", token);
+    }
+
+    private static Result<void,string> Pack(string root, string stem, string work, CancellationToken token) {
+        try Commands.Execute("mkdir", [work], token);
+        var writer = new SdkArchive();
+        return writer.Write(root, stem, work, work, token);
+    }
+
+    private static Result<void,string> Launcher(string root, CancellationToken token) {
+        string prefix = root + "/launcher";
+        string stem = SdkArchive.Launcher;
+        try Commands.Execute("mkdir", [prefix], token);
+        var empty = Pack(prefix, stem, root + "/empty", token);
+        try Contracts.Check(empty.IsFailure, "empty Launcher SDK rejected", token);
+
+        string file = prefix + "/libhost.so";
+        string link = file + ".1";
+        try Host.Write(file, "known library bytes", token);
+        try Commands.Execute("ln", ["-s", "libhost.so", link], token);
+        try Pack(prefix, stem, root + "/first", token);
+        try Commands.Execute("touch", ["-d", "@1700000000", file], token);
+        try Pack(prefix, stem, root + "/second", token);
+        string first = root + "/first/" + stem + ".tar.gz";
+        try Commands.Execute("cmp", [first, root + "/second/" + stem + ".tar.gz"], token);
+        var expected = List<TarFile>.Empty();
+        expected.Add(TarFile(stem + "/libhost.so", file, 19, 420));
+        expected.Add(TarFile(stem + "/libhost.so.1", file, 19, 420));
+        var reader = new TarGzip();
+        try reader.Verify(expected, first, token);
+        expected.Add(TarFile(stem + "/unexpected", file, 19, 420));
+        var extra = reader.Verify(expected, first, token);
+        try Contracts.Check(extra.IsFailure, "Launcher aliases flattened with stable bytes, mode, ownership and mtime", token);
+
+        try Commands.Execute("unlink", [link], token);
+        try Commands.Execute("ln", ["-s", first, link], token);
+        var escape = Pack(prefix, stem, root + "/escape", token);
+        try Commands.Execute("unlink", [link], token);
+        try Commands.Execute("ln", ["-s", prefix, link], token);
+        var directory = Pack(prefix, stem, root + "/directory", token);
+        try Contracts.Check(escape.IsFailure && directory.IsFailure, "outside links and directory aliases rejected", token);
+        try Commands.Execute("unlink", [link], token);
+        try ArchiveFixtures.Oversized(file, 536870913, token);
+        var huge = Pack(prefix, stem, root + "/oversized", token);
+        return Contracts.Check(huge.IsFailure, "Launcher capacity checked before reading payload", token);
+    }
+
+    private static Result<void,string> Suite(string root, string browser, CancellationToken token) {
+        string source = try Session.Get("GITHUB_WORKSPACE", token);
+        if (!string.StartsWith(source, "/"))
+            return Result<void,string>.Failure("contracts.workspace_required");
+        if (browser != "")
+            return ProducerCases.Browser(source, root, browser, token);
+
+        try Launcher(root, token);
+        try Integrity(root, token);
+        return ProducerCases.Sources(source, root, token);
+    }
+
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        string browser = "";
+        if (args.Count > 0) {
+            if (args.Count != 1 || args.At(0) != "browser")
+                return Result<void,string>.Failure("contracts.invalid_arguments");
+            browser = try Session.Get("BROWSER_SDK_PREFIX", token);
+            if (!string.StartsWith(browser, "/"))
+                return Result<void,string>.Failure("contracts.browser_required");
+        }
+        string root = Commands.Line(try Host.Execute("mktemp", ["-d", "/tmp/sdk-contracts.XXXXXXXX"], token));
+        var result = Suite(root, browser, token);
+        var cleanup = Commands.Execute("rm", ["-rf", "--", root], token);
+        if (result.IsSuccess)
+            return cleanup;
+        return result;
+    }
+}

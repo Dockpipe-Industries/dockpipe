@@ -64,6 +64,10 @@ public Class Commands {
     /// <param name="token">Cancellation requested by the caller.</param>
     /// <returns>The observed file length.</returns>
     public static Result<int,string> Size(string path, CancellationToken token) {
+        return BoundedSize(path, 67108864, token);
+    }
+
+    public static Result<int,string> BoundedSize(string path, int maximum, CancellationToken token) {
         string stat = try Host.Execute("stat", ["--format=%f:%s", "--", path], token);
         var fields = Format.Fields(Line(stat), ":");
         if (fields.Count != 2 || !string.StartsWith(fields.At(0), "8"))
@@ -74,11 +78,11 @@ public Class Commands {
 
         for (int i = 0; i < string.Utf8Length(value); i = i + 1) {
             int digit = string.ByteAtOr(value, i, -1) - 48;
-            if (digit < 0 || digit > 9 || size > 7000000)
+            if (digit < 0 || digit > 9 || size > maximum / 10)
                 return Result<int,string>.Failure("candidate.invalid_size");
             size = size * 10 + digit;
         }
-        if (size <= 0 || size > 67108864)
+        if (size <= 0 || size > maximum)
             return Result<int,string>.Failure("candidate.invalid_size");
         return Result<int,string>.Success(size);
     }

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Read the actual relocated consumer architecture, including translated macOS binaries.</summary>
+public Class ConsumerMachine {
+    public static Result<string,string> Platform(string system, string machine) {
+        string os = "";
+        if (system == "Windows")
+            os = "windows";
+        else if (system == "Linux")
+            os = "linux";
+        else if (system == "Darwin")
+            os = "darwin";
+        else
+            return Result<string,string>.Failure("display.unsupported_system");
+
+        if (machine == "AMD64" || machine == "x86_64")
+            return Result<string,string>.Success(os + "-amd64");
+        if (machine == "aarch64" || machine == "arm64")
+            return Result<string,string>.Success(os + "-arm64");
+        return Result<string,string>.Failure("display.unsupported_architecture");
+    }
+
+    private static int Word(ByteBuffer header, int start) {
+        return int.FromUInt32(header.At(start)) + int.FromUInt32(header.At(start + 1)) * 256;
+    }
+
+    public static Result<string,string> Identify(ByteBuffer header) {
+        if (header.Length < 64)
+            return Result<string,string>.Failure("display.truncated_header");
+        int first = Word(header, 0);
+        if (first == 17791 && Word(header, 2) == 17996 && header.At(4) == 2u) {
+            int machine = Word(header, 18);
+            if (header.At(5) == 2u)
+                machine = (machine % 256) * 256 + machine / 256;
+            else if (header.At(5) != 1u)
+                return Result<string,string>.Failure("display.elf_endian");
+            if (machine == 62)
+                return Result<string,string>.Success("linux-amd64");
+            if (machine == 183)
+                return Result<string,string>.Success("linux-arm64");
+        } else if (first == 64207 && Word(header, 2) == 65261 && Word(header, 6) == 256) {
+            if (Word(header, 4) == 7)
+                return Result<string,string>.Success("darwin-amd64");
+            if (Word(header, 4) == 12)
+                return Result<string,string>.Success("darwin-arm64");
+        } else if (first == 23117 && Word(header, 62) <= 16) {
+            int offset = Word(header, 60) + Word(header, 62) * 65536;
+            if (offset < 64 || offset > 1048576 || offset + 6 > header.Length ||
+                Word(header, offset) != 17744 || Word(header, offset + 2) != 0)
+                return Result<string,string>.Failure("display.pe_signature");
+            if (Word(header, offset + 4) == 34404)
+                return Result<string,string>.Success("windows-amd64");
+            if (Word(header, offset + 4) == 43620)
+                return Result<string,string>.Success("windows-arm64");
+        }
+        return Result<string,string>.Failure("display.invalid_machine");
+    }
+}

@@ -62,9 +62,20 @@ public Class TransactionCases {
             "\"html_url\":\"https://github.com/example/candidate\",\"assets\":[]}";
         try Host.Write(tests.root + "/draft", draft, token);
         // L list, T tag, C create, R numeric read, U upload, E edit.
+        string allUploads = "URURUR";
+        string remaining = "URUR";
+        if (tests.product == "go-sdk") {
+            allUploads = "URUR";
+            remaining = "UR";
+        }
+        if (tests.product == "cli") {
+            allUploads = "URURURURURUR";
+            remaining = "URURURURUR";
+        }
+
         try Reset(tests, "null", "fresh", token);
         try tests.Push(true, token);
-        try Trace(tests, "LTCRTURURURURURURTERT", "create by ID and read back every upload", token);
+        try Trace(tests, "LTCRT" + allUploads + "TERT", "create by ID and read back every upload", token);
 
         string published = try Host.Read(tests.root + "/release.json", token);
         string savedPath = tests.root + "/published";
@@ -75,10 +86,14 @@ public Class TransactionCases {
 
         string full = try Host.Execute("jq", ["-c", ".draft=true", savedPath], token);
         try Reset(tests, full, "full", token);
-        string url = try tests.Publish(Contracts.Destination, History.Repository, "dev", "workflow_dispatch", "true", true, token);
+        if (tests.product == "cli") {
+            string url = try tests.Publish(Contracts.Destination, History.Repository, "dev", "workflow_dispatch", "true", true, token);
+        } else {
+            try tests.Push(true, token);
+        }
         try Trace(tests, "LRTTERT", "complete draft recovery without upload", token);
 
-        string partial = try Host.Execute("jq", ["-c", ".draft=true | .assets |= .[:4]", savedPath], token);
+        string partial = try Host.Execute("jq", ["-c", ".draft=true | .assets |= .[:-2]", savedPath], token);
         try Reset(tests, partial, "partial", token);
         try tests.Push(true, token);
         try Trace(tests, "LRTURURTERT", "upload only missing assets", token);
@@ -86,11 +101,11 @@ public Class TransactionCases {
         try Reject(tests, "null", "lose-create", "LTC", token);
         try Host.Write(tests.root + "/scenario", "retry", token);
         try tests.Push(true, token);
-        try Trace(tests, "LTCLRTURURURURURURTERT", "resume lost create without duplicate draft", token);
+        try Trace(tests, "LTCLRT" + allUploads + "TERT", "resume lost create without duplicate draft", token);
         try Reject(tests, draft, "lose-upload", "LRTU", token);
         try Host.Write(tests.root + "/scenario", "retry", token);
         try tests.Push(true, token);
-        try Trace(tests, "LRTULRTURURURURURTERT", "resume lost upload without replacing bytes", token);
+        try Trace(tests, "LRTULRT" + remaining + "TERT", "resume lost upload without replacing bytes", token);
 
         try Reject(tests, draft, "concurrent", "LRTUR", token);
         try Reject(tests, "null", "wrong-tag", "LT", token);
@@ -101,6 +116,11 @@ public Class TransactionCases {
         try Reject(tests, draft, "changed-id", "LR", token);
         try Reject(tests, draft, "ambiguous", "L", token);
         try Reject(tests, draft, "page-limit", "LLLLL", token);
+        try Reset(tests, draft, "forbidden", token);
+        string error = try tests.Publish(Contracts.Destination, History.Repository, "dev", tests.acceptedEvent, "", false, token);
+        try Contracts.Check(string.Utf8IndexOf(error, "exit 1; HTTP 403", 0) >= 0 &&
+            string.Utf8IndexOf(error, "SECRET", 0) < 0, "HTTP failure without provider secrets", token);
+        try Trace(tests, "L", "lookup failure cannot create", token);
 
         Array<string> conflicts = [".assets=[]", ".assets[0].digest=\"wrong\"", ".assets[0].name=\"extra\"",
             ".assets[0].size=0", ".assets[0].state=\"new\"", ".assets[0]=.assets[1]",

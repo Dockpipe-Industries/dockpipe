@@ -31,6 +31,23 @@ public Class GitHub {
     private string tag;
     private string revision;
     private string endpoint;
+    private static string Status(ByteBuffer diagnostic) {
+        string message = diagnostic.DecodeUtf8();
+        int offset = string.Utf8IndexOf(message, "HTTP ", 0);
+        if (offset < 0)
+            return "";
+        int start = offset + 5;
+        for (int i = 0; i < 3; i = i + 1) {
+            int digit = string.ByteAtOr(message, start + i, 0) - 48;
+            if (digit < 0 || digit > 9 || (i == 0 && (digit < 1 || digit > 5)))
+                return "";
+        }
+        int next = string.ByteAtOr(message, start + 3, 0);
+        if (next >= 48 && next <= 57)
+            return "";
+        return "; HTTP " + string.Utf8Slice(message, start, 3);
+    }
+
 
     /// <summary>Bind the release client to its reviewed inputs and release name.</summary>
     /// <param name="input">Validated release inputs.</param>
@@ -51,7 +68,7 @@ public Class GitHub {
         if (result.outcome != ProcessOutcome.Exited || result.exitCode != 0 ||
             result.cleanupError != 0 || result.stdoutTruncated)
             return Result<string,string>.Failure("publisher.github_failed " + args.At(1) +
-                " exit " + string.FromInt(result.exitCode));
+                " exit " + string.FromInt(result.exitCode) + Status(result.stderr));
         return Result<string,string>.Success(result.stdout.DecodeUtf8());
     }
 
@@ -80,14 +97,10 @@ public Class GitHub {
         return Result<int,string>.Failure("publisher.page_limit");
     }
 
-    /// <summary>Create a draft release for the reviewed candidate.</summary>
-    /// <param name="token">Cancellation requested by the caller.</param>
-    public Result<int,string> Create(CancellationToken token) {
-        string notes = "Immutable pure-Go CLI for checksum-pinned package producers. " +
-            "No package stores, Qt, installers, application release or production channel update.";
+    public Result<int,string> Create(string title, string notes, CancellationToken token) {
         string created = try Request(["gh", "api", "--hostname", "github.com", "--method", "POST", endpoint,
             "-f", "tag_name=" + tag, "-f", "target_commitish=" + revision,
-            "-f", "name=CLI-only bootstrap candidate", "-f", "body=" + notes,
+            "-f", "name=" + title, "-f", "body=" + notes,
             "-F", "draft=true", "-F", "prerelease=true", "-f", "make_latest=false",
             "--jq", "{id,tag_name}"], token);
         var item = try ReleaseIdentityJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(created),
