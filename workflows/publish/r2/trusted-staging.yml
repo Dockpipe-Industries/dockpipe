@@ -1,0 +1,15 @@
+name: staging
+description: Run the verified native runtime publisher with an offline installation.
+platforms: [windows, deb, macos]
+docker_preflight: false
+steps:
+  - id: native-publication
+    kind: host
+    cwd: repo
+    host_builtin: trusted_executable
+    executable:
+      path_env: R2BULK_VERIFIER_BIN
+      sha256_env: R2BULK_VERIFIER_SHA256
+      args: [channel, staging]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"
