@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public Class PolicyCases {
+    private static Result<void,string> Denied(Contracts tests, string branch, string event, string manual,
+        string origin, CancellationToken token) {
+        string error = try tests.Publish(Contracts.Destination, origin, branch, event, manual, false, token);
+        if (string.Utf8IndexOf(error, "accepted_dev_required", 0) < 0)
+            return Result<void,string>.Failure("contracts.event_not_denied " + error);
+        return Result<void,string>.Success();
+    }
+
+    private static Result<void,string> Events(Contracts tests, CancellationToken token) {
+        string origin = History.Repository;
+        try Denied(tests, "master", "push", "", origin, token);
+        try Denied(tests, "dev", "push", "", "other/repository", token);
+        try Denied(tests, "dev", "pull_request", "true", origin, token);
+        Array<string> flags = ["false", "", "1"];
+        foreach (string flag in flags)
+            try Denied(tests, "dev", "workflow_dispatch", flag, origin, token);
+        Array<string> branches = ["staging", "master", "feature"];
+        foreach (string branch in branches)
+            try Denied(tests, branch, "workflow_dispatch", "true", origin, token);
+
+        Array<string> targets = ["", "owner/../repo", "owner/repo?x=1", "OtherOperator/candidates"];
+        foreach (string repo in targets) {
+            string reason = try tests.Publish(repo, origin, "dev", "push", "", false, token);
+            if (string.Utf8Length(reason) == 0)
+                return Result<void,string>.Failure("contracts.missing_diagnostic");
+        }
+        return Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
+            "dev-only event gate, manual opt-in and destination binding before network", token);
+    }
+
+    public static Result<void,string> Run(Contracts tests, CancellationToken token) {
+        try Events(tests, token);
+        string path = tests.output + "/cli-candidate.json";
+        string original = try Host.Read(path, token);
+        string savedPath = tests.root + "/original.json";
+        try Host.Write(savedPath, original, token);
+        Array<string> mutations = ["del(.version_allocation)", ".version_allocation.history_sha256=\"bad\"",
+            ".version_allocation.history=\"v0.6.24\\n\"", ".version_allocation.allocated_base=\"0.6.25\"",
+            ".version_allocation.source_sha=\"dev\"", ".version_allocation.schema=true",
+            ".version_allocation.release_line=\"0.7.0\"", ".version_allocation.unexpected=1",
+            ".version=\"wrong\"", ".source_sha=\"dev\"", ".tag=\"wrong\"",
+            "del(.artifacts[\"windows/amd64\"])", ".checks -= [\"native-python-package-source-hook\"]",
+            ".checks -= [\"native-python-host-step\"]", ".module_files[\"go.mod\"]=\"wrong\"",
+            ".artifacts[\"linux/amd64\"].executable_size_bytes=0",
+            ".artifacts[\"windows/amd64\"].name=\"unexpected\""];
+        foreach (string mutation in mutations) {
+            string changed = try Host.Execute("jq", ["-c", mutation, savedPath], token);
+            try Host.Write(path, changed, token);
+            try tests.Push(false, token);
+        }
+        string message = try tests.Publish(Contracts.Destination, History.Repository, "dev",
+            "workflow_dispatch", "true", false, token);
+        try Contracts.Check(string.Utf8IndexOf(message, "archive_identity", 0) >= 0,
+            "explicit dev recovery still validates archives", token);
+        try Host.Write(path, original, token);
+
+        string file = tests.output + "/" + Commands.Line(try Host.Execute("jq",
+            ["-r", ".artifacts[\"linux/amd64\"].name", path], token));
+        string spare = tests.root + "/spare";
+        try Commands.Execute("mv", [file, spare], token);
+        try Host.Write(file, "changed", token);
+        try tests.Push(false, token);
+        try Commands.Execute("ln", ["-sf", spare, file], token);
+        try tests.Push(false, token);
+        try Commands.Execute("mv", ["-f", spare, file], token);
+        try Host.Write(tests.output + "/unexpected", "extra", token);
+        try tests.Push(false, token);
+        try Commands.Execute("unlink", [tests.output + "/unexpected"], token);
+
+        return Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
+            "reject altered allocation, pins, target, hook, file, link and inventory before network", token);
+    }
+}

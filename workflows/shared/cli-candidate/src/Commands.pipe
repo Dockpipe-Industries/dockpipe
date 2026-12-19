@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Keep build process output bounded and preserve cancellation.</summary>
+public Class Commands {
+    private static string Diagnostic(ByteBuffer bytes, bool truncated) {
+        if (bytes.Length > 4096)
+            return bytes.Slice(0, 4096).DecodeUtf8() + "\n[truncated after 4096 bytes]";
+        if (truncated)
+            return bytes.DecodeUtf8() + "\n[truncated after 4096 bytes]";
+        return bytes.DecodeUtf8();
+    }
+
+    public static Result<string,string> Run(string program, Array<string> args, string root, int timeout, CancellationToken token) {
+        var child = Process.Run(program, args, root, timeout, 1048576, 4096, token);
+        if (child.outcome == ProcessOutcome.Cancelled)
+            return Result<string,string>.Cancelled("candidate.cancelled");
+        if (child.outcome != ProcessOutcome.Exited || child.exitCode != 0 || child.cleanupError != 0)
+            return Result<string,string>.Failure(program + " failed with exit " + string.FromInt(child.exitCode) +
+                " system " + string.FromInt(child.systemError) + " cleanup " + string.FromInt(child.cleanupError) +
+                "\n" + Diagnostic(child.stdout, child.stdoutTruncated) + "\n" + Diagnostic(child.stderr, child.stderrTruncated));
+        if (child.stdoutTruncated)
+            return Result<string,string>.Failure("candidate.metadata_too_large");
+        return Result<string,string>.Success(child.stdout.DecodeUtf8());
+    }
+
+    public static Result<void,string> Execute(string program, Array<string> args, CancellationToken token) {
+        string output = try Run("/usr/bin/" + program, args, "/", 300000, token);
+        return Result<void,string>.Success();
+    }
+
+    public static string Line(string value) {
+        int length = string.Utf8Length(value);
+        if (length > 0 && string.ByteAtOr(value, length - 1, -1) == 10)
+            return string.Utf8Slice(value, 0, length - 1);
+        return value;
+    }
+
+    public static Result<int,string> Size(string path, CancellationToken token) {
+        string stat = try Host.Execute("stat", ["--format=%f:%s", "--", path], token);
+        var fields = Format.Fields(Line(stat), ":");
+        if (fields.Count != 2 || !string.StartsWith(fields.At(0), "8"))
+            return Result<int,string>.Failure("candidate.regular_file_required");
+        string value = fields.At(1);
+        int size = 0;
+        for (int i = 0; i < string.Utf8Length(value); i = i + 1) {
+            int digit = string.ByteAtOr(value, i, -1) - 48;
+            if (digit < 0 || digit > 9 || size > 7000000)
+                return Result<int,string>.Failure("candidate.invalid_size");
+            size = size * 10 + digit;
+        }
+        if (size <= 0 || size > 67108864)
+            return Result<int,string>.Failure("candidate.invalid_size");
+        return Result<int,string>.Success(size);
+    }
+}

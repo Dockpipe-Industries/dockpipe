@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record ManifestAsset {
+    public int Id;
+    public int Size;
+    public string? Digest;
+}
+
+public json(snake_case) Record PriorRelease {
+    public string TagName;
+    public bool Draft;
+    public bool Prerelease;
+    public string TargetCommitish;
+    public List<ManifestAsset> Assets;
+}
+
+public json(snake_case) Record ReleasePage {
+    public List<PriorRelease> Releases;
+}
+
+public json(snake_case) Record PreviousCandidate {
+    public string Product;
+    public string SourceRepository;
+    public string SourceSha;
+    public string SourceState;
+    public string Version;
+    public string Tag;
+}
+
+/// <summary>Read public GitHub history once. Recover a previous allocation only from its authenticated asset digest.</summary>
+public Class History {
+    public const string Repository = "Dockpipe-Industries/dockpipe";
+    private const int Maximum = 65536;
+
+    public static Result<Allocation,string> Allocate(Inputs input, string baseline, string tags, CancellationToken token) {
+        if (string.Utf8Length(tags) > Maximum)
+            return Result<Allocation,string>.Failure("candidate.history_limit");
+        string path = input.work + "/tags";
+        try Host.Write(path, tags, token);
+        string history = try Commands.Run("/usr/bin/env", ["LC_ALL=C", "/usr/bin/sort", "-u", path], "/", 30000, token);
+        string version = try VersionLine.Next(baseline, history);
+        try Host.Write(input.work + "/history", history, token);
+        string digest = try Host.Digest(input.work + "/history", token);
+        return Result<Allocation,string>.Success(Allocation(1, input.revision, baseline, version,
+            history, digest, "https://api.github.com/repos/" + input.repository + "/tags"));
+    }
+
+    private static Result<Allocation,string> Reuse(Inputs input, string baseline, PriorRelease release, CancellationToken token) {
+        if (!release.Prerelease || release.TargetCommitish != input.revision || release.Assets.Count != 1)
+            return Result<Allocation,string>.Failure("candidate.invalid_prior_release");
+        var asset = release.Assets.At(0);
+        if (asset.Id <= 0 || asset.Size <= 0 || asset.Size > 131072 || !asset.Digest.HasValue)
+            return Result<Allocation,string>.Failure("candidate.invalid_prior_asset");
+        string body = try Commands.Run("/usr/bin/env", ["gh", "api", "--hostname", "github.com",
+            "-H", "Accept: application/octet-stream", "repos/" + input.repository + "/releases/assets/" + string.FromInt(asset.Id)],
+            input.source, 300000, token);
+        var bytes = ByteBuffer.FromUtf8(body);
+        string path = input.work + "/previous.json";
+        try File.WriteBytesAtomic(path, bytes, 131072, token);
+        if (bytes.Length != asset.Size || asset.Digest.Value != "sha256:" + try Host.Digest(path, token))
+            return Result<Allocation,string>.Failure("candidate.prior_digest");
+        var previous = try PreviousCandidateJsonCodec.DecodeOwned(bytes, new JsonReadLimits { inputBytes = 131072 }, false, token);
+        string allocation = try Commands.Run("/usr/bin/jq", ["-c", ".version_allocation", path], "/", 30000, token);
+        var saved = try AllocationJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(allocation),
+            new JsonReadLimits { inputBytes = 131072 }, true, token);
+        var receipt = try Allocate(input, baseline, saved.History, token);
+        if (previous.SourceSha != input.revision || previous.SourceRepository != Repository ||
+            previous.Product != "DockpipeCLI" || previous.SourceState != "committed-snapshot" ||
+            saved.Schema != 1 || saved.SourceSha != input.revision || saved.ReleaseLine != baseline ||
+            saved.History != receipt.History || saved.HistorySha256 != receipt.HistorySha256 ||
+            saved.HistorySource != receipt.HistorySource || saved.AllocatedBase != receipt.AllocatedBase ||
+            previous.Tag != release.TagName || previous.Tag != VersionLine.Tag(receipt) ||
+            previous.Version != VersionLine.Version(receipt))
+            return Result<Allocation,string>.Failure("candidate.prior_identity");
+        return Result<Allocation,string>.Success(receipt);
+    }
+
+    public static Result<Allocation,string> Acquire(Inputs input, CancellationToken token) {
+        string baseline = Commands.Line(try Host.Read(input.source + "/VERSION", token));
+        string endpoint = "repos/" + input.repository;
+        string projection = "map({tag_name,draft,prerelease,target_commitish,assets:[" +
+            ".assets[] | select(.name == \"cli-candidate.json\") | {id,size,digest}]}) | @json";
+        string pages = try Commands.Run("/usr/bin/env", ["gh", "api", "--hostname", "github.com", "--paginate",
+            endpoint + "/releases?per_page=100", "--jq", projection], input.source, 300000, token);
+        string suffix = "-staging." + input.revision;
+        var matches = List<PriorRelease>.Empty();
+        foreach (string page in Format.Fields(Commands.Line(pages), "\n")) {
+            var data = ByteBuffer.FromUtf8("{\"releases\":" + page + "}");
+            var decoded = try ReleasePageJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 1048576 }, true, token);
+            foreach (PriorRelease item in decoded.Releases) {
+                int offset = string.Utf8Length(item.TagName) - string.Utf8Length(suffix);
+                if (offset > 0 && string.StartsWith(item.TagName, "cli-candidate-") &&
+                    string.Utf8IndexOf(item.TagName, suffix, 0) == offset)
+                    matches.Add(item);
+            }
+        }
+        if (matches.Count > 1)
+            return Result<Allocation,string>.Failure("candidate.duplicate_revision");
+        if (matches.Count == 1)
+            return Reuse(input, baseline, matches.At(0), token);
+
+        string response = try Commands.Run("/usr/bin/env", ["gh", "api", "--hostname", "github.com", "--paginate",
+            endpoint + "/tags?per_page=100", "--jq", "map(.name) | @json"], input.source, 300000, token);
+        string tags = "";
+        foreach (string page in Format.Fields(Commands.Line(response), "\n")) {
+            var data = ByteBuffer.FromUtf8("{\"values\":" + page + "}");
+            var decoded = try ArgumentsJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 1048576 }, true, token);
+            foreach (string tag in decoded.Values) {
+                if (tag == "" || string.Utf8IndexOf(tag, "\n", 0) >= 0 || string.Utf8IndexOf(tag, "\r", 0) >= 0)
+                    return Result<Allocation,string>.Failure("candidate.invalid_tag");
+                tags = tags + tag + "\n";
+                if (string.Utf8Length(tags) > Maximum)
+                    return Result<Allocation,string>.Failure("candidate.history_limit");
+            }
+        }
+        return Allocate(input, baseline, tags, token);
+    }
+}

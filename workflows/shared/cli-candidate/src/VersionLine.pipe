@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Reserve native versions from both final and staged tags, including tags without releases.</summary>
+public Class VersionLine {
+    public static int Number(string text) {
+        int length = string.Utf8Length(text);
+        if (length == 0 || (length > 1 && string.StartsWith(text, "0")))
+            return -1;
+        int value = 0;
+        for (int i = 0; i < length; i = i + 1) {
+            int digit = string.ByteAtOr(text, i, -1) - 48;
+            if (digit < 0 || digit > 9)
+                return -1;
+            if (value <= 65535)
+                value = value * 10 + digit;
+        }
+        return value;
+    }
+
+    private static bool Native(List<string> fields) {
+        if (fields.Count != 3 && fields.Count != 6)
+            return false;
+        if (Number(fields.At(0)) < 0 || Number(fields.At(1)) < 0)
+            return false;
+        if (fields.Count == 3)
+            return Number(fields.At(2)) >= 0;
+        var patch = Format.Fields(fields.At(2), "-");
+        return patch.Count == 2 && Number(patch.At(0)) >= 0 && patch.At(1) == "staging" &&
+            Number(fields.At(3)) > 0 && Number(fields.At(4)) > 0 && Format.LowerHex(fields.At(5), 12);
+    }
+
+    public static Result<string,string> Next(string baseline, string history) {
+        var line = Format.Fields(baseline, ".");
+        if (line.Count != 3 || !Native(line))
+            return Result<string,string>.Failure("candidate.invalid_baseline");
+        int major = Number(line.At(0));
+        int minor = Number(line.At(1));
+        int patch = Number(line.At(2));
+        foreach (string tag in Format.Fields(history, "\n")) {
+            if (string.StartsWith(tag, "v")) {
+                var fields = Format.Fields(string.Utf8Slice(tag, 1, string.Utf8Length(tag) - 1), ".");
+                if (Native(fields)) {
+                    int publishedMajor = Number(fields.At(0));
+                    int publishedMinor = Number(fields.At(1));
+                    if (publishedMajor > major || (publishedMajor == major && publishedMinor > minor))
+                        return Result<string,string>.Failure("candidate.obsolete_line");
+                    int used = Number(Format.Fields(fields.At(2), "-").At(0));
+                    if (publishedMajor == major && publishedMinor == minor && used >= patch)
+                        patch = used + 1;
+                }
+            }
+        }
+        if (major > 255 || minor > 255 || patch > 65535)
+            return Result<string,string>.Failure("candidate.windows_version_limit");
+        return Result<string,string>.Success(line.At(0) + "." + line.At(1) + "." + string.FromInt(patch));
+    }
+
+    public static string Version(Allocation receipt) {
+        return receipt.AllocatedBase + "-staging.cli.sha" + string.Utf8Slice(receipt.SourceSha, 0, 12);
+    }
+
+    public static string Tag(Allocation receipt) {
+        return "cli-candidate-" + receipt.AllocatedBase + "-staging." + receipt.SourceSha;
+    }
+}

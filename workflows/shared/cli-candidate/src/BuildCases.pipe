@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public Class BuildCases {
+    private static Result<void,string> ArchiveChecks(Contracts tests, CancellationToken token) {
+        string version = "0.6.26-staging.cli.sha012345678901";
+        string manifest = tests.output + "/cli-candidate.json";
+        string versionText = try Host.Execute("jq", ["-r", ".version,.tag,.version_allocation.history_sha256", manifest], token);
+        string hash = try Host.Digest(tests.root + "/1/work/history", token);
+        try Contracts.Check(versionText == version + "\n" + tests.tag + "\n" + hash + "\n" &&
+            try Host.Read(tests.root + "/1/work/history", token) == "v0.6.25\n", "numeric SHA and allocated version", token);
+
+        string draft = "[{\"tag_name\":\"v0.6.99\",\"draft\":true,\"prerelease\":false,\"target_commitish\":\"" +
+            Contracts.Revision + "\",\"assets\":[]}]";
+        string second = try tests.Build("ok", Contracts.Destination, "[\"v0.6.25\"]", draft, "", true, token);
+        try Commands.Execute("diff", ["-qr", tests.output, second], token);
+        try Contracts.Check(try Host.Read(tests.root + "/2/source/tags-read", token) == "ok",
+            "public tags ignore untagged drafts and reproduce identical bytes", token);
+
+        string destination = tests.root + "/extract";
+        try Commands.Execute("mkdir", [destination], token);
+        Array<string> targets = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64"];
+        foreach (string target in targets) {
+            string path = tests.output + "/dockpipe_" + version + "_" + target;
+            string member = destination + "/dockpipe";
+            if (target == "windows_amd64") {
+                member = member + ".exe";
+                string names = try Host.Execute("unzip", ["-Z1", path + ".zip"], token);
+                if (names != "dockpipe.exe\n")
+                    return Result<void,string>.Failure("contracts.zip_layout");
+                try Commands.Execute("unzip", ["-qq", path + ".zip", "-d", destination], token);
+            } else {
+                string names = try Host.Execute("tar", ["-tzf", path + ".tar.gz"], token);
+                if (names != "dockpipe\n")
+                    return Result<void,string>.Failure("contracts.tar_layout");
+                try Commands.Execute("tar", ["-xzpf", path + ".tar.gz", "-C", destination], token);
+            }
+            try Commands.Execute("cmp", [member, tests.tools + "/go"], token);
+            string attributes = try Host.Execute("stat", ["--format=%f", member], token);
+            try Contracts.Check(attributes == "81ed\n", "flat executable bytes and mode " + target, token);
+        }
+        return Result<void,string>.Success();
+    }
+
+    private static Result<void,string> Retry(Contracts tests, CancellationToken token) {
+        string path = tests.output + "/cli-candidate.json";
+        string body = try Fixture.Read(path, token);
+        string hash = try Host.Digest(path, token);
+        string size = string.FromInt(string.Utf8Length(body));
+        Array<string> flags = ["true", "false", "bad"];
+        foreach (string flag in flags) {
+            string draft = flag;
+            bool valid = flag != "bad";
+            if (!valid) {
+                draft = "true";
+                hash = "wrong";
+            }
+
+            string previous = "[{\"tag_name\":\"" + tests.tag + "\",\"draft\":" + draft +
+                ",\"prerelease\":true,\"target_commitish\":\"" + Contracts.Revision +
+                "\",\"assets\":[{\"id\":17,\"size\":" + size + ",\"digest\":\"sha256:" + hash + "\"}]}]";
+            string result = try tests.Build("ok", Contracts.Destination, "[\"v0.6.98\"]", previous, body, valid, token);
+            if (valid) {
+                try Commands.Execute("diff", ["-qr", tests.output, result], token);
+                string source = tests.root + "/" + string.FromInt(tests.runs) + "/source";
+                try Commands.Execute("test", ["!", "-e", source + "/tags-read"], token);
+            } else {
+                try Contracts.Check(string.Utf8IndexOf(result, "prior_digest", 0) >= 0, "retry digest", token);
+            }
+        }
+        return Contracts.Check(true, "reuse draft and published history without reallocating", token);
+    }
+
+    private static Result<void,string> Reject(Contracts tests, string repo, string mode, string tags,
+        string releases, string forbidden, string reason, CancellationToken token) {
+        string error = try tests.Build(mode, repo, tags, releases, "", false, token);
+        string source = tests.root + "/" + string.FromInt(tests.runs) + "/source";
+        try Commands.Execute("test", ["!", "-e", source + "/" + forbidden], token);
+        if (reason != "" && string.Utf8IndexOf(error, reason, 0) < 0)
+            return Result<void,string>.Failure("contracts.expected " + reason + " got " + error);
+        return Result<void,string>.Success();
+    }
+
+    private static Result<void,string> InvalidInputs(Contracts tests, CancellationToken token) {
+        Array<string> destinations = ["", "owner/repo?x=1", "owner/../repo"];
+        foreach (string repo in destinations)
+            try Reject(tests, repo, "", "[]", "[]", "tags-read", "invalid_identity", token);
+
+        string target = Contracts.Destination;
+        try Reject(tests, target, "unavailable", "[]", "[]", "environment", "", token);
+        Array<string> invalid = ["{}", "[{}]", "[[{\"tag_name\":\"v0.6.25\",\"draft\":\"false\"}]]"];
+        foreach (string bad in invalid)
+            try Reject(tests, target, "", "[]", bad, "environment", "", token);
+
+        string large = "t";
+        for (int i = 0; i < 16; i = i + 1)
+            large = large + large;
+        Array<string> tags = ["v1.0.0", "v0.6.65535", large, "a\\nb"];
+        foreach (string tag in tags)
+            try Reject(tests, target, "", "[\"" + tag + "\"]", "[]", "environment", "", token);
+
+        try Reject(tests, target, "replace", "[]", "[]", "download", "module_replacements", token);
+        try Reject(tests, target, "mutate", "[]", "[]", "built", "module_pins_changed", token);
+        string message = try tests.Build("error", target, "[]", "[]", "", false, token);
+        try Contracts.Check(string.Utf8IndexOf(message, "host-step failure details", 0) >= 0 &&
+            string.Utf8IndexOf(message, "native error", 0) >= 0 &&
+            string.Utf8IndexOf(message, "[truncated after 4096 bytes]", 0) >= 0 && string.Utf8Length(message) < 8500,
+            "bounded stdout and stderr diagnostics", token);
+        return Contracts.Check(true, "repository, unavailable history, malformed pages, limits, replacements and mutated pins", token);
+    }
+
+    public static Result<void,string> Run(Contracts tests, CancellationToken token) {
+        Array<string> invalidVersions = ["v0.6.0", "0.6", "0.6.0-rc.1", "00.6.0"];
+        foreach (string version in invalidVersions) {
+            var allocation = VersionLine.Next(version, "");
+            if (!allocation.IsFailure)
+                return Result<void,string>.Failure("contracts.invalid_version " + version);
+        }
+        try Contracts.Check(!Format.LowerHex("dev", 40), "malformed version and source rejected", token);
+        string workflow = try Host.Read(".github/workflows/cli-candidate.yml", token);
+        string modules = try Host.Read("go.mod", token);
+        string identity = try Host.Read("workflows/publish/shared/source-identity.json", token);
+        string trigger = "      - workflows/release/metadata/assets/scripts/release-version.py";
+        int first = string.Utf8IndexOf(workflow, trigger, 0);
+        try Contracts.Check(first >= 0 && string.Utf8IndexOf(workflow, trigger, first + 1) >= 0 &&
+            string.Utf8IndexOf(identity, "\"" + History.Repository + "\"", 0) >= 0,
+            "source identity and both release allocation triggers", token);
+        try Contracts.Check(string.Utf8IndexOf(modules, "toolchain " + GoBuild.Toolchain + "\n", 0) >= 0 &&
+            string.Utf8IndexOf(workflow, "go-version: '1.26.12'", 0) >= 0 &&
+            string.Utf8IndexOf(workflow, "GH_TOKEN: " + "$" + "{{ github.token }}", 0) >= 0,
+            "reviewed Go security pin and hosted token binding", token);
+
+        string environment = try Host.Read(tests.root + "/1/source/environment", token);
+        Array<string> pins = ["GOWORK=off", "GOAUTH=off", "CGO_ENABLED=0", "GOFLAGS=-mod=readonly -modcacherw",
+            "GOPROXY=https://proxy.golang.org", "GOSUMDB=sum.golang.org", "GOMODCACHE=" + tests.root + "/1/work/modules"];
+        foreach (string pin in pins) {
+            if (string.Utf8IndexOf(environment, pin + "\n", 0) < 0)
+                return Result<void,string>.Failure("contracts.environment " + pin);
+        }
+        try Contracts.Check(string.Utf8IndexOf(environment, "private", 0) < 0, "isolated public Go environment", token);
+        try ArchiveChecks(tests, token);
+        try Retry(tests, token);
+        string output = try tests.Build("ok", Contracts.Destination,
+            "[\"v0.6.25\",\"v0.6.26-staging.123.1.aaaaaaaaaaaa\"]", "[]", "", true, token);
+        string next = try Host.Execute("jq", ["-r", ".version_allocation.allocated_base", output + "/cli-candidate.json"], token);
+        try Contracts.Check(next == "0.6.27\n", "staging tag reserves a version", token);
+        return InvalidInputs(tests, token);
+    }
+}

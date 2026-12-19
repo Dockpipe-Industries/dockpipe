@@ -362,6 +362,11 @@ jobs:
         shell: bash
         run: python3 workflows/shared/launch.py workflows/ci/runtime/smoke-release-unix.yml
 
+      - uses: ./.github/actions/cli-builder
+        if: matrix.platform == 'linux-amd64'
+        with:
+          toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
+
       - name: Runtime, package and release tooling tests
         if: matrix.platform == 'linux-amd64'
         env:

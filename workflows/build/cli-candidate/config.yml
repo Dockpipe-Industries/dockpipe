@@ -1,6 +1,8 @@
 name: build-cli-candidate
-description: Build pure-Go CLI candidate archives. Pass producer options after --.
+description: Build the five pure-Go CLI archives with a separately verified PipeLang producer.
+platforms: [deb]
 docker_preflight: false
+vault: none
 steps:
   - id: build
     kind: host
@@ -8,4 +10,10 @@ steps:
     scopes:
       source: repo
       artifacts: artifacts
-    cmd: python3 workflows/build/cli-candidate/assets/scripts/build.py
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_BUILDER_BIN
+      sha256_env: CLI_BUILDER_SHA256
+      args: []
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"
