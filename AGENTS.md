@@ -155,3 +155,17 @@ Dockpipe runs anything, anywhere, in isolation. Keep it simple. Keep it composab
 - Never trigger CodeRabbit reviews or re-reviews.
 - Address existing CodeRabbit findings when instructed.
 - Only a human may authorize an external review.
+
+## PipeLang ports and publication
+
+When porting a workflow, compare its invariants with other consumers first.
+Put reusable behavior in the owning PipeLang SDK library. Keep product formats,
+release ordering and provider-specific arguments in the consumer's PipeLang
+source. Limit host adapters to platform I/O, credential isolation and existing
+wire encodings. Never keep a second policy implementation as a fallback.
+
+Consume an explicit, versioned SDK artifact. Generate integrity data from the
+build and verify it before use. Compare old and new plans, including headers,
+signature sidecars, dry runs and failure paths. A failed payload receipt or
+a change to any metadata file must block every metadata write. Test the
+installed artifact outside the source checkout before retiring the old path.
