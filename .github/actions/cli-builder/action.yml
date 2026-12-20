@@ -16,6 +16,7 @@ runs:
   using: composite
   steps:
     - name: Install Linux build prerequisites
+      if: inputs.contracts != 'display'
       shell: bash
       run: |
         set -euo pipefail
@@ -67,16 +68,43 @@ runs:
         ENV PATH="/usr/lib/llvm-18/bin:$PATH"
         DOCKERFILE
             )
+            if [[ "$CONTRACTS" == display ]]; then
+              cp -R "$GITHUB_WORKSPACE/workflows/build/display-sdk/producer" "$work/producer"
+              cp "$project/libraries.json" "$work/display-libraries.json"
+            fi
             docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
-              --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$work:/work" -w /work/pipelang \
+              --user "$(id -u):$(id -g)" -e HOME=/tmp -e CONTRACTS -v "$work:/work" -w /work/pipelang \
               "$image" bash -euc '
                 cmake -S sdk/pipeview/model -B /work/build -DCMAKE_BUILD_TYPE=Release \
                   -DPIPELANG_BUILD_NATIVE_OBJECT_PROOF=ON
                 cmake --build /work/build --parallel 3
                 PIPELANG_PACKAGE_BOOTSTRAP_ONLY=1 cmake --install /work/build --prefix /work/sdk
                 bash workflows/build/assets/scripts/stage-archive-tools.sh /work
+                if [[ "$CONTRACTS" == display ]]; then
+                  cd /work
+                  sdk=/work/sdk
+                  manifest="$sdk/share/pipelang-model/sdk-manifest.json"
+                  pin=$(sha256sum < "$manifest" | cut -c1-64)
+                  "$sdk/bin/pipelang-sdk-tool" verify --prefix "$sdk" --manifest "$manifest" --sha256 "$pin"
+                  jq --arg pin "$pin" "(.libraries[] | select(.sdk_library).sdk_manifest_sha256)=\$pin | (.libraries[] | select(.root).root)=\"/work/archives\"" display-libraries.json > refs.json
+                  "$sdk/bin/pipelang" build --project-root /work/producer --project-entry Display.pipe \
+                    --entry Dockpipe.Candidate.Display.Run --resource-budget /work/producer/budget.json \
+                    --source-libraries /work/refs.json --sdk-prefix "$sdk" --sdk-manifest "$manifest" \
+                    --sdk-manifest-sha256 "$pin" --target linux-x64 --profile release \
+                    --llc /usr/lib/llvm-18/bin/llc --linker /usr/lib/llvm-18/bin/ld.lld \
+                    --link-sdk /work/link --link-sdk-sha256 "$(cat link/link-sdk.sha256)" \
+                    --native-dependencies /work/platform/host.json \
+                    --native-dependencies-sha256 "$(sha256sum < platform/host.json | cut -c1-64)" \
+                    --output /work/Display
+                fi
               '
           )
+          if [[ "$CONTRACTS" == display ]]; then
+            echo "DISPLAY_CLI=$work/dockpipe" >> "$GITHUB_ENV"
+            echo "DISPLAY_PRODUCER_BIN=$work/Display" >> "$GITHUB_ENV"
+            echo "DISPLAY_PRODUCER_SHA256=$(sha256sum < "$work/Display" | cut -c1-64)" >> "$GITHUB_ENV"
+            exit 0
+          fi
           digest=$(sha256sum < "$manifest" | cut -c1-64)
           link_digest=$(cat "$work/link/link-sdk.sha256")
           native_digest=$(sha256sum < "$work/platform/host.json" | cut -c1-64)
@@ -129,14 +157,14 @@ runs:
         echo "CLI_CANDIDATE_RUNNER=$work/dockpipe" >> "$GITHUB_ENV"
 
     - name: Verify candidate boundaries without credentials
-      if: inputs.publisher-only != 'true' && inputs.contracts != 'sdk'
+      if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'sdk'
       shell: bash
       run: |
         "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
           --workflow-file workflows/publish/cli-candidate/contracts.yml
 
     - name: Verify Go, Launcher and Display SDK publication without credentials
-      if: inputs.publisher-only != 'true' && inputs.contracts != 'cli'
+      if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'cli'
       shell: bash
       run: |
         "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
