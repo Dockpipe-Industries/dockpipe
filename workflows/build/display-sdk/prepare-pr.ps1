@@ -16,7 +16,7 @@ $sdk = "$work/sdk"
 $link = "$work/link"
 $native = "$work/native"
 $project = "$PSScriptRoot/producer".Replace('\','/')
-$revision = '9fd70ebeb13a413adcaf742f75301d8e6ba29fea'
+$revision = 'f83a0bd69b3cc1ed8c6ee62d3533999c1cba65db'
 New-Item -ItemType Directory $work, $native, "$work/zlib" | Out-Null
 git init --quiet $source
 Set-Location $source
@@ -93,7 +93,7 @@ if ($IsWindows) {
     Copy-Item "$runtime/libpipelang_native_app_runtime.a" "$link/link/"
     $inputs = @('crt2.o','crtbegin.o','crtend.o','libc++.a','libmingw32.a','libunwind.a',
         'libmoldname.a','libmingwex.a','libmsvcrt.a','libpthread.a','libadvapi32.a',
-        'libshell32.a','libuser32.a','libkernel32.a','libws2_32.a','libntdll.a','libcrypt32.a')
+        'libshell32.a','libuser32.a','libkernel32.a','libws2_32.a','libntdll.a','libcrypt32.a','libbcrypt.a')
     foreach ($item in $inputs) {
         $path = & $cxx "-print-file-name=$item"
         if (![IO.Path]::IsPathFullyQualified($path)) { throw "Missing runtime input $item" }
@@ -122,13 +122,6 @@ foreach ($unit in @('Platform','FileRange','OpenSsl')) {
 Copy-Item "$crypto/lib/libcrypto.a" .
 $profile = Get-Content -Raw "$source/workflows/build/assets/archive-tools.json" | ConvertFrom-Json -AsHashtable
 $profile.target = $target
-if ($IsWindows) {
-    # The UCRT OpenSSL provider uses the system random number generator.
-    $bcrypt = & $cxx "-print-file-name=libbcrypt.a"
-    if (![IO.Path]::IsPathFullyQualified($bcrypt)) { throw "Missing Windows BCrypt import library" }
-    Copy-Item -LiteralPath $bcrypt -Destination .
-    $profile.archives += @{ path = "libbcrypt.a"; operations = @() }
-}
 foreach ($archive in $profile.archives) {
     $archive.sha256 = Digest $archive.path
 }
