@@ -57,3 +57,12 @@ module verification requires the public proxy even after offline SDK setup.
 
 Run the candidate and transaction suites using the [publisher guide](../../publish/cli-candidate/README.md).
 The tests use offline process fixtures and exercise the compiled producer.
+
+### Downstream Linux qualification before release
+
+A consumer may build the CLI with [the isolated bootstrap](assets/bootstrap/Dockerfile).
+Pin the recipe commit, full DockPipe source SHA and exact CLI version. Export
+the final stage to a fresh directory with Buildx and verify the target's
+`executable_sha256`, size and version against the reviewed candidate before use.
+The build has no signing or publish step. It qualifies the CLI executable only.
+Release consumers still require the official archive and existing provenance checks.
