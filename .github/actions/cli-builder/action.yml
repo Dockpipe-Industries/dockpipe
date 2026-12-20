@@ -53,11 +53,23 @@ runs:
             fetch_archive "$work/zlib.tar.gz" "$(jq -er .source modules/archives/zlib.lock.json)"
             fetch_archive "$work/openssl.tar.gz" \
               https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
-            cmake -S sdk/pipeview/model -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
-              -DPIPELANG_BUILD_NATIVE_OBJECT_PROOF=ON
-            cmake --build "$work/build" --parallel 3
-            PIPELANG_PACKAGE_BOOTSTRAP_ONLY=1 cmake --install "$work/build" --prefix "$work/sdk"
-            bash workflows/build/assets/scripts/stage-archive-tools.sh "$work"
+            # Keep the bootstrap compiler and linker independent of runner updates.
+            image=$(docker build --quiet - <<'DOCKERFILE'
+        FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
+        RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            cmake llvm-18 lld-18 g++ make perl git jq openssl ca-certificates
+        ENV PATH="/usr/lib/llvm-18/bin:$PATH"
+        DOCKERFILE
+            )
+            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$work:/work" -w /work/pipelang \
+              "$image" bash -euc '
+                cmake -S sdk/pipeview/model -B /work/build -DCMAKE_BUILD_TYPE=Release \
+                  -DPIPELANG_BUILD_NATIVE_OBJECT_PROOF=ON
+                cmake --build /work/build --parallel 3
+                PIPELANG_PACKAGE_BOOTSTRAP_ONLY=1 cmake --install /work/build --prefix /work/sdk
+                bash workflows/build/assets/scripts/stage-archive-tools.sh /work
+              '
           )
           digest=$(sha256sum < "$manifest" | cut -c1-64)
           link_digest=$(cat "$work/link/link-sdk.sha256")
