@@ -14,7 +14,7 @@ runs:
   using: composite
   steps:
     - name: Verify the native bootstrap and its producer sources
-      if: github.event_name != 'pull_request' || env.DOCKPIPE_DISPLAY_TOOLS_DIR != ''
+      if: (github.event_name != 'pull_request' && !(github.event_name == 'push' && github.ref == 'refs/heads/dev')) || env.DOCKPIPE_DISPLAY_TOOLS_DIR != ''
       shell: pwsh
       env:
         TARGET: ${{ inputs.platform }}

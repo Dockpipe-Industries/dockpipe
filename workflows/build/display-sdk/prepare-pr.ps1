@@ -2,8 +2,9 @@
 # Build tools in this job. Release builds always consume the independently pinned bundle.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or !($IsWindows -or $IsMacOS)) {
-    throw 'Source qualification requires a native Windows or macOS pull request worker.'
+$devPush = $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/dev'
+if ((!$devPush -and $env:GITHUB_EVENT_NAME -ne 'pull_request') -or !($IsWindows -or $IsMacOS)) {
+    throw 'Source qualification requires a native Windows or macOS worker on a PR or dev push.'
 }
 
 function Digest([string] $Path) {
@@ -25,10 +26,10 @@ git -c core.autocrlf=false checkout --quiet --detach $revision
 if ((git rev-parse HEAD) -cne $revision) { throw 'PipeLang revision mismatch' }
 
 # Reuse the downstream CLI recipe and the public SDK checkout's executable lock.
-$recipe = 'f4dd4073440988b53fa8971c44c3adc461f00adb'
+$recipe = '713a234d6aeb70f39280a7aad7c8d6008c55d990'
 curl --disable --proto '=https' --fail --silent --show-error --max-time 120 --max-filesize 65536 `
     --output "$work/cli.cmake" "https://raw.githubusercontent.com/Dockpipe-Industries/dockpipe/$recipe/.github/actions/locked-cli/build.cmake"
-if ((Digest "$work/cli.cmake") -cne '75a34691552faa81feaa80d0312ae2b86b0871f3ef39fee92c3f99562a12b711') {
+if ((Digest "$work/cli.cmake") -cne '8e24d2988e4459983b1c91ed7862bf245c974f9c9a2b1b63ebd5ea0fd10dad23') {
     throw 'Unexpected DockPipe bootstrap recipe'
 }
 cmake -P "$work/cli.cmake"

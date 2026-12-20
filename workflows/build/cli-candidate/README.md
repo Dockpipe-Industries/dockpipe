@@ -29,8 +29,8 @@ The Linux x64 producer lives under [the shared candidate project](../../shared/c
 checks the SDK and link inputs, and builds the producer in job scratch. The
 shared workflow bootstrap stays pinned independently. For offline provisioning
 set `DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE` to the pinned ZIP containing `sdk/`,
-`link/`, `platform/`, `archives/` and `dockpipe`. Hosted runs need the repository variable
-`DOCKPIPE_CLI_TOOLCHAIN_URL` pointing at the same bytes over HTTPS. The action
+`link/`, `platform/`, `archives/` and `dockpipe`. Hosted builds default to the digest-addressed staging object. Set
+`DOCKPIPE_CLI_TOOLCHAIN_URL` only to mirror the same bytes over HTTPS. The action
 checks the SHA-256 before extraction in either case. Never use a candidate
 being built as its own bootstrap.
 

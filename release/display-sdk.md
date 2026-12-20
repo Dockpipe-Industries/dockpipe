@@ -79,14 +79,17 @@ package-store pins or release the Dockpipe application.
 
 ## Native qualification
 
-Use a reviewed per-platform bundle from the private build inputs. Each ZIP
+PRs and dev pushes compile native tools from the pinned PipeLang revision
+and verify the Dockpipe executable against its lock. The separate publisher
+uses the checksum-locked Linux toolchain. Staging and master pushes require
+a reviewed per-platform bundle from the private build inputs. Each ZIP
 contains the native Dockpipe and Display executables and a generated
 `sources.json` mapping every path under `workflows/build/display-sdk/producer`
 to the SHA-256 of the file compiled or used as input. The composite action checks
 the independent bundle pin before extraction and rejects stale sources. Rebuild
 the bundle when any producer input changes.
 
-Hosted CI uses `DOCKPIPE_DISPLAY_TOOLS_URL` as an HTTPS base URL and
+Promotion CI uses `DOCKPIPE_DISPLAY_TOOLS_URL` as an HTTPS base URL and
 `DOCKPIPE_DISPLAY_TOOLS_SHA256` as a JSON map keyed by platform. Local replay
 can set `DOCKPIPE_DISPLAY_TOOLS_DIR` to the directory containing the ZIPs.
 Both paths require the reviewed pin. Intel needs its own bundle for promotion.

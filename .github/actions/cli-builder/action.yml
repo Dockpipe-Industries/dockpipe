@@ -37,10 +37,14 @@ runs:
         work=$(mktemp -d "${DOCKPIPE_CI_SCRATCH:?}/cli-builder.XXXXXXXX")
         project="$GITHUB_WORKSPACE/workflows/shared/cli-candidate"
         manifest="$work/sdk/share/pipelang-model/sdk-manifest.json"
-        if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PUBLISHER_ONLY" != true &&
+        dev_display=false
+        if [[ "$CONTRACTS" == display && "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/dev ]]; then
+          dev_display=true
+        fi
+        if [[ ( "$GITHUB_EVENT_NAME" == pull_request || "$dev_display" == true ) && "$PUBLISHER_ONLY" != true &&
               -z "${DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE:-}" ]]; then
           # Authenticate the source revision before building. Output hashes bind
-          # subsequent compiler calls to these job-local, non-release products.
+          # subsequent compiler calls to these job-local tools. Publication runs separately.
           revision=9fd70ebeb13a413adcaf742f75301d8e6ba29fea
           git init -q "$work/pipelang"
           (

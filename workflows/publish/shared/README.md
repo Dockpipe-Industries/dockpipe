@@ -16,7 +16,7 @@ The Go compatibility SDK requires a branch workflow dispatch from the source rep
 The Linux x64 [setup action](../../../.github/actions/cli-builder/action.yml)
 verifies the pinned toolchain and exports the executable paths and checksums.
 Use `DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE` for the local bundle or configure
-`DOCKPIPE_CLI_TOOLCHAIN_URL` for hosted CI. The publisher-only step builds
+`DOCKPIPE_CLI_TOOLCHAIN_URL` to mirror the pinned staging input. The publisher-only step builds
 the same entry point without loading a publisher from the delivery artifact.
 Native SDK compilation and attestations remain in their existing jobs.
 
