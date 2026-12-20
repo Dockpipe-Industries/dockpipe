@@ -109,7 +109,10 @@ def verify_archive(path, output, expected_exports):
     allowlist.write_text("".join(name + "\n" for name in expected_exports))
     result = subprocess.run([tool, "audit-public", binary.absolute(), allowlist.absolute()],
                             env={"LC_ALL": "C", "PATH": "/usr/bin:/bin", "PIPELANG_APPLICATION_STEPS": "33554432"},
-                            check=True, capture_output=True, timeout=240)
+                            check=False, capture_output=True, timeout=240)
+    if result.returncode and result.stderr.strip() == b"elf.private_symbols":
+        raise ValueError("Public SDK contains private symbols or debug information")
+    result.check_returncode()
     return json.loads(result.stdout)
 
 
