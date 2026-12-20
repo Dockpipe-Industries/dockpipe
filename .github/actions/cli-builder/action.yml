@@ -23,8 +23,14 @@ runs:
         if [[ ! -x /usr/bin/cmake || ! -x /usr/bin/g++ || ! -x /usr/bin/make || ! -x /usr/bin/perl ||
               ! -x /usr/lib/llvm-18/bin/llc || ! -x /usr/lib/llvm-18/bin/ld.lld ||
               ! -x /usr/bin/jq || ! -x /usr/bin/cc || ! -x /usr/bin/objcopy ]]; then
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake g++ make perl llvm-18 lld-18 jq gcc libc6-dev binutils
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then
+            sources=/etc/apt/sources.list
+          fi
+          test -s "$sources"
+          ubuntu=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends cmake g++ make perl llvm-18 lld-18 jq gcc libc6-dev binutils
         fi
     - name: Verify bootstrap inputs and compile the release tools
       shell: bash

@@ -108,8 +108,14 @@ jobs:
           sha256: ${{ needs.publication-contracts.outputs.tools }}
       - name: Install SDK prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then
+            sources=/etc/apt/sources.list
+          fi
+          test -s "$sources"
+          ubuntu=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends \
             build-essential cmake ninja-build jq python3-venv libgl1-mesa-dev \
             libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
             libx11-dev libxcomposite-dev libxrender-dev libxres-dev libxext-dev \
