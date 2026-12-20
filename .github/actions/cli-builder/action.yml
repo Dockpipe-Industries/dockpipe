@@ -78,18 +78,23 @@ runs:
           jq --arg pin "$digest" '(.libraries[] | select(.sdk_library).sdk_manifest_sha256)=$pin' \
             "$project/libraries.json" > "$work/references.json"
         else
-          bundle="$work/toolchain.tar.gz"
+          bundle="$work/toolchain.zip"
+          toolchain_pin=f576b9a435658d7f8d57e689cd3961995b7cc7268140cb350a9bdffa60cb374c
           if [[ -n "${DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE:-}" ]]; then
             cp -- "$DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE" "$bundle"
           else
+            origin=https://packages.staging.dockpipe.com/packages/candidates/native-bootstrap
             curl --proto '=https' --proto-redir '=https' --location --fail --silent --show-error \
-              --max-time 120 --max-filesize 40000000 --output "$bundle" -- "${TOOLCHAIN_URL:?Set DOCKPIPE_CLI_TOOLCHAIN_URL}"
+              --max-time 120 --max-filesize 40000000 --output "$bundle" -- "${TOOLCHAIN_URL:-$origin/$toolchain_pin/cli-toolchain-linux-x64.zip}"
           fi
-          echo "765f1d95a296ba309dfc7422625a34ae6616b2eb4e4264ce2913c71d5db9bedd  $bundle" | sha256sum --check
-          tar -xzf "$bundle" -C "$work"
+          echo "$toolchain_pin  $bundle" | sha256sum --check
+          BUNDLE="$bundle" DESTINATION="$work" pwsh -NoProfile -NonInteractive -Command \
+            '$ErrorActionPreference = "Stop"; [IO.Compression.ZipFile]::ExtractToDirectory($env:BUNDLE, $env:DESTINATION)'
+          chmod 700 "$work/dockpipe" "$work/link/pipelang-objectc" "$work/sdk/bin/"* \
+            "$work/sdk/share/pipelang-model/native-application/"{pipelang-objectc,pipelang-packages,pipelang-data}
           digest=3abfd5ec3a96145e245d62c98d9bb0ec9569c58605ff6b3036b94057431b7ad1
           link_digest=2aabc40fa506908e7ea23c19f19c4b49ddbcd6bb71786d71374be94c3aad906b
-          native_digest=84238a5590af45eb07e98c4999fe336e083da04a6b09474a03d548211f5d7c71
+          native_digest=54ebd6e125d6c207a06e0f478f2ed823a85caf8197822eaf5260b6a69d34c592
           cp "$project/libraries.json" "$work/references.json"
         fi
         jq --arg root "$work/archives" '(.libraries[] | select(.root=="archives").root)=$root' \
