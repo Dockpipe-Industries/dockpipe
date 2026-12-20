@@ -50,7 +50,8 @@ runs:
               curl --disable --proto '=https' --proto-redir '=https' --location --max-redirs 5 \
                 --fail --silent --show-error --max-time 180 --max-filesize 67108864 --output "$1" -- "$2"
             }
-            fetch_archive "$work/zlib.tar.gz" "$(jq -er .source modules/archives/zlib.lock.json)"
+            fetch_archive "$work/zlib.tar.gz" https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
+            echo "$(jq -er .sha256 modules/archives/zlib.lock.json)  $work/zlib.tar.gz" | sha256sum --check
             fetch_archive "$work/openssl.tar.gz" \
               https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
             # Keep the bootstrap compiler and linker independent of runner updates.
