@@ -76,7 +76,7 @@ if ($IsWindows) {
     $crypto = brew --prefix openssl@3
     $llc = "$(brew --prefix llvm)/bin/llc"
     $linker = xcrun -f ld
-    $extra = @('--dsymutil',(xcrun -f dsymutil),'--macos-sysroot',(xcrun --show-sdk-path),
+    $extra = @('--macos-deployment-target','26.0','--dsymutil',(xcrun -f dsymutil),'--macos-sysroot',(xcrun --show-sdk-path),
         '--macos-sdk-version',(xcrun --show-sdk-version))
 }
 & $cmake -S sdk/pipeview/model -B "$work/build" @options
@@ -122,6 +122,13 @@ foreach ($unit in @('Platform','FileRange','OpenSsl')) {
 Copy-Item "$crypto/lib/libcrypto.a" .
 $profile = Get-Content -Raw "$source/workflows/build/assets/archive-tools.json" | ConvertFrom-Json -AsHashtable
 $profile.target = $target
+if ($IsWindows) {
+    # The UCRT OpenSSL provider uses the system random number generator.
+    $bcrypt = & $cxx "-print-file-name=libbcrypt.a"
+    if (![IO.Path]::IsPathFullyQualified($bcrypt)) { throw "Missing Windows BCrypt import library" }
+    Copy-Item -LiteralPath $bcrypt -Destination .
+    $profile.archives += @{ path = "libbcrypt.a"; operations = @() }
+}
 foreach ($archive in $profile.archives) {
     $archive.sha256 = Digest $archive.path
 }
