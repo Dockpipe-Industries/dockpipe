@@ -58,15 +58,17 @@ if ($IsWindows) {
     $bin = Split-Path $cxx
     $cc = "$bin/x86_64-w64-mingw32-clang.exe"
     $ar = "$bin/llvm-ar.exe"
-    $options += @('-G','Ninja',"-DCMAKE_CXX_COMPILER=$cxx","-DCMAKE_RC_COMPILER=$($tools.rc)",
-        "-DCMAKE_MAKE_PROGRAM=$($tools.ninja)")
+    $options += @('-G','Ninja',"-DCMAKE_C_COMPILER:FILEPATH=$cc",
+        "-DCMAKE_CXX_COMPILER:FILEPATH=$cxx","-DCMAKE_RC_COMPILER:FILEPATH=$($tools.rc.Replace('\','/'))",
+        "-DCMAKE_MAKE_PROGRAM:FILEPATH=$($tools.ninja.Replace('\','/'))")
     $target = 'windows-x64'
     $suffix = '.exe'
     $crypto = 'C:/msys64/ucrt64'
     $llc = "$crypto/bin/llc.exe"
     $linker = "$bin/ld.lld.exe"
 } else {
-    $env:MACOSX_DEPLOYMENT_TARGET = '11.0'
+    # The host compiler uses floating-point from_chars from macOS 26.
+    $options += '-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0'
     $target = if ($env:RUNNER_ARCH -eq 'ARM64') { 'macos-arm64' } else { 'macos-x64' }
     $cc = 'clang'
     $cxx = 'clang++'
@@ -87,7 +89,7 @@ $pin = Digest $manifest
 $runtime = "$sdk/share/pipelang-model/native-application"
 if ($IsWindows) {
     New-Item -ItemType Directory "$link/link" | Out-Null
-    Copy-Item "$runtime/pipelang-objectc.exe" "$link/pipelang-objectc"
+    Copy-Item "$runtime/pipelang-objectc.exe" "$link/pipelang-objectc.exe"
     Copy-Item "$runtime/libpipelang_native_app_runtime.a" "$link/link/"
     $inputs = @('crt2.o','crtbegin.o','crtend.o','libc++.a','libmingw32.a','libunwind.a',
         'libmoldname.a','libmingwex.a','libmsvcrt.a','libpthread.a','libadvapi32.a',
@@ -99,7 +101,7 @@ if ($IsWindows) {
     }
     $resource = & $cxx -print-resource-dir
     Copy-Item "$resource/lib/windows/libclang_rt.builtins-x86_64.a" "$link/link/"
-    & $tool manifest --prefix $link --manifest "$link/link-sdk.json" --roots pipelang-objectc link
+    & $tool manifest --prefix $link --manifest "$link/link-sdk.json" --roots pipelang-objectc.exe link
 } else {
     bash workflows/native.debug/assets/scripts/stage-macos-link-sdk.sh "$runtime/libpipelang_native_app_runtime.a" $tool $link
 }
