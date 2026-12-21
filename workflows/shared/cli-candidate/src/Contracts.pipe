@@ -17,6 +17,10 @@ public Class Contracts {
     public string tag = "";
     public int runs = 0;
 
+    /// <summary>Record an unmet contract with its case label.</summary>
+    /// <param name="condition">Condition required for the test to pass.</param>
+    /// <param name="label">Description of the contract being checked.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Check(bool condition, string label, CancellationToken token) {
         if (!condition)
             return Result<void,string>.Failure("FAIL " + label);
@@ -31,6 +35,7 @@ public Class Contracts {
         return Result<string,string>.Success(path);
     }
 
+    /// <summary>Prepare isolated inputs for the transaction suite.</summary>
     private Result<void,string> Setup(CancellationToken token) {
         builder = try Tool("CLI_BUILDER", token);
         publisher = try Tool("CLI_PUBLISHER", token);
@@ -45,10 +50,19 @@ public Class Contracts {
         try Host.Write(root + "/calls", "", token);
         try Host.Write(root + "/scenario", "ok", token);
         tag = "cli-candidate-0.6.26-staging." + Revision;
+
         return Host.Write(root + "/tag", tag, token);
     }
 
-    public static Result<string,string> Child(Array<string> args, string cwd, bool success, CancellationToken token) {
+    /// <summary>Run a child invocation and compare the exit outcome with the test expectation.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="cwd">Working directory of the child process.</param>
+    /// <param name="success">Expected success of the child command.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Child(Array<string> args,
+        string cwd,
+        bool success,
+        CancellationToken token) {
         var result = Process.Run("/usr/bin/env", args, cwd, 60000, 65536, 16384, token);
         if (result.outcome == ProcessOutcome.Cancelled)
             return Result<string,string>.Cancelled("contracts.cancelled");
@@ -62,8 +76,21 @@ public Class Contracts {
         return Result<string,string>.Success(result.stdout.DecodeUtf8());
     }
 
-    public Result<string,string> Build(string mode, string repo, string tags, string releases,
-        string previous, bool success, CancellationToken token) {
+    /// <summary>Exercise a candidate build against the supplied release and tag history.</summary>
+    /// <param name="mode">Mode selected by the workflow.</param>
+    /// <param name="repo">Repository under test.</param>
+    /// <param name="tags">Tags observed during version allocation.</param>
+    /// <param name="releases">Release history used for version selection.</param>
+    /// <param name="previous">Previous release evidence.</param>
+    /// <param name="success">Expected success of the child command.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<string,string> Build(string mode,
+        string repo,
+        string tags,
+        string releases,
+        string previous,
+        bool success,
+        CancellationToken token) {
         runs = runs + 1;
         string folder = root + "/" + string.FromInt(runs);
         string source = folder + "/source";
@@ -86,14 +113,30 @@ public Class Contracts {
         return Result<string,string>.Success(folder + "/output");
     }
 
-    public Result<string,string> Publish(string repo, string origin, string branch, string event, string manual,
-        bool success, CancellationToken token) {
+    /// <summary>Exercise the publisher with the selected branch and event policy.</summary>
+    /// <param name="repo">Repository under test.</param>
+    /// <param name="origin">Request origin including its scheme.</param>
+    /// <param name="branch">Source branch for the publication decision.</param>
+    /// <param name="event">Workflow event that initiated the request.</param>
+    /// <param name="manual">Whether the caller requested manual publication.</param>
+    /// <param name="success">Expected success of the child command.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<string,string> Publish(string repo,
+        string origin,
+        string branch,
+        string event,
+        string manual,
+        bool success,
+        CancellationToken token) {
         return Child(["-i", "PATH=" + tools, "PIPELANG_APPLICATION_STEPS=33554432", "FIXTURE_ROOT=" + root,
             "GITHUB_REPOSITORY=" + origin, "GITHUB_SHA=" + Revision, "GITHUB_EVENT_NAME=" + event,
             "GITHUB_REF=refs/heads/" + branch, "DOCKPIPE_CLI_MANUAL_PUBLICATION=" + manual,
             publisher, "--directory", output, "--repository", repo], root, success, token);
     }
 
+    /// <summary>Check the push event path against the expected outcome.</summary>
+    /// <param name="success">Expected success of the child command.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Push(bool success, CancellationToken token) {
         string response = try Publish(Destination, History.Repository, "dev", "push", "", success, token);
         if (success && response != "https://github.com/example/candidate\n")
@@ -106,9 +149,13 @@ public Class Contracts {
         tests.output = try tests.Build("ok", Destination, "[\"v0.6.25\"]", "[]", "", true, token);
         try BuildCases.Run(tests, token);
         try PolicyCases.Run(tests, token);
+
         return TransactionCases.Run(tests, token);
     }
 
+    /// <summary>Run the release contract cases with isolated test inputs.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         var tests = new Contracts();
         tests.root = Commands.Line(try Host.Execute("mktemp", ["-d", "/tmp/cli-contracts.XXXXXXXX"], token));

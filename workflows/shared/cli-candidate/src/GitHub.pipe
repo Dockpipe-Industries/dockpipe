@@ -32,6 +32,9 @@ public Class GitHub {
     private string revision;
     private string endpoint;
 
+    /// <summary>Bind the release client to its reviewed inputs and release name.</summary>
+    /// <param name="input">Validated release inputs.</param>
+    /// <param name="name">Name to look up.</param>
     public GitHub(Inputs input, string name) {
         repository = input.repository;
         revision = input.revision;
@@ -39,6 +42,7 @@ public Class GitHub {
         endpoint = "repos/" + repository + "/releases";
     }
 
+    /// <summary>Send one release API request and check the command outcome.</summary>
     private static Result<string,string> Request(Array<string> args, CancellationToken token) {
         var result = Process.Run("/usr/bin/env", args, "/", 300000, 1048576, 4096, token);
         if (result.outcome == ProcessOutcome.Cancelled)
@@ -51,6 +55,8 @@ public Class GitHub {
         return Result<string,string>.Success(result.stdout.DecodeUtf8());
     }
 
+    /// <summary>Look up the release associated with the selected tag.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<int,string> Find(CancellationToken token) {
         string select = "{count:length,matches:[.[]|select(.tag_name==\"" + tag + "\")|{id,tag_name}]}";
         for (int page = 1; page <= 5; page = page + 1) {
@@ -70,9 +76,12 @@ public Class GitHub {
             if (listing.Count < 100)
                 return Result<int,string>.Success(0);
         }
+
         return Result<int,string>.Failure("publisher.page_limit");
     }
 
+    /// <summary>Create a draft release for the reviewed candidate.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<int,string> Create(CancellationToken token) {
         string notes = "Immutable pure-Go CLI for checksum-pinned package producers. " +
             "No package stores, Qt, installers, application release or production channel update.";
@@ -88,6 +97,9 @@ public Class GitHub {
         return Result<int,string>.Success(item.Id);
     }
 
+    /// <summary>Fetch the release by its numeric identifier.</summary>
+    /// <param name="id">Identifier of the release to read.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<Release,string> Read(int id, CancellationToken token) {
         string fields = "{id,tag_name,target_commitish,prerelease,draft,html_url,assets:[.assets[]|{name,size,digest,upload_state:.state}]}";
         string result = try Request(["gh", "api", "--hostname", "github.com",
@@ -99,6 +111,9 @@ public Class GitHub {
         return Result<Release,string>.Success(item);
     }
 
+    /// <summary>Resolve the tag reference and distinguish an allowed absence from a failed lookup.</summary>
+    /// <param name="allowMissing">Whether an absent tag is a valid outcome.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Reference(bool allowMissing, CancellationToken token) {
         var parts = Format.Fields(repository, "/");
         string query = "query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){" +
@@ -118,11 +133,16 @@ public Class GitHub {
         return Result<void,string>.Success();
     }
 
+    /// <summary>Attach one verified artifact to the draft.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Upload(string path, CancellationToken token) {
         string status = try Request(["gh", "release", "upload", tag, path, "--repo", "github.com/" + repository], token);
         return Result<void,string>.Success();
     }
 
+    /// <summary>Publish the draft after checking the uploaded asset inventory.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Publish(CancellationToken token) {
         string status = try Request(["gh", "release", "edit", tag, "--repo", "github.com/" + repository,
             "--draft=false", "--prerelease", "--latest=false"], token);

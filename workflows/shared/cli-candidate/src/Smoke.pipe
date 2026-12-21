@@ -7,10 +7,21 @@ import PipeLang.Json;
 
 /// <summary>Exercise the two historical user-facing Python hooks in a store-free project.</summary>
 public Class Smoke {
-    public static Result<void,string> Run(GoBuild build, string work, string binary, string version, CancellationToken token) {
+    /// <summary>Execute the candidate and check its reported version.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="binary">Path to the compiled executable.</param>
+    /// <param name="version">Exact candidate version.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(GoBuild build,
+        string work,
+        string binary,
+        string version,
+        CancellationToken token) {
         string root = work + "/native-smoke";
         string package = root + "/packages/fixture";
         try Commands.Execute("mkdir", ["-p", package], token);
+
         string cli = "DOCKPIPE_BIN=" + binary;
         string state = "XDG_STATE_HOME=" + work + "/state";
         string cache = "XDG_CACHE_HOME=" + work + "/cache";
@@ -18,6 +29,7 @@ public Class Smoke {
         string actual = try build.Invoke([cli, state, cache, config, binary, "--version"], root, 15000, token);
         if (Commands.Line(actual) != version)
             return Result<void,string>.Failure("candidate.native_version");
+
         try Host.Write(root + "/dockpipe.config.json", "{\"schema\":1,\"dockpipe_version\":\"" + version +
             "\",\"compile\":{\"workflows\":[\"packages\"]}}", token);
         try Host.Write(package + "/package.yml", "schema: 1\nkind: package\nname: cli-python-fixture\n" +

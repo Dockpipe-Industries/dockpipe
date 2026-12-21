@@ -16,8 +16,11 @@ public json(snake_case) Record Artifact {
 
 /// <summary>Produce exactly the five installer archives and their source-bound build receipt.</summary>
 public Class Builder {
-    private static Result<string,string> Target(Inputs input, GoBuild build, string target,
-        string version, CancellationToken token) {
+    private static Result<string,string> Target(Inputs input,
+        GoBuild build,
+        string target,
+        string version,
+        CancellationToken token) {
         var parts = Format.Fields(target, "/");
         string os = parts.At(0);
         string arch = parts.At(1);
@@ -28,10 +31,12 @@ public Class Builder {
             suffix = ".exe";
             extension = ".zip";
         }
+
         string binary = input.work + "/binaries/" + os + "-" + arch + suffix;
         string name = "dockpipe_" + version + "_" + os + "_" + arch + extension;
         string archive = input.output + "/" + name;
         try build.Compile(os, arch, binary, version, token);
+
         int size = try Commands.Size(binary, token);
         string hash = try Host.Digest(binary, token);
         if (target == "linux/amd64")
@@ -39,12 +44,17 @@ public Class Builder {
         try Archive.Pack(binary, archive, windows, token);
         if (try Host.Digest(binary, token) != hash)
             return Result<string,string>.Failure("candidate.executable_changed");
+
         var item = Artifact("dockpipe" + suffix, size, hash, name,
             try Commands.Size(archive, token), try Host.Digest(archive, token));
         var json = try ArtifactJsonCodec.EncodeOwned(item, 4096, false, token);
+
         return Result<string,string>.Success("\"" + target + "\":" + json.DecodeUtf8());
     }
 
+    /// <summary>Build the requested CLI candidate and record its verified artifacts.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         var input = new Inputs();
         try input.Parse(args, token);
@@ -54,13 +64,16 @@ public Class Builder {
         string path = Commands.Line(try Host.Execute("printenv", ["PATH"], token));
         var build = new GoBuild(input, path);
         try build.Prepare(token);
+
         Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64"];
         string artifacts = "";
+
         foreach (string target in targets) {
             if (artifacts != "")
                 artifacts = artifacts + ",";
             artifacts = artifacts + try Target(input, build, target, version, token);
         }
+
         try build.VerifyPins(token);
 
         string metadata = "{\"schema\":1,\"product\":\"DockpipeCLI\",\"artifact_class\":\"cli-only\"," +
@@ -75,7 +88,9 @@ public Class Builder {
             "\"application-release\",\"production-channel\"]}";
         string raw = input.work + "/manifest.json";
         try File.WriteBytesAtomic(raw, ByteBuffer.FromUtf8(metadata), 131072, token);
+
         string formatted = try Commands.Run("/usr/bin/jq", ["-aS", ".", raw], "/", 30000, token);
+
         return File.WriteBytesAtomic(input.output + "/cli-candidate.json", ByteBuffer.FromUtf8(formatted), 131072, token);
     }
 }

@@ -15,7 +15,18 @@ public Class Commands {
         return bytes.DecodeUtf8();
     }
 
-    public static Result<string,string> Run(string program, Array<string> args, string root, int timeout, CancellationToken token) {
+    /// <summary>Run a tool in the selected directory with bounded output and a deadline.</summary>
+    /// <param name="program">Executable to run.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="timeout">Maximum process duration in milliseconds.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The captured output or a process failure.</returns>
+    public static Result<string,string> Run(string program,
+        Array<string> args,
+        string root,
+        int timeout,
+        CancellationToken token) {
         var child = Process.Run(program, args, root, timeout, 1048576, 4096, token);
         if (child.outcome == ProcessOutcome.Cancelled)
             return Result<string,string>.Cancelled("candidate.cancelled");
@@ -28,11 +39,19 @@ public Class Commands {
         return Result<string,string>.Success(child.stdout.DecodeUtf8());
     }
 
-    public static Result<void,string> Execute(string program, Array<string> args, CancellationToken token) {
+    /// <summary>Invoke the tool with the standard command limits.</summary>
+    /// <param name="program">Executable to run.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Execute(string program,
+        Array<string> args,
+        CancellationToken token) {
         string output = try Run("/usr/bin/" + program, args, "/", 300000, token);
         return Result<void,string>.Success();
     }
 
+    /// <summary>Normalize a single line of command output.</summary>
+    /// <param name="value">Value supplied by the caller.</param>
     public static string Line(string value) {
         int length = string.Utf8Length(value);
         if (length > 0 && string.ByteAtOr(value, length - 1, -1) == 10)
@@ -40,13 +59,19 @@ public Class Commands {
         return value;
     }
 
+    /// <summary>Inspect the artifact size before consuming its bytes.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The observed file length.</returns>
     public static Result<int,string> Size(string path, CancellationToken token) {
         string stat = try Host.Execute("stat", ["--format=%f:%s", "--", path], token);
         var fields = Format.Fields(Line(stat), ":");
         if (fields.Count != 2 || !string.StartsWith(fields.At(0), "8"))
             return Result<int,string>.Failure("candidate.regular_file_required");
+
         string value = fields.At(1);
         int size = 0;
+
         for (int i = 0; i < string.Utf8Length(value); i = i + 1) {
             int digit = string.ByteAtOr(value, i, -1) - 48;
             if (digit < 0 || digit > 9 || size > 7000000)

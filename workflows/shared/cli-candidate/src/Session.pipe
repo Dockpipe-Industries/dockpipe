@@ -7,18 +7,25 @@ import PipeLang.Json;
 import PipeLang.Native;
 
 public Class Session {
+    /// <summary>Read a named environment value for this command.</summary>
+    /// <param name="name">Name to look up.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Get(string name, CancellationToken token) {
         var result = Native.Call("environment_value", NativePacket(0, ByteBuffer.FromUtf8(name)), 4096, token);
         if (result.IsCancelled)
             return Result<string,string>.Cancelled("candidate.cancelled");
         if (result.IsFailure)
             return Result<string,string>.Failure("candidate.environment " + name);
+
         var value = result.Value;
         if (value.scalar == 0)
             return Result<string,string>.Success("");
         return Result<string,string>.Success(value.bytes.DecodeUtf8());
     }
 
+    /// <summary>Write a status message through the host output binding.</summary>
+    /// <param name="message">Diagnostic text.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Print(string message, CancellationToken token) {
         var written = Native.Call("write_stdout", NativePacket(0, ByteBuffer.FromUtf8(message)), 0, token);
         if (written.IsCancelled)
@@ -28,14 +35,19 @@ public Class Session {
         return Result<void,string>.Success();
     }
 
+    /// <summary>Parse the candidate options supplied by the workflow.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<List<string>,string> Options(Array<string> args, CancellationToken token) {
         var options = List<string>.Empty();
         if (args.Count == 0) {
             string json = try Host.Execute("printenv", ["DOCKPIPE_ARGS_JSON"], token);
             var data = ByteBuffer.FromUtf8("{\"values\":" + json + "}");
             var decoded = try ArgumentsJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 65536 }, true, token);
+
             return Result<List<string>,string>.Success(decoded.Values);
         }
+
         foreach (string arg in args)
             options.Add(arg);
         return Result<List<string>,string>.Success(options);

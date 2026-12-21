@@ -7,6 +7,7 @@ import PipeLang.Json;
 
 /// <summary>Validate the complete local candidate before any GitHub request.</summary>
 public Class Publisher {
+    /// <summary>Check the candidate before contacting the release service.</summary>
     private static Result<void,string> Admit(Inputs input, CancellationToken token) {
         string event = try Session.Get("GITHUB_EVENT_NAME", token);
         bool recovery = event == "workflow_dispatch" &&
@@ -15,6 +16,7 @@ public Class Publisher {
             try Session.Get("GITHUB_REPOSITORY", token) != History.Repository)
             return Result<void,string>.Failure("publisher.accepted_dev_required");
         input.revision = try Session.Get("GITHUB_SHA", token);
+
         return Result<void,string>.Success();
     }
 
@@ -23,9 +25,11 @@ public Class Publisher {
             if (item.Name == name)
                 return true;
         }
+
         return false;
     }
 
+    /// <summary>Check the remote release against the reviewed candidate.</summary>
     private static Result<void,string> Verify(Release release, Inventory inventory, bool complete) {
         if (release.Assets.Count > inventory.files.Count)
             return Result<void,string>.Failure("publisher.excess_assets");
@@ -38,7 +42,9 @@ public Class Publisher {
                 if (remote.Name == other.Name)
                     count = count + 1;
             }
+
             bool matched = false;
+
             foreach (ReleaseFile local in inventory.files) {
                 if (remote.Name == local.Name && remote.Size == local.Size && remote.Digest == local.Digest)
                     matched = true;
@@ -46,10 +52,14 @@ public Class Publisher {
             if (count != 1 || !matched || remote.UploadState != "uploaded")
                 return Result<void,string>.Failure("publisher.immutable_conflict");
         }
+
         return Result<void,string>.Success();
     }
 
-    private static Result<void,string> Reconcile(Inputs input, Inventory inventory, CancellationToken token) {
+    /// <summary>Compare the existing release with the candidate before making changes.</summary>
+    private static Result<void,string> Reconcile(Inputs input,
+        Inventory inventory,
+        CancellationToken token) {
         var provider = new GitHub(input, inventory.tag);
         int id = try provider.Find(token);
         if (id == 0) {
@@ -60,10 +70,12 @@ public Class Publisher {
         var release = try provider.Read(id, token);
         try provider.Reference(release.Draft, token);
         try Verify(release, inventory, false);
+
         foreach (ReleaseFile asset in inventory.files) {
             if (!Contains(release, asset.Name)) {
                 if (!release.Draft)
                     return Result<void,string>.Failure("publisher.already_public");
+
                 string path = input.output + "/" + asset.Name;
                 if (try Commands.Size(path, token) != asset.Size || "sha256:" + try Host.Digest(path, token) != asset.Digest)
                     return Result<void,string>.Failure("publisher.changed_file");
@@ -85,10 +97,13 @@ public Class Publisher {
         try Verify(finalRelease, inventory, true);
         if (finalRelease.Draft)
             return Result<void,string>.Failure("publisher.still_draft");
+
         try provider.Reference(false, token);
+
         return Session.Print(finalRelease.HtmlUrl + "\n", token);
     }
 
+    /// <summary>Run the reviewed publication transaction.</summary>
     private static Result<void,string> Execute(Inputs input, bool offline, CancellationToken token) {
         var inventory = new Inventory();
         try inventory.Load(input, token);
@@ -97,6 +112,9 @@ public Class Publisher {
         return Reconcile(input, inventory, token);
     }
 
+    /// <summary>Validate the release inventory and reconcile it with the remote release.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         var options = try Session.Options(args, token);
         var input = new Inputs();

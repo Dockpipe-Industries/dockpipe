@@ -20,6 +20,7 @@ public Class Archive {
             bytes.Add(uint32.FromInt(value % 256));
             value = value / 256;
         }
+
         return bytes;
     }
 
@@ -29,8 +30,10 @@ public Class Archive {
             digits = string.FromInt(value % 8) + digits;
             value = value / 8;
         }
+
         var bytes = ByteBuffer.FromUtf8(digits);
         bytes.Add(0u);
+
         return bytes;
     }
 
@@ -59,25 +62,37 @@ public Class Archive {
         prefix.Append(Octal(sum, 6));
         prefix.Add(32u);
         prefix.Append(tail);
+
         return prefix;
     }
 
     /// <summary>Stream a bounded byte range without loading a CLI-sized buffer into the model.</summary>
-    private static Result<void,string> Copy(string source, int start, int count, string destination, int offset, CancellationToken token) {
+    private static Result<void,string> Copy(string source,
+        int start,
+        int count,
+        string destination,
+        int offset,
+        CancellationToken token) {
         return Commands.Execute("dd", ["if=" + source, "of=" + destination, "bs=1048576", "iflag=skip_bytes,count_bytes", "oflag=seek_bytes",
             "skip=" + string.FromInt(start), "seek=" + string.FromInt(offset),
             "count=" + string.FromInt(count), "conv=notrunc", "status=none"], token);
     }
 
+    /// <summary>Feed source blocks to the archive codec and check the final stream.</summary>
     private static Result<void,string> Compress(string path, string level, CancellationToken token) {
         // Single-stream zlib. Disable name/time fields and inherited compressor options.
         return Commands.Execute("env", ["-i", "/usr/bin/pigz", "-p", "1", "-b", "65536", "-n", "-k", level, "--", path], token);
     }
 
-    private static Result<void,string> Tar(string binary, int size, string archive, CancellationToken token) {
+    /// <summary>Create the tar delivery for the selected executable.</summary>
+    private static Result<void,string> Tar(string binary,
+        int size,
+        string archive,
+        CancellationToken token) {
         string tar = binary + ".tar";
         try File.WriteBytesAtomic(tar, Header(size), 512, token);
         try Copy(binary, 0, size, tar, 512, token);
+
         int records = (512 + size + 1024 + 10239) / 10240;
         try Commands.Execute("truncate", ["--size", string.FromInt(records * 10240), "--", tar], token);
         try Compress(tar, "-9", token);
@@ -89,18 +104,25 @@ public Class Archive {
         try File.WriteBytesAtomic(marker, unknown, 1, token);
         try Copy(marker, 0, 1, tar + ".gz", 9, token);
         try Commands.Execute("cp", ["--no-clobber", "--", tar + ".gz", archive], token);
+
         return Commands.Execute("env", ["-i", "/usr/bin/gzip", "-t", "--", archive], token);
     }
 
-    private static Result<void,string> Zip(string binary, int size, string archive, CancellationToken token) {
+    /// <summary>Create the ZIP delivery for the selected executable.</summary>
+    private static Result<void,string> Zip(string binary,
+        int size,
+        string archive,
+        CancellationToken token) {
         try Compress(binary, "-6", token);
         string gzip = binary + ".gz";
         int total = try Commands.Size(gzip, token);
         if (total <= 18)
             return Result<void,string>.Failure("candidate.invalid_gzip");
+
         int compressed = total - 18;
         string trailer = binary + ".trailer";
         try Copy(gzip, total - 8, 8, trailer, 0, token);
+
         var footer = try File.ReadBytes(trailer, 8, token);
         if (footer.Length != 8 || footer.Slice(4, 4) != LittleEndian(size, 4))
             return Result<void,string>.Failure("candidate.gzip_size");
@@ -141,10 +163,19 @@ public Class Archive {
         directory.Append(Zeros(2));
         try File.WriteBytesAtomic(binary + ".directory", directory, 1024, token);
         try Copy(binary + ".directory", 0, directory.Length, archive, offset, token);
+
         return Commands.Execute("env", ["-i", "/usr/bin/unzip", "-tqq", archive], token);
     }
 
-    public static Result<void,string> Pack(string binary, string archive, bool windows, CancellationToken token) {
+    /// <summary>Package the CLI executable for its target and check the resulting archive.</summary>
+    /// <param name="binary">Path to the compiled executable.</param>
+    /// <param name="archive">Archive path for the selected platform.</param>
+    /// <param name="windows">Whether the target uses Windows archive conventions.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Pack(string binary,
+        string archive,
+        bool windows,
+        CancellationToken token) {
         int size = try Commands.Size(binary, token);
         if (windows)
             return Zip(binary, size, archive, token);

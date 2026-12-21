@@ -12,16 +12,26 @@ public Class FakeRemote {
             if (arg == value)
                 return true;
         }
+
         return false;
     }
 
-    private static Result<void,string> Respond(string json, string query, string root, CancellationToken token) {
+    /// <summary>Emit a fixture response for the requested release operation.</summary>
+    private static Result<void,string> Respond(string json,
+        string query,
+        string root,
+        CancellationToken token) {
         string path = root + "/response.json";
         try Fixture.Save(path, json, token);
         string output = try Commands.Run("/usr/bin/jq", ["-cr", query, path], "/", 30000, token);
+
         return Session.Print(output, token);
     }
 
+    /// <summary>Emulate release API requests against local fixture state.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Handle(string root, Array<string> args, CancellationToken token) {
         string scenario = try Host.Read(root + "/scenario", token);
         string log = try Host.Read(root + "/calls", token);
@@ -45,6 +55,7 @@ public Class FakeRemote {
                 string name = parts.At(parts.Count - 1);
                 if (string.Utf8IndexOf(data, "\"" + name + "\"", 0) >= 0)
                     return Result<void,string>.Failure("fixture.duplicate_upload");
+
                 string digest = try Host.Digest(file, token);
                 int size = try Commands.Size(file, token);
                 string update = ".assets += [{name:$name,size:$size,digest:$digest,state:\"uploaded\"}]";
@@ -62,8 +73,10 @@ public Class FakeRemote {
             if (args.At(1) != "edit" || !Has(args, "--draft=false") || !Has(args, "--latest=false") ||
                 !Has(args, "--prerelease"))
                 return Result<void,string>.Failure("fixture.unsafe_edit");
+
             string changed = try Host.Execute("jq", ["-c", ".draft=false", path], token);
             try Host.Write(root + "/calls", log + "E", token);
+
             return Host.Write(path, changed, token);
         }
 
@@ -85,6 +98,7 @@ public Class FakeRemote {
                 reference = "{\"target\":{\"__typename\":\"Tag\",\"target\":{\"__typename\":\"Commit\",\"oid\":\"" +
                     revision + "\"}}}";
             }
+
             return Respond("{\"data\":{\"repository\":{\"ref\":" + reference + "}}}", query, root, token);
         }
 

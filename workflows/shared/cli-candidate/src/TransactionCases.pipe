@@ -6,26 +6,39 @@ import PipeLang.Processes;
 import PipeLang.Json;
 
 public Class TransactionCases {
-    private static Result<void,string> Reset(Contracts tests, string data, string scenario, CancellationToken token) {
+    /// <summary>Restore the fixture remote before the next transaction case.</summary>
+    private static Result<void,string> Reset(Contracts tests,
+        string data,
+        string scenario,
+        CancellationToken token) {
         try Host.Write(tests.root + "/calls", "", token);
         try Host.Write(tests.root + "/scenario", scenario, token);
         return Host.Write(tests.root + "/release.json", data, token);
     }
 
-    private static Result<void,string> Trace(Contracts tests, string expected, string label, CancellationToken token) {
+    private static Result<void,string> Trace(Contracts tests,
+        string expected,
+        string label,
+        CancellationToken token) {
         string actual = try Host.Read(tests.root + "/calls", token);
         if (actual != expected)
             return Result<void,string>.Failure("contracts.trace " + label + " expected " + expected + " got " + actual);
         return Session.Print("PASS " + label + "\n", token);
     }
 
-    private static Result<void,string> Reject(Contracts tests, string data, string scenario,
-        string expected, CancellationToken token) {
+    private static Result<void,string> Reject(Contracts tests,
+        string data,
+        string scenario,
+        string expected,
+        CancellationToken token) {
         try Reset(tests, data, scenario, token);
         try tests.Push(false, token);
         return Trace(tests, expected, scenario, token);
     }
 
+    /// <summary>Exercise interrupted and repeated publication against the fixture remote.</summary>
+    /// <param name="tests">Shared release contract fixture.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Contracts tests, CancellationToken token) {
         string draft = "{\"id\":123,\"tag_name\":\"" + tests.tag + "\",\"target_commitish\":\"" +
             Contracts.Revision + "\",\"draft\":true,\"prerelease\":true," +
@@ -79,6 +92,7 @@ public Class TransactionCases {
             string invalid = try Host.Execute("jq", ["-c", change, savedPath], token);
             try Reject(tests, invalid, change, "LRT", token);
         }
+
         return Result<void,string>.Success();
     }
 }

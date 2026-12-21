@@ -7,11 +7,18 @@ import PipeLang.Json;
 
 /// <summary>Offline process double. Only installed inside the test runner's private PATH.</summary>
 public Class Fixture {
+    /// <summary>Read a bounded file from the release fixture.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Read(string path, CancellationToken token) {
         var bytes = try File.ReadBytes(path, 262144, token);
         return Result<string,string>.Success(bytes.DecodeUtf8());
     }
 
+    /// <summary>Replace the fixture file with the supplied test value.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="value">Value supplied by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Save(string path, string value, CancellationToken token) {
         return File.WriteBytesAtomic(path, ByteBuffer.FromUtf8(value), 262144, token);
     }
@@ -28,6 +35,7 @@ public Class Fixture {
                     error = error + error;
                 return Result<void,string>.Failure(error);
             }
+
             return Session.Print("go1.26.12\n", token);
         }
 
@@ -49,8 +57,10 @@ public Class Fixture {
             string tools = try Session.Get("PATH", token);
             string version = Format.Fields(args.At(4), "=").At(1);
             try Host.Write(home + "/version", version, token);
+
             return Commands.Execute("cp", [tools + "/go", args.At(6)], token);
         }
+
         return Result<void,string>.Failure("fixture.go_arguments");
     }
 
@@ -70,6 +80,9 @@ public Class Fixture {
         return Session.Print(try Read("releases", token), token);
     }
 
+    /// <summary>Dispatch the selected tool fixture without accessing a live release.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         if (args.Count == 0)
             return Result<void,string>.Failure("fixture.arguments");
@@ -90,8 +103,10 @@ public Class Fixture {
             if (command == "package")
                 script = "packages/fixture/build.py";
             string output = try Commands.Run("/usr/bin/python3", [script], try Session.Get("HOME", token) + "/native-smoke", 30000, token);
+
             return Result<void,string>.Success();
         }
+
         return Go(args, token);
     }
 }
