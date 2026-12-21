@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Open returns an owned handle to a regular file and rejects a symbolic final component.
 func Open(path string) (*os.File, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {

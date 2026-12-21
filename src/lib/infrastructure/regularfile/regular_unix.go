@@ -8,6 +8,7 @@ import (
 	"syscall"
 )
 
+// Open returns an owned handle to a regular file and rejects a symbolic final component.
 func Open(path string) (*os.File, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
