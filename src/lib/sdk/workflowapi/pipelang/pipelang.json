@@ -1,0 +1,43 @@
+{
+  "protocol": "pipelang.packages.v1",
+  "package": {
+    "name": "DockPipe.WorkflowApi",
+    "version": "0.1.0",
+    "description": "Typed capability discovery for the DockPipe workflow REST API v1.",
+    "authors": [
+      "DockPipe contributors"
+    ],
+    "license": "Apache-2.0",
+    "repository": "https://github.com/Dockpipe-Industries/dockpipe",
+    "homepage": "https://github.com/Dockpipe-Industries/dockpipe",
+    "keywords": [
+      "dockpipe",
+      "workflow"
+    ],
+    "readme": "README.md"
+  },
+  "registry": "discovery-test",
+  "sdk_sha256": "5bb6f94c92d10bc12252411e6ccb0aee71b81407b487487d28b07effad2e0717",
+  "dependencies": [
+    "PipeServe.Client@0.1.0",
+    "PipeServe.Client.Native@0.1.0"
+  ],
+  "publishers": [
+    {
+      "name": "PipeServe.Client",
+      "publisher": "pipeserve"
+    },
+    {
+      "name": "PipeServe.Client.Native",
+      "publisher": "pipeserve"
+    }
+  ],
+  "sdk_imports": {
+    "libraries": [
+      "PipeLang.Json",
+      "PipeLang.Native",
+      "PipeLang.Networking",
+      "PipeLang.Tls"
+    ]
+  }
+}

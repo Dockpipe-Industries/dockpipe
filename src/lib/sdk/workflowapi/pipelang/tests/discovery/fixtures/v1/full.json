@@ -1,0 +1,4691 @@
+[
+  {
+    "name": "dockpipe.activity.inspect",
+    "description": "Read an exact execution and its sanitized recent operation summaries.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Exact execution ID returned by Activity"
+        },
+        "event_limit": {
+          "type": "integer",
+          "description": "Number of recent operation summaries from 1 to 32; defaults to 32"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.activity.list",
+    "description": "Page through the serving workspace's recent execution activity.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "string",
+          "description": "Return records after this execution ID"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Number of records from 1 to 20; defaults to 20"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.browser.action",
+    "description": "Use navigation for the active tab address and back/forward availability. Use navigation-history for the active isolated tab history and pass before or after as history_cursor to page. Use navigation-go with address to start a page load without a screenshot. Use navigation-back, navigation-forward or navigation-reload to move without a screenshot. Use navigation-stop to stop pending page loads in the active tab. Use viewport to read pixel dimensions and viewport-resize with width and height to set them. Use find with find.text to locate literal visible text in the active tab. Use capture-export and capture-read with read_screenshot to retrieve a PNG in bounded chunks. Use print to export the active tab to PDF and print-read with read_pdf to fetch chunks. Navigate, capture, list/open/select/close tabs, or inspect accessibility with snapshot-controls. Optional snapshot_filter fields role, name_contains and limit apply before the snapshot response limit. Element click, scroll, type, clear, select, check, and uncheck require the latest snapshot_id and element_ref.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "command": {
+          "type": "object",
+          "properties": {
+            "snapshot_filter": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "description": "Exact accessibility role, case insensitive"
+                },
+                "name_contains": {
+                  "type": "string",
+                  "description": "Literal substring of the accessible name, case insensitive"
+                },
+                "limit": {
+                  "type": "integer",
+                  "description": "Maximum returned matches between 1 and 32, defaults to 32"
+                }
+              },
+              "additionalProperties": false
+            },
+            "read_screenshot": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "sha256": {
+                  "type": "string"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "sha256",
+                "offset"
+              ],
+              "additionalProperties": false
+            },
+            "print": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "landscape": {
+                  "type": "boolean"
+                },
+                "background": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "find": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "Literal visible page text, up to 512 UTF-8 bytes"
+                },
+                "backwards": {
+                  "type": "boolean"
+                },
+                "case_sensitive": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "read_pdf": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "sha256": {
+                  "type": "string"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "sha256",
+                "offset"
+              ],
+              "additionalProperties": false
+            },
+            "history_cursor": {
+              "type": "string"
+            },
+            "tab_id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "snapshot_id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "element_ref": {
+              "type": "integer"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "delta_x": {
+              "type": "number"
+            },
+            "delta_y": {
+              "type": "number"
+            },
+            "key": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "option": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer"
+            },
+            "height": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "command"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.browser.catalog",
+    "description": "List granted worker browser renderers and network identities.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Select local or paired. Omit to list available sources."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.browser.close",
+    "description": "Close the isolated browser session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.browser.open",
+    "description": "Open an isolated browser on the granted worker network.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "fingerprint",
+        "generation"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.browser.sessions",
+    "description": "List active browser sessions and exact target identities for client reconnect.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.catalog.list",
+    "description": "List workflows and runtime profiles in the configured workspace.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.containers.control",
+    "description": "Apply a supported control to an exact local container.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "container"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.containers.list",
+    "description": "Inspect local Docker inventory.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.containers.read",
+    "description": "Inspect an exact Docker resource or retrieve its bounded logs.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "kind",
+        "object"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.containers.remote.catalog",
+    "description": "List paired Docker targets and their permitted inventory and control scopes.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.containers.remote.prepare",
+    "description": "Prepare inventory, detail, logs or lifecycle control for an exact granted Docker resource.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "action": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.dependency.assess",
+    "description": "Assess a supplied dependency inventory report using DockPipe's native review rules.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "inventory": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "version"
+              ],
+              "additionalProperties": false
+            },
+            "machine": {
+              "type": "string"
+            },
+            "observed_at": {
+              "type": "string"
+            },
+            "observations": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "dependency": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "installed_version": {
+                    "type": "string"
+                  },
+                  "active_version": {
+                    "type": "string"
+                  },
+                  "active_state": {
+                    "type": "string"
+                  },
+                  "assessment": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string"
+                      },
+                      "advisory_url": {
+                        "type": "string"
+                      },
+                      "fixed_version": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "advisory_url",
+                      "fixed_version",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "dependency",
+                  "location",
+                  "method",
+                  "installed_version",
+                  "active_version",
+                  "active_state",
+                  "assessment"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "gaps": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Supplied dependency inventory report to assess",
+          "required": [
+            "schema",
+            "provider",
+            "machine",
+            "observed_at",
+            "observations",
+            "gaps"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "inventory"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.dependency.plan",
+    "description": "Build a non-executable dependency change plan from a supplied inventory report.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "inventory": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "version"
+              ],
+              "additionalProperties": false
+            },
+            "machine": {
+              "type": "string"
+            },
+            "observed_at": {
+              "type": "string"
+            },
+            "observations": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "dependency": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "installed_version": {
+                    "type": "string"
+                  },
+                  "active_version": {
+                    "type": "string"
+                  },
+                  "active_state": {
+                    "type": "string"
+                  },
+                  "assessment": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string"
+                      },
+                      "advisory_url": {
+                        "type": "string"
+                      },
+                      "fixed_version": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "advisory_url",
+                      "fixed_version",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "dependency",
+                  "location",
+                  "method",
+                  "installed_version",
+                  "active_version",
+                  "active_state",
+                  "assessment"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "gaps": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Supplied dependency inventory report to plan against",
+          "required": [
+            "schema",
+            "provider",
+            "machine",
+            "observed_at",
+            "observations",
+            "gaps"
+          ],
+          "additionalProperties": false
+        },
+        "policy": {
+          "type": "string",
+          "description": "Review policy. Defaults to manual"
+        },
+        "pin": {
+          "type": "string",
+          "description": "Optional exact version constraint for review"
+        }
+      },
+      "required": [
+        "inventory"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.dependency.provider.inspect",
+    "description": "Inspect the version and inventory readiness of an exact resolver in the serving workspace.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "resolver": {
+          "type": "string",
+          "description": "Exact installed or declared resolver name in the serving workspace"
+        }
+      },
+      "required": [
+        "resolver"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.catalog",
+    "description": "List authorized remote desktop providers and readiness.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.close",
+    "description": "Close a captured remote desktop session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.open",
+    "description": "Open an admitted remote desktop session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "artifact": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "artifact"
+          ],
+          "additionalProperties": false
+        },
+        "mode": {
+          "type": "string"
+        },
+        "nonce": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch",
+        "provider",
+        "mode",
+        "nonce",
+        "deadline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.pulse",
+    "description": "Renew an admitted remote desktop session lease.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "metadata_only": {
+          "type": "boolean"
+        },
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reference",
+        "after"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.setup.status",
+    "description": "Check scoped sign-in, provider availability and the operator action needed for desktop view or control.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "description": "Optional exact paired worker to check",
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "provider": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "artifact": {
+              "type": "string"
+            }
+          },
+          "description": "Exact provider identity from desktop discovery; requires target and epoch",
+          "required": [
+            "id",
+            "version",
+            "artifact"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string",
+          "description": "Exact provider epoch from desktop discovery; requires target and provider"
+        },
+        "mode": {
+          "type": "string",
+          "description": "Check view or control readiness; defaults to view"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.status",
+    "description": "Read status for a captured remote desktop session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "metadata_only": {
+          "type": "boolean"
+        },
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reference",
+        "after"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.close",
+    "description": "Close the viewer and request cleanup of the exact broker session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.input",
+    "description": "Send an ordered input batch to a granted desktop control session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "events": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "hid_usage": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "button": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "down": {
+                "type": "boolean"
+              },
+              "scroll_x": {
+                "type": "integer",
+                "minimum": -32768,
+                "maximum": 32767
+              },
+              "scroll_y": {
+                "type": "integer",
+                "minimum": -32768,
+                "maximum": 32767
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "reference",
+        "events"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.list",
+    "description": "List active native desktop viewers for reconnect under the current desktop grants.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "string",
+          "description": "Resume after next_after from the previous page"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum viewers up to 16; defaults to 16"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.open",
+    "description": "Open a granted native desktop for view or control using the captured provider and epoch.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "provider": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "artifact": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "artifact"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "provider",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.release_input",
+    "description": "Release held keys and buttons in the exact control session.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.snapshot",
+    "description": "Read a new PNG frame from the verified native desktop stream. Use after and optional wait_ms to wait for the next frame.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wait_ms": {
+          "type": "integer",
+          "description": "Wait up to this many milliseconds for a newer frame (0 to 5000)"
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.snapshot.export",
+    "description": "Retain one native desktop PNG and return its sequence, size and digest.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wait_ms": {
+          "type": "integer",
+          "description": "Wait up to this many milliseconds for a newer frame (0 to 5000)"
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.snapshot.read",
+    "description": "Read a bounded chunk of an exported frame from the exact live desktop viewer.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reference",
+        "sequence",
+        "sha256",
+        "offset"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.desktop.viewer.status",
+    "description": "Read the state of the exact native desktop viewer.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.access.inspect",
+    "description": "Inspect a saved Access Matrix and its review digest.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.access.preview",
+    "description": "Preview grant edits to exact indexed rules in the saved Access Matrix.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "edits": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "description": "Rule index from the reviewed Access Matrix"
+              },
+              "grants": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "feature": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "roots": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "bundles": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "profiles": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "addresses": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "containers": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Replacement grants for the exact existing rule"
+              }
+            },
+            "required": [
+              "index",
+              "grants"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "reference",
+        "sha256",
+        "edits"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.generate",
+    "description": "Generate validated VM or container YAML for review.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "provision": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "workflow": {
+              "type": "string"
+            },
+            "package": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "workflow"
+          ],
+          "additionalProperties": false
+        },
+        "storage_profile": {
+          "type": "string"
+        },
+        "container": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "image": {
+              "type": "string"
+            },
+            "startup": {
+              "type": "string"
+            },
+            "network": {
+              "type": "string"
+            },
+            "security": {
+              "type": "string"
+            },
+            "restart": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            },
+            "read_only": {
+              "type": "boolean"
+            },
+            "publish": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "host": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                },
+                "container": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                }
+              },
+              "required": [
+                "host",
+                "container"
+              ],
+              "additionalProperties": false
+            },
+            "data_path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "image"
+          ],
+          "additionalProperties": false
+        },
+        "vm": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "os": {
+              "type": "string"
+            },
+            "cpus": {
+              "type": [
+                "null",
+                "integer"
+              ],
+              "minimum": 0
+            },
+            "memory_gib": {
+              "type": [
+                "null",
+                "integer"
+              ],
+              "minimum": 0
+            },
+            "disk_gib": {
+              "type": [
+                "null",
+                "integer"
+              ],
+              "minimum": 0
+            },
+            "installer_iso": {
+              "type": "string"
+            },
+            "resolver": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.list",
+    "description": "List personal definitions and selected workspace YAML files. Optionally observe the associated local containers.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Up to 32 workspace-relative environment YAML files"
+        },
+        "observe": {
+          "type": "boolean",
+          "description": "Observe containers associated with the returned definitions"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.prepare_apply",
+    "description": "Prepare an exact saved runtime environment for operator approval and supervised apply.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference",
+        "sha256"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.presets",
+    "description": "List DockPipe's container image and VM hardware presets.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.save",
+    "description": "Create or save a validated environment definition with revision checks.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "yaml": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference",
+        "yaml"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.show",
+    "description": "Read an environment's exact YAML and current revision.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.status",
+    "description": "Observe a saved container or read the recorded identity of a VM.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.environment.validate",
+    "description": "Validate a DockPipe environment YAML document without saving or applying it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "yaml": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "yaml"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.files.read",
+    "description": "List directories, read files, or use stat, read-chunk and find with an exact file revision.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "contentEncoding": "base64"
+        },
+        "after": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "patches": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer"
+              },
+              "delete": {
+                "type": "integer"
+              },
+              "content": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "contentEncoding": "base64"
+              }
+            },
+            "required": [
+              "offset",
+              "delete"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "search": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Literal UTF-8 text to find"
+            },
+            "case_sensitive": {
+              "type": "boolean",
+              "description": "Match case exactly; defaults to Unicode case-insensitive matching"
+            },
+            "offset": {
+              "type": "integer",
+              "description": "Byte offset from the previous page's next_offset"
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Maximum matches up to 64; defaults to 64"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "action",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.files.remote.prepare",
+    "description": "Prepare a file operation for an exact granted worker and root.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        },
+        "request": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "destination": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "content": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "contentEncoding": "base64"
+            },
+            "after": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "integer"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "offset": {
+              "type": "integer"
+            },
+            "patches": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "offset": {
+                    "type": "integer"
+                  },
+                  "delete": {
+                    "type": "integer"
+                  },
+                  "content": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "contentEncoding": "base64"
+                  }
+                },
+                "required": [
+                  "offset",
+                  "delete"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "search": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "description": "Literal UTF-8 text to find"
+                },
+                "case_sensitive": {
+                  "type": "boolean",
+                  "description": "Match case exactly; defaults to Unicode case-insensitive matching"
+                },
+                "offset": {
+                  "type": "integer",
+                  "description": "Byte offset from the previous page's next_offset"
+                },
+                "limit": {
+                  "type": "integer",
+                  "description": "Maximum matches up to 64; defaults to 64"
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "target",
+        "root",
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.files.write",
+    "description": "Apply revision-checked file changes. Use patch with ordered byte ranges for edits to an existing file.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "contentEncoding": "base64"
+        },
+        "after": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "patches": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer"
+              },
+              "delete": {
+                "type": "integer"
+              },
+              "content": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "contentEncoding": "base64"
+              }
+            },
+            "required": [
+              "offset",
+              "delete"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "search": {
+          "type": [
+            "null",
+            "object"
+          ],
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Literal UTF-8 text to find"
+            },
+            "case_sensitive": {
+              "type": "boolean",
+              "description": "Match case exactly; defaults to Unicode case-insensitive matching"
+            },
+            "offset": {
+              "type": "integer",
+              "description": "Byte offset from the previous page's next_offset"
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Maximum matches up to 64; defaults to 64"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "action",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.git.publish",
+    "description": "Publish a reviewed branch or tag using the configured repository's existing Git remote.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "workdir": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "snapshot": {
+          "type": "string"
+        },
+        "paths": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        },
+        "comparison": {
+          "type": "string"
+        },
+        "context": {
+          "type": "integer"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "query": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "commits": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "stash": {
+          "type": "string"
+        },
+        "stash_selector": {
+          "type": "string"
+        },
+        "include_untracked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.git.read",
+    "description": "Read Git status, diffs, history or reviewed state in the configured repository.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "workdir": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "snapshot": {
+          "type": "string"
+        },
+        "paths": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        },
+        "comparison": {
+          "type": "string"
+        },
+        "context": {
+          "type": "integer"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "query": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "commits": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "stash": {
+          "type": "string"
+        },
+        "stash_selector": {
+          "type": "string"
+        },
+        "include_untracked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.git.remote.prepare",
+    "description": "Prepare Git work for an exact granted worker and repository.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        },
+        "request": {
+          "type": "object",
+          "properties": {
+            "workdir": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "snapshot": {
+              "type": "string"
+            },
+            "paths": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "message": {
+              "type": "string"
+            },
+            "comparison": {
+              "type": "string"
+            },
+            "context": {
+              "type": "integer"
+            },
+            "confirm": {
+              "type": "boolean"
+            },
+            "query": {
+              "type": "string"
+            },
+            "match": {
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            },
+            "offset": {
+              "type": "integer"
+            },
+            "limit": {
+              "type": "integer"
+            },
+            "commit": {
+              "type": "string"
+            },
+            "commits": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "name": {
+              "type": "string"
+            },
+            "stash": {
+              "type": "string"
+            },
+            "stash_selector": {
+              "type": "string"
+            },
+            "include_untracked": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "target",
+        "root",
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.git.write",
+    "description": "Change the configured Git repository using its current review snapshot and confirmation requirements.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "workdir": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "snapshot": {
+          "type": "string"
+        },
+        "paths": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        },
+        "comparison": {
+          "type": "string"
+        },
+        "context": {
+          "type": "integer"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "query": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "commits": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "stash": {
+          "type": "string"
+        },
+        "stash_selector": {
+          "type": "string"
+        },
+        "include_untracked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.mcp.bundle.inspect",
+    "description": "Inspect a workspace-relative MCPB archive using its exact SHA-256 and target platform.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "platform",
+        "architecture"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.mcp.config.validate",
+    "description": "Validate the served workspace's MCP configuration and return a credential-free summary.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.mcp.registry.search",
+    "description": "Search the official MCP registry with a bounded page size and optional cursor.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.mcp.registry.show",
+    "description": "Read an exact server version from the official MCP registry. An empty version selects latest.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.mcp.registry.versions",
+    "description": "Read version metadata for a server in the official MCP registry.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.package.catalog",
+    "description": "Browse the serving platform's packages from an operator-configured HTTPS catalog.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "An operator-configured package source identifier"
+        },
+        "include_hidden": {
+          "type": "boolean",
+          "description": "Include packages hidden from ordinary discovery"
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Next offset returned by the preceding page"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum records per page from 1 to 32; defaults to 16"
+        },
+        "snapshot": {
+          "type": "string",
+          "description": "Catalog view cursor from the preceding page"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.package.list",
+    "description": "List installed package metadata and warnings for the serving host. Continue with the returned snapshot and next_offset.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "description": "Next offset previously returned by the inventory"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum records per page from 1 to 32; defaults to 16"
+        },
+        "snapshot": {
+          "type": "string",
+          "description": "Inventory digest returned on the first page; required after offset zero"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.package.prepare_clone",
+    "description": "Prepare an exact cloneable installed package archive and a new workflow directory for operator approval.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "archive": {
+          "type": "string",
+          "description": "Absolute installed user workflow archive path"
+        },
+        "entry": {
+          "type": "string",
+          "description": "Workflow config.yml member inside the installed archive"
+        },
+        "archive_sha256": {
+          "type": "string",
+          "description": "Optional exact digest of the selected archive"
+        },
+        "name": {
+          "type": "string",
+          "description": "New directory name inside the serving workspace's workflows directory"
+        }
+      },
+      "required": [
+        "archive",
+        "entry",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.package.prepare_install",
+    "description": "Prepare an operator-approved installation from a configured source. Pass the version and archive digest to select the exact Marketplace entry.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "An operator-configured package source identifier"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Package kind: core, workflow, or resolver"
+        },
+        "name": {
+          "type": "string",
+          "description": "Package name in the selected catalog"
+        },
+        "version": {
+          "type": "string",
+          "description": "Exact version from the selected catalog entry"
+        },
+        "archive_sha256": {
+          "type": "string",
+          "description": "Expected SHA-256 for the selected archive codec"
+        },
+        "codec": {
+          "type": "string",
+          "description": "Archive encoding; defaults to gzip"
+        },
+        "catalog_sha256": {
+          "type": "string",
+          "description": "Expected catalog digest from discovery"
+        }
+      },
+      "required": [
+        "source",
+        "kind",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.package.prepare_remove",
+    "description": "Prepare an optional user-store package archive for operator-approved removal. Read the revision before approving it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute path of a removable user-store archive from the package inventory"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.package.sources",
+    "description": "List operator-configured HTTPS package source names.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.app.browser",
+    "description": "Resolve a granted web app to its address and authorized browser renderer on the same paired machine.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "description": "Exact installed app worker identity",
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "profile": {
+          "type": "string",
+          "description": "Installed web app profile"
+        }
+      },
+      "required": [
+        "target",
+        "profile"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.app.desktop",
+    "description": "Resolve a granted desktop app to an authorized native viewer on the same paired machine.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "description": "Exact installed app worker identity",
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "profile": {
+          "type": "string",
+          "description": "Installed desktop app profile"
+        },
+        "mode": {
+          "type": "string",
+          "description": "Select view or control; defaults to view"
+        }
+      },
+      "required": [
+        "target",
+        "profile"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.app.list",
+    "description": "List granted installed apps and presentation details on one exact worker.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "description": "Exact installed worker identity from remote target discovery",
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Next offset from the previous page"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of apps from 1 to 8, defaults to 8"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.app.start",
+    "description": "Start a granted installed app on its captured worker. Use the job ID with the existing remote workflow monitor.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "profile_argv_sha256": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "description": "Exact installed worker identity from app discovery",
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "profile": {
+          "type": "string",
+          "description": "Installed app profile from discovery"
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Stable job identity to retain for retries and status"
+        }
+      },
+      "required": [
+        "target",
+        "profile",
+        "job_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.cancel",
+    "description": "Request cancellation of an exact remote feature operation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "payload": true,
+        "nonce": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "action",
+        "deadline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.catalog",
+    "description": "List authorized remote feature targets.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.cli.prepare",
+    "description": "Prepare exact DockPipe argv for reviewed delivery to a paired worker with a CLI workdir and a digest grant.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "arguments": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "target",
+        "arguments"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.groups.list",
+    "description": "List workflow connection groups and members granted to the scoped operator.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.groups.preview",
+    "description": "Resolve an authorized workflow connection group to the exact worker, without dispatching an operation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "group_member": {
+          "type": "string"
+        },
+        "workflow_delivery": {
+          "type": "boolean"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.nodes",
+    "description": "List enrolled workers visible to the signed-in scoped operator.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.setup.status",
+    "description": "Check the configured broker session and return any required operator setup or sign-in action.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.status",
+    "description": "Retrieve an exact submitted remote feature operation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "payload": true,
+        "nonce": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "action",
+        "deadline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.submit",
+    "description": "Submit an exact prepared remote feature operation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "payload": true,
+        "nonce": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "action",
+        "deadline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.artifacts.list",
+    "description": "List the paths, sizes, and SHA-256 digests published by an authorized workflow run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.artifacts.read",
+    "description": "Read up to 256 KiB from an exact published workflow artifact. Continue at next_offset until done.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "DockPipe workflow run ID"
+        },
+        "path": {
+          "type": "string",
+          "description": "Exact path returned by the artifact list"
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Byte offset, starting at zero"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum bytes to return, up to 262144"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.cancel",
+    "description": "Request cancellation of an authorized remote workflow job by ID.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.catalog",
+    "description": "List authorized installed workflow and CLI profiles on exact worker identities.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.jobs",
+    "description": "List recent paired jobs visible to this scoped caller.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.log",
+    "description": "Read the bounded live log of an authorized paired job.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.prepare",
+    "description": "Prepare an exact installed workflow or CLI profile and paired worker for operator approval. Supply the exact arguments for installed CLI profiles.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "profile": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional exact installed DockPipe argv to require from the paired worker"
+        }
+      },
+      "required": [
+        "target",
+        "profile"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.start",
+    "description": "Run a granted installed profile on a captured worker. Installed CLI profiles require an exact reviewed argv digest.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "binding_grant": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "root": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "bundle_hash": {
+          "type": "string"
+        },
+        "profile_argv_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "node"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.remote.workflow.status",
+    "description": "Retrieve authorized remote workflow status and result metadata by job ID. Fetch artifact bytes through the artifact read capability.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.artifacts.list",
+    "description": "List the paths, sizes, and SHA-256 digests published by an authorized workflow run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.artifacts.read",
+    "description": "Read up to 256 KiB from an exact published workflow artifact. Continue at next_offset until done.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "DockPipe workflow run ID"
+        },
+        "path": {
+          "type": "string",
+          "description": "Exact path returned by the artifact list"
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Byte offset, starting at zero"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum bytes to return, up to 262144"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.monitor",
+    "description": "Read the broker job and exact worker identity for a DockPipe run. Set summary to omit logs and artifact bytes.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "Exact Dockpipe run ID"
+        },
+        "summary": {
+          "type": "boolean",
+          "description": "Omit terminal logs and artifact bytes while retaining job and result metadata"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.monitor.cancel",
+    "description": "Request cancellation of the broker job for an exact DockPipe run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "Dockpipe run ID"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.monitor.log",
+    "description": "Read bounded live output from the DockPipe run's broker.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "Dockpipe run ID"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.scope.current",
+    "description": "Read the current workflow scope and paths for the serving workspace.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.scope.path",
+    "description": "Resolve a relative path inside a workflow scope without creating it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.session.inspect",
+    "description": "Read one exact runtime session and its operator policy.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Exact runtime session ID from session discovery"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.session.list",
+    "description": "Page through runtime sessions in the serving workspace.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "string",
+          "description": "Return session IDs after this cursor"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Page size from 1 to 20; defaults to 20"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.processes.inspect",
+    "description": "Inspect a serving-host process by its exact sampled PID and start token.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "start_token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pid"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.processes.list",
+    "description": "Page through the serving host's process inventory.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "after_pid": {
+          "type": "integer",
+          "description": "Return live processes after this numeric PID"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Page size from 1 to 32; defaults to 32"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.remote.catalog",
+    "description": "List paired identities with granted system or container monitoring.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.remote.processes.inspect",
+    "description": "Inspect an exact PID and start token in an authorized paired host sample.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ],
+          "additionalProperties": false
+        },
+        "process": {
+          "type": "object",
+          "properties": {
+            "pid": {
+              "type": "integer"
+            },
+            "start_token": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "pid"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "target",
+        "process"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.remote.processes.list",
+    "description": "Page through an authorized paired host's latest process sample.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "after_pid": {
+          "type": "integer",
+          "description": "Return live processes after this numeric PID"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Page size from 1 to 32; defaults to 32"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.remote.snapshot",
+    "description": "Read the latest authorized sample from an exact paired host.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.snapshot",
+    "description": "Inspect this host's processes and resource usage.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.catalog",
+    "description": "List granted host, restricted, and container terminal targets.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Select local or paired. Omit to list available sources."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.close",
+    "description": "Close an admitted terminal.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.input",
+    "description": "Send sequence-numbered input bytes to an admitted terminal.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "contentEncoding": "base64"
+        }
+      },
+      "required": [
+        "reference",
+        "sequence",
+        "data"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.open",
+    "description": "Open a terminal through an explicit worker grant.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "restricted": {
+          "type": "boolean"
+        },
+        "container": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        },
+        "nonce": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch",
+        "root",
+        "nonce",
+        "deadline",
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.poll",
+    "description": "Renew a terminal lease and read output from a cursor.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reference",
+        "cursor"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.prepare",
+    "description": "Prepare a bounded open intent for a captured terminal target and epoch.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "restricted": {
+          "type": "boolean"
+        },
+        "container": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "target",
+        "epoch",
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.pulse",
+    "description": "Renew an admitted terminal lease.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.read",
+    "description": "Read bounded terminal output from a cursor without renewing the lease.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reference",
+        "cursor"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.release",
+    "description": "Release the broker reservation for a closed terminal.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.release_unconfirmed",
+    "description": "Reconcile release after an ambiguous open using the original intent.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "generation": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "fingerprint",
+            "generation"
+          ],
+          "additionalProperties": false
+        },
+        "epoch": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "restricted": {
+          "type": "boolean"
+        },
+        "container": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        },
+        "nonce": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "target",
+        "epoch",
+        "root",
+        "nonce",
+        "deadline",
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.terminal.resize",
+    "description": "Resize the admitted terminal to the requested columns and rows.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "fingerprint",
+                "generation"
+              ],
+              "additionalProperties": false
+            },
+            "epoch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "id",
+            "target",
+            "epoch"
+          ],
+          "additionalProperties": false
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reference",
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workflow.package.prepare_run",
+    "description": "Prepare an installed user package workflow and bind its archive digest for approval and monitored local or paired execution.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "archive": {
+          "type": "string",
+          "description": "Absolute installed workflow archive path from the user package inventory"
+        },
+        "entry": {
+          "type": "string",
+          "description": "Workflow config.yml member inside the installed archive"
+        },
+        "archive_sha256": {
+          "type": "string",
+          "description": "Optional exact digest of the selected archive"
+        },
+        "target": {
+          "type": "string",
+          "description": "host or paired; defaults to host"
+        },
+        "artifacts": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Output paths to retain from the staged workflow"
+        },
+        "dependencies": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "archive": {
+                "type": "string",
+                "description": "Absolute installed dependency archive path from the user package inventory"
+              },
+              "sha256": {
+                "type": "string",
+                "description": "Optional exact SHA-256 of the dependency archive for stale selection detection"
+              }
+            },
+            "required": [
+              "archive"
+            ],
+            "additionalProperties": false
+          },
+          "description": "User-store archives for the transitive declared package dependencies"
+        }
+      },
+      "required": [
+        "archive",
+        "entry"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workflow.workspace.prepare_run",
+    "description": "Prepare a saved workflow and its exact import digest for operator approval and a monitored run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Workflow YAML path relative to the serving workspace"
+        },
+        "digest": {
+          "type": "string",
+          "description": "Source digest returned by workspace workflow validation"
+        },
+        "target": {
+          "type": "string",
+          "description": "host or paired; defaults to host"
+        },
+        "files": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Regular file path relative to the serving workspace"
+              },
+              "executable": {
+                "type": "boolean",
+                "description": "Stage the reviewed file with execute permission"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Additional reviewed files to stage with a paired workflow"
+        },
+        "artifacts": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Output paths to retain for a paired workflow"
+        }
+      },
+      "required": [
+        "path",
+        "digest"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workflow.workspace.prepare_test",
+    "description": "Prepare the selected workflow-local test, its captured source, and reviewed supporting files for a local or paired worker.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "Use local or paired. Defaults to the configured worker route"
+        },
+        "name": {
+          "type": "string",
+          "description": "Exact workflow name returned by test discovery"
+        },
+        "digest": {
+          "type": "string",
+          "description": "Current source digest returned by workspace workflow validation"
+        },
+        "files": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Regular file path relative to the serving workspace"
+              },
+              "executable": {
+                "type": "boolean",
+                "description": "Stage the reviewed file with execute permission"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Additional reviewed files to stage with the test"
+        },
+        "artifacts": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Output paths to retain from the test"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workflow.workspace.tests",
+    "description": "List test entrypoints discovered in configured workflow roots inside the serving workspace.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "only": {
+          "type": "string",
+          "description": "Filter by exact workflow directory name"
+        },
+        "after": {
+          "type": "string",
+          "description": "Continue after a returned name cursor"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum tests in a page, up to 32"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workflow.workspace.validate",
+    "description": "Check saved workflow YAML and workspace-local imports. Return diagnostics or a source digest and ordered steps.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Workflow YAML path relative to the configured workspace"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workspace.current",
+    "description": "Read the canonical local workspace root selected by the service operator.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.workspace.paired",
+    "description": "List available paired workspace roots and their grants by exact worker identity.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  }
+]
