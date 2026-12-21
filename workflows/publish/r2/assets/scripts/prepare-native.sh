@@ -19,6 +19,8 @@ pins="$root/release/r2bulk-candidates/$version/linux-x64.inputs.json"
 lock="$root/release/r2bulk.lock.json"
 work=$(mktemp -d "${RUNNER_TEMP:?}/r2bulk.XXXXXXXX")
 installer="$work/r2bulk-installer"
+
+# Read one validated digest from the pinned platform inputs.
 pin() {
   jq -er --arg key "$1" 'select(.schema == 1 and .target == "linux-x64" and .version == "0.2.1")
     | .[$key] | select(test("^[0-9a-f]{64}$"))' "$pins"

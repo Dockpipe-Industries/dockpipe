@@ -19,9 +19,10 @@ public json(snake_case) Record RuntimePointer {
     public string? Candidate;
 }
 
-
 public Class Publisher : IPublicationPlan {
-    /// Plan immutable payloads followed by signed APT metadata, catalog and pointer.
+    /// <summary>Plan immutable payloads followed by signed APT metadata, catalog and pointer.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         if (args.Count > 0 && args.At(0) == "release")
             return PublicationDriver.Publish(args, 18, new Publisher(), token);
@@ -53,12 +54,14 @@ public Class Publisher : IPublicationPlan {
             return Validate(args);
         if (args.Count < 6 || args.At(0) != "plan")
             return Result<void,string>.Failure("runtime.invalid_request");
+
         string prefix = args.At(2);
         string candidate = args.At(4);
         string root = Publication.Key(prefix, "releases/" + args.At(3));
         if (candidate != "")
             root = Publication.Key(prefix, "candidates/" + candidate);
         var objects = List<PublicationObject>.Empty();
+
         for (int index = 6; index < args.Count; index = index + 1) {
             string path = args.At(index);
             var parts = Format.Fields(path, "/");
@@ -85,6 +88,7 @@ public Class Publisher : IPublicationPlan {
                 return Result<void,string>.Failure("runtime.unknown_artifact");
             }
         }
+
         return Publication.Write(args.At(1), objects, token);
     }
 
@@ -95,11 +99,21 @@ public Class Publisher : IPublicationPlan {
     }
 
     /// <summary>Verify pinned inputs before planning, even for provider-free dry runs.</summary>
-    public Result<bool,string> Plan(Array<string> args, string prefix, string plan, string mode,
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="prefix">Storage prefix for published object keys.</param>
+    /// <param name="plan">Output path for the reviewed publication plan.</param>
+    /// <param name="mode">Mode selected by the workflow.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>Whether to proceed with the reviewed plan.</returns>
+    public Result<bool,string> Plan(Array<string> args,
+        string prefix,
+        string plan,
+        string mode,
         CancellationToken token) {
         Array<string> prepare = ["prepare", args.At(1), args.At(13), args.At(14), prefix,
             args.At(15), args.At(16), args.At(17), args.At(5) + "/latest.json", plan, args.At(11), args.At(12), mode];
         try Prepare(prepare, token);
+
         return Result<bool,string>.Success(true);
     }
 
@@ -107,6 +121,7 @@ public Class Publisher : IPublicationPlan {
     private static Result<void,string> Prepare(Array<string> args, CancellationToken token) {
         if (args.Count != 13 || (args.At(12) != "dry-run" && args.At(12) != "publish"))
             return Result<void,string>.Failure("runtime.invalid_prepare");
+
         var planner = new PublicationPlanner(args.At(1));
         string prefix = args.At(4);
         string version = args.At(5);
@@ -121,9 +136,11 @@ public Class Publisher : IPublicationPlan {
             channel = suite;
             selected = candidate;
         }
+
         string catalogKey = root + "/release-manifest.json";
         var artifacts = try planner.Inventory(args.At(2), true, token);
         bool found = false;
+
         foreach (PublicationSource file in artifacts.Files) {
             string name = file.Relative;
             int phase = 0;
@@ -137,6 +154,7 @@ public Class Publisher : IPublicationPlan {
                 phase = 5;
                 found = true;
             }
+
             try planner.Add(file, PublicationObject(0, root + "/" + name, phase, ContentType(name), CacheControl(name)));
         }
         if (!found)
@@ -156,6 +174,7 @@ public Class Publisher : IPublicationPlan {
                 if (phase > 0)
                     phase = phase + 5;
             }
+
             try planner.Add(file, PublicationObject(0, "apt/" + path, phase, ContentType(name), CacheControl(name)));
         }
         if (!hasSignature)
@@ -164,9 +183,11 @@ public Class Publisher : IPublicationPlan {
         var pointer = RuntimePointer("runtime", version, catalogKey, channel, selected);
         var body = try RuntimePointerJsonCodec.EncodeOwned(pointer, 65536, false, token);
         try File.WriteBytesAtomic(args.At(8), body, 65536, token);
+
         var source = try planner.Inspect(args.At(8), token);
         string key = Publication.Key(prefix, "runtime/latest.json");
         try planner.Add(source, PublicationObject(0, key, 10, "application/json", "no-cache"));
+
         return planner.Save(args.At(9), args.At(10), args.At(11), args.At(12) == "dry-run", token);
     }
 
@@ -208,6 +229,7 @@ public Class Publisher : IPublicationPlan {
             if (digit < 48 || digit > 57)
                 return false;
         }
+
         return value != "";
     }
 
@@ -223,6 +245,7 @@ public Class Publisher : IPublicationPlan {
             return Result<void,string>.Failure("Invalid runtime version or catalog");
         if (candidate == "" && args.At(3) == "stable")
             return Result<void,string>.Success();
+
         string sha = args.At(9);
         var fields = Format.Fields(candidate, ".");
         if (args.At(3) != "staging" || args.At(4) != "packages" ||
@@ -234,11 +257,14 @@ public Class Publisher : IPublicationPlan {
         return Result<void,string>.Success();
     }
 
+    /// <summary>Advance the publication phase after verifying the previous writes.</summary>
     private static Result<void,string> Advance(string version, string current) {
         if (!Version(version) || !Version(current))
             return Result<void,string>.Failure("Invalid runtime release version");
+
         var next = Format.Fields(version, ".");
         var previous = Format.Fields(current, ".");
+
         for (int index = 0; index < 3; index = index + 1) {
             int newer = try Storage.Number(next.At(index));
             int older = try Storage.Number(previous.At(index));
@@ -247,6 +273,7 @@ public Class Publisher : IPublicationPlan {
             if (newer < older)
                 return Result<void,string>.Failure("Native release version must advance");
         }
+
         return Result<void,string>.Failure("Native release version must advance");
     }
 }
