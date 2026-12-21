@@ -16,6 +16,7 @@ public Class Publisher {
                 refName == "refs/heads/" || try Session.Get("GITHUB_REPOSITORY", token) != History.Repository)
                 return Result<void,string>.Failure("go.dispatch_required");
             input.revision = try Session.Get("GITHUB_SHA", token);
+
             return Result<void,string>.Success();
         }
 
@@ -136,6 +137,7 @@ public Class Publisher {
             input.product = args.At(0);
             start = 1;
         }
+
         var options = try Session.Tail(args, start, token);
         input.repository = try Session.Get("GITHUB_REPOSITORY", token);
         bool offline = false;

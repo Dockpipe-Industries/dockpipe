@@ -7,6 +7,9 @@ import PipeLang.Json;
 
 /// <summary>Qualify the locked compatibility SDK independently of the dispatch revision.</summary>
 public Class GoCases {
+    /// <summary>Check the Go SDK delivery and release contracts.</summary>
+    /// <param name="tests">Shared release contract fixture.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Contracts tests, CancellationToken token) {
         tests.product = "go-sdk";
         tests.acceptedEvent = "workflow_dispatch";
@@ -14,15 +17,18 @@ public Class GoCases {
         tests.sdkCommit = Contracts.Revision;
         tests.output = tests.root + "/go-sdk";
         try Commands.Execute("mkdir", ["-p", tests.output, tests.root + "/workflows/build/go-sdk/assets"], token);
+
         string source = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         string version = "0.1.0-source.aaaaaaaaaaaaaaaa";
         tests.tag = "dockpipe-go-sdk-" + version;
         try Host.Write(tests.root + "/calls", "", token);
         try Host.Write(tests.root + "/tag", tests.tag, token);
+
         string stem = "dockpipe-go-sdk-aaaaaaaaaaaaaaaa";
         string archive = tests.output + "/" + stem + ".tar.gz";
         string manifest = tests.output + "/" + stem + ".json";
         try Host.Write(archive, "data", token);
+
         string digest = try Host.Digest(archive, token);
         string identity = "\"source_commit\":\"" + Contracts.Revision + "\",\"source_digest\":\"" + source + "\"";
         string receipt = "{\"schema\":1,\"module\":\"dockpipe\",\"sdk_version\":\"" + version + "\"," +
@@ -30,7 +36,9 @@ public Class GoCases {
             "\"targets\":[\"linux/amd64\",\"linux/arm64\",\"windows/amd64\",\"darwin/amd64\",\"darwin/arm64\"]}";
         string original = tests.root + "/receipt";
         try Host.Write(original, receipt, token);
+
         Array<string> mutations = [".source_commit=\"invalid\"", ".targets |= reverse", ".targets |= .[:1]", ".module=\"other\"", "."];
+
         foreach (string mutation in mutations) {
             try Host.Write(manifest, try Host.Execute("jq", ["-c", mutation, original], token), token);
             string pins = "{\"schema\":1,\"version\":\"" + version + "\"," + identity +
@@ -40,6 +48,7 @@ public Class GoCases {
             if (mutation != ".")
                 try tests.Push(false, token);
         }
+
         try Host.Write(archive, "edit", token);
         try tests.Push(false, token);
         try Commands.Execute("mv", [archive, tests.root + "/outside"], token);
@@ -51,6 +60,7 @@ public Class GoCases {
         try Host.Write(tests.output + "/extra", "", token);
         try tests.Push(false, token);
         try Commands.Execute("unlink", [tests.output + "/extra"], token);
+
         string denied = try tests.Publish(Contracts.Destination, History.Repository, "dev", "push", "", false, token);
         string foreign = try tests.Publish(Contracts.Destination, "ExampleOperator/untrusted", "dev", tests.acceptedEvent, "", false, token);
         string dispatch = tests.revision;

@@ -23,8 +23,10 @@ public Class SdkBuilder {
     private Result<void,string> Parse(Array<string> args, CancellationToken token) {
         if (args.Count == 0 || args.At(0) != "launcher-sdk")
             return Result<void,string>.Failure("sdk.product_required");
+
         var options = try Session.Tail(args, 1, token);
         bool development = false;
+
         for (int i = 0; i < options.Count; i = i + 1) {
             string key = options.At(i);
             if (key == "--development-source") {
@@ -34,6 +36,7 @@ public Class SdkBuilder {
             i = i + 1;
             if (i >= options.Count)
                 return Result<void,string>.Failure("sdk.missing_value");
+
             string value = options.At(i);
             if (key == "--source-root")
                 source = try Inputs.Path(value, token);
@@ -61,30 +64,40 @@ public Class SdkBuilder {
             return Result<void,string>.Failure("sdk.separate_paths_required");
         if (try Host.Execute("uname", ["-sm"], token) != "Linux x86_64\n")
             return Result<void,string>.Failure("sdk.linux_amd64_required");
+
         try Commands.Execute("test", ["-f", qt + "/lib/cmake/Qt6/Qt6Config.cmake"], token);
         try Commands.Execute("mkdir", ["-m", "700", "--", work], token);
         try Commands.Execute("mkdir", ["-m", "700", "--", output], token);
         stem = SdkArchive.Launcher;
         prefix = work + "/" + stem;
+
         return Result<void,string>.Success();
     }
 
+    /// <summary>Run the selected SDK build step with a bounded deadline.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="timeout">Maximum process duration in milliseconds.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Invoke(Array<string> args, int timeout, CancellationToken token) {
         try Session.Print(args.At(0) + " " + args.At(1) + " " + args.At(2) + "\n", token);
         var command = Array<string>.Create(args.Count + 3, "");
         command.Set(0, "QT_RCC_SOURCE_DATE_OVERRIDE=1");
         command.Set(1, "SOURCE_DATE_EPOCH=1");
         command.Set(2, "PATH=" + qt + "/bin:" + try Session.Get("PATH", token));
+
         for (int i = 0; i < args.Count; i = i + 1)
             command.Set(i + 3, args.At(i));
         string log = try Commands.Run("/usr/bin/env", command, work, timeout, token);
+
         return Result<void,string>.Success();
     }
 
+    /// <summary>Run the Launcher SDK build for the requested target.</summary>
     private Result<void,string> LauncherBuild(CancellationToken token) {
         string version = try Commands.Run(qt + "/bin/qmake", ["-query", "QT_VERSION"], work, 30000, token);
         if (Commands.Line(version) != "6.10.3")
             return Result<void,string>.Failure("sdk.qt_version");
+
         string pinPath = try BrowserLock.Select(source, token);
         string dependency = try BrowserInstall.Verify(browser, pinPath, work, token);
         string build = work + "/build";
@@ -101,6 +114,7 @@ public Class SdkBuilder {
         try Invoke([cmake, "--install", build, "--component", "LauncherSDK"], 120000, token);
         try Commands.Execute("mv", [install, prefix], token);
         try RuntimeAudit.Protect(prefix, work, token);
+
         string consumer = work + "/consumer";
         try Invoke([cmake, "-S", project + "/tests/sdk-consumer", "-B", consumer,
             "-DCMAKE_PREFIX_PATH=" + prefix + ";" + qt + ";" + browser], 120000, token);
@@ -110,6 +124,9 @@ public Class SdkBuilder {
         return BrowserInstall.Compiler(build, work + "/dependency.json", token);
     }
 
+    /// <summary>Dispatch the SDK producer and verify its outputs.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         var build = new SdkBuilder();
         try build.Parse(args, token);
@@ -118,12 +135,14 @@ public Class SdkBuilder {
 
         if (build.identity != try SdkSource.Identity(build.source, build.work, token))
             return Result<void,string>.Failure("sdk.source_changed");
+
         var archive = new SdkArchive();
         string staging = build.output + "/.staging";
         try Commands.Execute("mkdir", ["-m", "700", staging], token);
         try archive.Write(build.prefix, build.stem, build.work, staging, token);
         try Commands.Execute("mv", [staging + "/" + build.stem + ".tar.gz", staging + "/sdk-files.json", build.output], token);
         try Commands.Execute("rmdir", [staging], token);
+
         return SdkMetadata.Write(build, token);
     }
 }

@@ -7,39 +7,51 @@ import PipeLang.Json;
 
 /// <summary>Check dynamic exports, the unique build ID and every allocated ELF section across stripping.</summary>
 public Class RuntimeAudit {
-    private static Result<string,string> Snapshot(string library, string work, bool clean, CancellationToken token) {
+    /// <summary>Capture the runtime state for the subsequent comparison.</summary>
+    private static Result<string,string> Snapshot(string library,
+        string work,
+        bool clean,
+        CancellationToken token) {
         string notes = try Host.Execute("readelf", ["--notes", library], token);
         string notePath = work + "/notes";
         try Host.Write(notePath, notes, token);
         if (try Host.Execute("grep", ["-Ec", "Build ID: [0-9a-f]+", notePath], token) != "1\n")
             return Result<string,string>.Failure("sdk.ambiguous_build_id");
+
         string symbols = try Commands.Run("/usr/bin/nm", ["--dynamic", "--defined-only", "--format=posix", library], "/", 60000, token);
         string exports = work + "/exports";
         try File.WriteBytesAtomic(exports, ByteBuffer.FromUtf8(symbols), 1048576, token);
+
         string duplicates = try Host.Execute("jq", ["-Rs", "split(\"\\n\") | map(split(\" \")[0]) | length == (unique|length)", exports], token);
         if (duplicates != "true\n")
             return Result<string,string>.Failure("sdk.duplicate_exports");
+
         string report = try Host.Execute("readelf", ["--wide", "--sections", library], token);
         string listing = work + "/sections";
         try Host.Write(listing, report, token);
+
         string pattern = "s/^ *\\[ *[0-9]+\\] +([^ ]+) +([^ ]+) +([0-9a-fA-F]+) +[0-9a-fA-F]+ +([0-9a-fA-F]+) +[0-9a-fA-F]+ +([a-zA-Z]*A[a-zA-Z]*) .*/\\1 \\2 \\3 \\4 \\5/p";
         string allocated = try Host.Execute("sed", ["-En", pattern, listing], token);
         if (string.Utf8IndexOf(allocated, ".text ", 0) < 0)
             return Result<string,string>.Failure("sdk.missing_text");
         if (clean && (Debug(report) || string.Utf8IndexOf(report, ".symtab", 0) >= 0))
             return Result<string,string>.Failure("sdk.private_symbols");
+
         string fingerprint = notes + try Host.Digest(exports, token) + allocated;
         var sections = Format.Fields(Commands.Line(allocated), "\n");
+
         foreach (string line in sections) {
             var fields = Format.Fields(line, " ");
             if (fields.At(1) == "NOBITS")
                 continue;
+
             string section = work + "/section";
             // Keep objcopy's output separate so the inspected library is never rewritten.
             try Commands.Execute("objcopy", ["--dump-section", fields.At(0) + "=" + section, library, work + "/copy"], token);
             fingerprint = fingerprint + try Host.Digest(section, token);
             try Commands.Execute("unlink", [section], token);
         }
+
         return Result<string,string>.Success(fingerprint);
     }
 
@@ -48,19 +60,26 @@ public Class RuntimeAudit {
             string.Utf8IndexOf(sections, ".gnu_debugdata", 0) >= 0 || string.Utf8IndexOf(sections, ".gdb_index", 0) >= 0;
     }
 
+    /// <summary>Audit the installed runtime before accepting it for distribution.</summary>
+    /// <param name="prefix">Installed runtime root.</param>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Protect(string prefix, string work, CancellationToken token) {
         string library = prefix + "/lib/libdockpipe-launcher-ui.so.1.0";
         string before = try Snapshot(library, work, false, token);
         try Commands.Execute("strip", ["--strip-unneeded", library], token);
         if (before != try Snapshot(library, work, true, token))
             return Result<void,string>.Failure("sdk.allocated_bytes_changed");
+
         Array<string> executables = ["dockpipe-workspace-reader", "dockpipe-terminal-host"];
+
         foreach (string name in executables) {
             string path = prefix + "/bin/" + name;
             try Commands.Execute("strip", ["--strip-unneeded", path], token);
             if (Debug(try Host.Execute("readelf", ["--wide", "--sections", path], token)))
                 return Result<void,string>.Failure("sdk.private_debug_info");
         }
+
         return Commands.Execute("strip", ["--strip-debug", prefix + "/lib/libdockpipe-browser.a"], token);
     }
 }

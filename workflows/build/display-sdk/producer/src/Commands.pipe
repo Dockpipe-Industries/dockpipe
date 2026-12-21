@@ -15,7 +15,18 @@ public Class Commands {
         return bytes.DecodeUtf8();
     }
 
-    public static Result<string,string> Run(string program, Array<string> args, string root, int timeout, CancellationToken token) {
+    /// <summary>Run a tool in the selected directory with bounded output and a deadline.</summary>
+    /// <param name="program">Executable to run.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="timeout">Maximum process duration in milliseconds.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The captured output or a process failure.</returns>
+    public static Result<string,string> Run(string program,
+        Array<string> args,
+        string root,
+        int timeout,
+        CancellationToken token) {
         var child = Process.Run(program, args, root, timeout, 1048576, 4096, token);
         if (child.outcome == ProcessOutcome.Cancelled)
             return Result<string,string>.Cancelled("candidate.cancelled");

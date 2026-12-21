@@ -12,15 +12,18 @@ public json(snake_case) Record InstalledFile {
     public string Sha256;
 }
 
-
 /// <summary>Serialize a closed install tree as sorted regular members with deterministic PAX paths.</summary>
 public Class SdkArchive {
     public const string Launcher = "DockPipeLauncherSDK-1.1.0-Linux-amd64";
 
+    /// <summary>Parse a numeric archive field within the permitted limit.</summary>
+    /// <param name="value">Value supplied by the caller.</param>
+    /// <param name="maximum">Inclusive upper bound.</param>
     public static Result<int,string> Number(string value, int maximum) {
         int result = 0;
         if (value == "")
             return Result<int,string>.Failure("sdk.empty_number");
+
         for (int i = 0; i < string.Utf8Length(value); i = i + 1) {
             int digit = string.ByteAtOr(value, i, 0) - 48;
             if (digit < 0 || digit > 9 || result > (maximum - digit) / 10)
@@ -32,6 +35,10 @@ public Class SdkArchive {
         return Result<int,string>.Success(result);
     }
 
+    /// <summary>Enumerate the staged SDK names and handle declared aliases.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="aliases">Aliases admitted for the staged members.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<List<string>,string> Names(string root, bool aliases, CancellationToken token) {
         int policy = 0;
         if (aliases)
@@ -59,6 +66,7 @@ public Class SdkArchive {
                 };
                 var manifest = try Json.RenderValue(reader, value, options, token);
                 manifest.Add(10u);
+
                 return File.WriteBytesAtomic(path, manifest, 1048576, token);
             } finally {
                 var closed = reader.CloseDocument(document);
@@ -68,7 +76,13 @@ public Class SdkArchive {
         }
     }
 
-    private static Result<TarFile,string> Resolve(string root, string stem, string name, bool windows, int remaining, CancellationToken token) {
+    /// <summary>Resolve the archive member and check the selected source path.</summary>
+    private static Result<TarFile,string> Resolve(string root,
+        string stem,
+        string name,
+        bool windows,
+        int remaining,
+        CancellationToken token) {
         var paths = NativePacket(0, ByteBuffer.FromUtf8(root + "\n" + root + "/" + name));
         var resolved = try ArchiveIO.Require(Native.Call("physical_member", paths, 4096, token), "resolve " + name);
         string source = resolved.bytes.DecodeUtf8();
@@ -81,10 +95,21 @@ public Class SdkArchive {
         } else if (resolved.scalar == 1) {
             mode = 493;
         }
+
         return Result<TarFile,string>.Success(TarFile(stem + "/" + name, source, size, mode));
     }
 
-    public Result<void,string> Write(string root, string stem, string work, string output, CancellationToken token) {
+    /// <summary>Create the SDK archive and verify the result against the staged members.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="stem">Base name of the archive.</param>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="output">Destination path.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Write(string root,
+        string stem,
+        string work,
+        string output,
+        CancellationToken token) {
         var host = try ArchiveIO.Require(Native.Call("host_target", NativePacket(0, ByteBuffer.Empty()), 64, token), "host");
         bool windows = host.bytes.DecodeUtf8() == "windows-x64";
         var names = try Names(root, true, token);
@@ -119,6 +144,7 @@ public Class SdkArchive {
         var after = try Names(root, true, token);
         if (after.Count != names.Count)
             return Result<void,string>.Failure("sdk.changed_inventory");
+
         for (int index = 0; index < members.Count; index = index + 1) {
             var before = members.At(index);
             var current = try Resolve(root, stem, after.At(index), windows, before.Size, token);

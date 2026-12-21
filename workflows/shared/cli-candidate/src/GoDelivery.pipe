@@ -55,7 +55,15 @@ public Class GoDelivery {
         return Result<GoLock,string>.Success(pins);
     }
 
-    public static Result<void,string> Load(Inputs input, Inventory inventory, bool offline, CancellationToken token) {
+    /// <summary>Admit Go SDK inputs while respecting offline mode.</summary>
+    /// <param name="input">Validated release inputs.</param>
+    /// <param name="inventory">Verified artifact inventory.</param>
+    /// <param name="offline">Whether network access is prohibited.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Load(Inputs input,
+        Inventory inventory,
+        bool offline,
+        CancellationToken token) {
         var pins = try Read(token);
         inventory.tag = "dockpipe-go-sdk-" + pins.Version;
         inventory.title = "Dockpipe Go SDK " + pins.Version;
@@ -76,6 +84,7 @@ public Class GoDelivery {
         if (!string.StartsWith(kind, "4") ||
             try Host.Execute("find", [directory, "-mindepth", "1", "-maxdepth", "1", "-printf", "."], token) != "..")
             return Result<void,string>.Failure("go.inventory");
+
         string path = directory + "/" + pins.ManifestAsset;
         string archive = directory + "/" + pins.ArchiveAsset;
         int manifestSize = try Commands.BoundedSize(path, 8388608, token);
@@ -101,6 +110,7 @@ public Class GoDelivery {
         }
         inventory.files.Add(ReleaseFile(pins.ManifestAsset, manifestSize, "sha256:" + pins.ManifestSha256, "uploaded"));
         inventory.files.Add(ReleaseFile(pins.ArchiveAsset, archiveSize, "sha256:" + pins.ArchiveSha256, "uploaded"));
+
         return Result<void,string>.Success();
     }
 }

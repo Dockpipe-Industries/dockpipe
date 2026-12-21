@@ -36,18 +36,20 @@ public Class GitHub {
         int offset = string.Utf8IndexOf(message, "HTTP ", 0);
         if (offset < 0)
             return "";
+
         int start = offset + 5;
+
         for (int i = 0; i < 3; i = i + 1) {
             int digit = string.ByteAtOr(message, start + i, 0) - 48;
             if (digit < 0 || digit > 9 || (i == 0 && (digit < 1 || digit > 5)))
                 return "";
         }
+
         int next = string.ByteAtOr(message, start + 3, 0);
         if (next >= 48 && next <= 57)
             return "";
         return "; HTTP " + string.Utf8Slice(message, start, 3);
     }
-
 
     /// <summary>Bind the release client to its reviewed inputs and release name.</summary>
     /// <param name="input">Validated release inputs.</param>
@@ -97,6 +99,10 @@ public Class GitHub {
         return Result<int,string>.Failure("publisher.page_limit");
     }
 
+    /// <summary>Create a draft release for the reviewed candidate.</summary>
+    /// <param name="title">Title of the draft release.</param>
+    /// <param name="notes">Release notes for the draft.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<int,string> Create(string title, string notes, CancellationToken token) {
         string created = try Request(["gh", "api", "--hostname", "github.com", "--method", "POST", endpoint,
             "-f", "tag_name=" + tag, "-f", "target_commitish=" + revision,

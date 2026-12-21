@@ -8,6 +8,9 @@ import PipeLang.Json;
 
 /// <summary>Exercise the Launcher producer against private, disposable trees and a copied Browser SDK.</summary>
 public Class ArchiveCases {
+    /// <summary>Check that altered or incomplete archives fail verification.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Integrity(string root, CancellationToken token) {
         string source = root + "/sample";
         try Host.Write(source, "sample", token);
@@ -22,9 +25,11 @@ public Class ArchiveCases {
         try writer.Verify(files, archive, token);
         var bytes = try File.ReadBytes(archive, 65536, token);
         try File.WriteBytesAtomic(archive, bytes.Slice(0, bytes.Length - 1), 65536, token);
+
         var truncated = writer.Verify(files, archive, token);
         bytes.Add(0u);
         try File.WriteBytesAtomic(archive, bytes, 65536, token);
+
         var trailing = writer.Verify(files, archive, token);
         try Contracts.Check(conflict.IsFailure && truncated.IsFailure && trailing.IsFailure,
             "PAX names, exclusive creation, truncation and trailing gzip bytes", token);
@@ -39,22 +44,31 @@ public Class ArchiveCases {
         string zip = root + "/fixture.zip";
         var member = ZipFile("program.exe", source, 6, 493);
         try SingleZip.Write(member, zip, token);
+
         var original = try File.ReadBytes(zip, 65536, token);
         var broken = original.Slice(0, 14);
         broken.Add((original.At(14) + 1u) % 256u);
         broken.Append(original.Slice(15, original.Length - 15));
         try File.WriteBytesAtomic(zip, broken, 65536, token);
+
         var crc = SingleZip.Verify(member, zip, token);
         try File.WriteBytesAtomic(zip, original.Slice(0, original.Length - 1), 65536, token);
+
         var missing = SingleZip.Verify(member, zip, token);
         original.Add(0u);
         try File.WriteBytesAtomic(zip, original, 65536, token);
+
         var junk = SingleZip.Verify(member, zip, token);
+
         return Contracts.Check(crc.IsFailure && missing.IsFailure && junk.IsFailure,
             "ZIP CRC, directory truncation and appended bytes rejected", token);
     }
 
-    private static Result<void,string> Pack(string root, string stem, string work, CancellationToken token) {
+    /// <summary>Invoke the archive producer for the selected fixture.</summary>
+    private static Result<void,string> Pack(string root,
+        string stem,
+        string work,
+        CancellationToken token) {
         try Commands.Execute("mkdir", [work], token);
         var writer = new SdkArchive();
         return writer.Write(root, stem, work, work, token);
@@ -64,6 +78,7 @@ public Class ArchiveCases {
         string prefix = root + "/launcher";
         string stem = SdkArchive.Launcher;
         try Commands.Execute("mkdir", [prefix], token);
+
         var empty = Pack(prefix, stem, root + "/empty", token);
         try Contracts.Check(empty.IsFailure, "empty Launcher SDK rejected", token);
 
@@ -74,8 +89,10 @@ public Class ArchiveCases {
         try Pack(prefix, stem, root + "/first", token);
         try Commands.Execute("touch", ["-d", "@1700000000", file], token);
         try Pack(prefix, stem, root + "/second", token);
+
         string first = root + "/first/" + stem + ".tar.gz";
         try Commands.Execute("cmp", [first, root + "/second/" + stem + ".tar.gz"], token);
+
         var expected = List<TarFile>.Empty();
         expected.Add(TarFile(stem + "/libhost.so", file, 19, 420));
         expected.Add(TarFile(stem + "/libhost.so.1", file, 19, 420));
@@ -90,11 +107,14 @@ public Class ArchiveCases {
         var escape = Pack(prefix, stem, root + "/escape", token);
         try Commands.Execute("unlink", [link], token);
         try Commands.Execute("ln", ["-s", prefix, link], token);
+
         var directory = Pack(prefix, stem, root + "/directory", token);
         try Contracts.Check(escape.IsFailure && directory.IsFailure, "outside links and directory aliases rejected", token);
         try Commands.Execute("unlink", [link], token);
         try ArchiveFixtures.Oversized(file, 536870913, token);
+
         var huge = Pack(prefix, stem, root + "/oversized", token);
+
         return Contracts.Check(huge.IsFailure, "Launcher capacity checked before reading payload", token);
     }
 
@@ -110,6 +130,9 @@ public Class ArchiveCases {
         return ProducerCases.Sources(source, root, token);
     }
 
+    /// <summary>Run the SDK archive contract suite with disposable outputs.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         string browser = "";
         if (args.Count > 0) {
@@ -119,6 +142,7 @@ public Class ArchiveCases {
             if (!string.StartsWith(browser, "/"))
                 return Result<void,string>.Failure("contracts.browser_required");
         }
+
         string root = Commands.Line(try Host.Execute("mktemp", ["-d", "/tmp/sdk-contracts.XXXXXXXX"], token));
         var result = Suite(root, browser, token);
         var cleanup = Commands.Execute("rm", ["-rf", "--", root], token);

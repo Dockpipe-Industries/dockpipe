@@ -43,6 +43,7 @@ public Class BuildCases {
                 files.Add(TarFile("dockpipe", fixture, size, 493));
                 var reader = new TarGzip();
                 try reader.Verify(files, path + ".tar.gz", token);
+
                 var wrong = List<TarFile>.Empty();
                 wrong.Add(TarFile("dockpipe", fixture, size, 420));
                 var rejected = reader.Verify(wrong, path + ".tar.gz", token);

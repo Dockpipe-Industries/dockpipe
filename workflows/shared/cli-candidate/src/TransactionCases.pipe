@@ -117,6 +117,7 @@ public Class TransactionCases {
         try Reject(tests, draft, "ambiguous", "L", token);
         try Reject(tests, draft, "page-limit", "LLLLL", token);
         try Reset(tests, draft, "forbidden", token);
+
         string error = try tests.Publish(Contracts.Destination, History.Repository, "dev", tests.acceptedEvent, "", false, token);
         try Contracts.Check(string.Utf8IndexOf(error, "exit 1; HTTP 403", 0) >= 0 &&
             string.Utf8IndexOf(error, "SECRET", 0) < 0, "HTTP failure without provider secrets", token);

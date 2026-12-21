@@ -34,10 +34,12 @@ public Class SdkCases {
         try Host.Write(tests.root + "/calls", "", token);
         tests.output = tests.root + "/" + tests.product + "-" + tests.target;
         try Commands.Execute("mkdir", [tests.output], token);
+
         string archive = tests.output + "/" + name;
         string files = tests.output + "/sdk-files.json";
         try Host.Write(archive, "demo", token);
         try Host.Write(files, "{}\n", token);
+
         string hash = try Host.Digest(archive, token);
         string manifest = try Host.Digest(files, token);
         string body = "{\"schema\":1,\"product\":\"" + product + "\",\"platform\":\"" + tests.target +
@@ -48,19 +50,24 @@ public Class SdkCases {
             "\"sha256\":\"" + manifest + "\"},\"checks\":[\"sdk-component-install\",\"" + check +
             "\",\"relocated-external-consumer-compile-link\"]," + details + "}";
         try Host.Write(tests.output + "/sdk-release.json", body, token);
+
         return Result<string,string>.Success(archive);
     }
 
-    private static Result<void,string> RejectChanges(Contracts tests, Array<string> changes, CancellationToken token) {
+    private static Result<void,string> RejectChanges(Contracts tests,
+        Array<string> changes,
+        CancellationToken token) {
         string path = tests.output + "/sdk-release.json";
         string saved = tests.root + "/receipt";
         string receipt = try Host.Read(path, token);
         try Host.Write(saved, receipt, token);
+
         foreach (string change in changes) {
             string modified = try Host.Execute("jq", ["-c", change, saved], token);
             try Host.Write(path, modified, token);
             try tests.Push(false, token);
         }
+
         return Host.Write(path, receipt, token);
     }
 
@@ -75,6 +82,7 @@ public Class SdkCases {
         try tests.Push(false, token);
         tests.revision = Contracts.Revision;
         Array<string> invalid = ["", "owner/../repo", "owner/repo?x=1", "-org/repo"];
+
         foreach (string target in invalid) {
             string denied = try tests.Publish(target, origin, "dev", "push", "", false, token);
         }
@@ -86,6 +94,7 @@ public Class SdkCases {
             if (string.Utf8IndexOf(intel, "invalid_platform", 0) < 0)
                 return Result<void,string>.Failure("contracts.intel_gate");
         }
+
         return Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
             tests.product + " source, event, platform and destination gates", token);
     }
@@ -103,16 +112,19 @@ public Class SdkCases {
             try Host.Write(path, data, token);
             try tests.Push(false, token);
         }
+
         string data = try Host.Read(original, token);
         try Host.Write(path, "{\"schema\":1," + string.Utf8Slice(data, 1, string.Utf8Length(data) - 1), token);
         try tests.Push(false, token);
         try Commands.Execute("ln", ["-sf", original, path], token);
         try tests.Push(false, token);
         try Commands.Execute("unlink", [path], token);
+
         return Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
             "Browser lock overrides, all platforms, duplicate and linked pins", token);
     }
 
+    /// <summary>Exercise the SDK consumer against the staged delivery.</summary>
     private static Result<void,string> Qualify(Contracts tests, CancellationToken token) {
         string archive = try Delivery(tests, token);
         try SdkCases.Admission(tests, token);
@@ -121,6 +133,7 @@ public Class SdkCases {
             ".compiler.id=\"\"", ".compiler.version=(\"x\"*129)", ".qt_version=\"wrong\"",
             ".checks=[\"sdk-component-install\"]", ".archive.size_bytes=5", ".file_manifest.name=\"other\""];
         try SdkCases.RejectChanges(tests, common, token);
+
         int oversized = 4194305;
         if (tests.product == "launcher-sdk") {
             oversized = 536870913;
@@ -158,6 +171,9 @@ public Class SdkCases {
         return TransactionCases.Run(tests, token);
     }
 
+    /// <summary>Exercise SDK delivery, pin checks and change rejection.</summary>
+    /// <param name="tests">Shared release contract fixture.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Contracts tests, CancellationToken token) {
         try Commands.Execute("mkdir", ["-p", tests.root + "/workflows/build/launcher-sdk/assets",
             tests.root + "/workflows/dependencies/browser-sdk/assets"], token);
@@ -173,6 +189,7 @@ public Class SdkCases {
             tests.target = target;
             try SdkCases.Qualify(tests, token);
         }
+
         return Result<void,string>.Success();
     }
 }

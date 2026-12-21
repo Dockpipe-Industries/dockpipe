@@ -67,6 +67,11 @@ public Class Commands {
         return BoundedSize(path, 67108864, token);
     }
 
+    /// <summary>Reject an artifact that exceeds the requested byte limit.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="maximum">Inclusive upper bound.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The admitted file length.</returns>
     public static Result<int,string> BoundedSize(string path, int maximum, CancellationToken token) {
         string stat = try Host.Execute("stat", ["--format=%f:%s", "--", path], token);
         var fields = Format.Fields(Line(stat), ":");

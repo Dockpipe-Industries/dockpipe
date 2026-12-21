@@ -7,6 +7,10 @@ import PipeLang.Json;
 
 /// <summary>Read the actual relocated consumer architecture, including translated macOS binaries.</summary>
 public Class ConsumerMachine {
+    /// <summary>Map a host operating system and machine name to a supported consumer target.</summary>
+    /// <param name="system">Host operating system.</param>
+    /// <param name="machine">Host machine identifier.</param>
+    /// <returns>The corresponding SDK platform identifier.</returns>
     public static Result<string,string> Platform(string system, string machine) {
         string os = "";
         if (system == "Windows")
@@ -29,9 +33,13 @@ public Class ConsumerMachine {
         return int.FromUInt32(header.At(start)) + int.FromUInt32(header.At(start + 1)) * 256;
     }
 
+    /// <summary>Read the executable header to identify the target machine.</summary>
+    /// <param name="header">Executable header bytes.</param>
+    /// <returns>The architecture encoded by the executable.</returns>
     public static Result<string,string> Identify(ByteBuffer header) {
         if (header.Length < 64)
             return Result<string,string>.Failure("display.truncated_header");
+
         int first = Word(header, 0);
         if (first == 17791 && Word(header, 2) == 17996 && header.At(4) == 2u) {
             int machine = Word(header, 18);
@@ -58,6 +66,7 @@ public Class ConsumerMachine {
             if (Word(header, offset + 4) == 43620)
                 return Result<string,string>.Success("windows-arm64");
         }
+
         return Result<string,string>.Failure("display.invalid_machine");
     }
 }

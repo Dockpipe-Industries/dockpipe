@@ -9,12 +9,17 @@ public Class Source {
     public const string Contract = "src/dockpipe-app/src/host-sdk/contracts/LauncherDisplayPackage.h";
     public const string Scope = "src/dockpipe-app/src/packages/infrastructure/LauncherNativeLibraryScope.h";
 
-    private static Result<List<string>,string> Tree(List<string> names, string root, string folder, CancellationToken token) {
+    private static Result<List<string>,string> Tree(List<string> names,
+        string root,
+        string folder,
+        CancellationToken token) {
         string listing = try ArchiveIO.Files(root + "/" + folder, token);
         foreach (string item in Format.Fields(listing, "\n")) {
             if (item == "")
                 continue;
+
             bool include = true;
+
             foreach (string segment in Format.Fields(item, "/")) {
                 if (!Format.Safe(segment))
                     return Result<List<string>,string>.Failure("display.source_path");
@@ -24,9 +29,13 @@ public Class Source {
             if (include && !(string.Utf8Length(item) >= 4 && string.Utf8Slice(item, string.Utf8Length(item) - 4, 4) == ".pyc"))
                 names.Add(folder + "/" + item);
         }
+
         return Result<List<string>,string>.Success(names);
     }
 
+    /// <summary>Compute the Display SDK identity from the selected source tree.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Identity(Display build, CancellationToken token) {
         var names = List<string>.Empty();
         names.Add("LICENSE");
@@ -38,6 +47,7 @@ public Class Source {
         names = try Tree(names, build.source, "workflows/build/display-sdk/producer", token);
         string body = "[";
         int remaining = 8388608;
+
         foreach (string name in names) {
             string path = build.source + "/" + name;
             remaining = remaining - try ArchiveIO.Size(path, remaining, token);
@@ -45,13 +55,16 @@ public Class Source {
                 body = body + ",";
             body = body + "{\"path\":\"" + name + "\",\"sha256\":\"" + try PublicationDriver.Digest(path, token) + "\"}";
         }
+
         string manifest = build.work + "/source.json";
         if (build.verify) {
             if (try Host.Read(manifest, token) != body + "]")
                 return Result<string,string>.Failure("display.source_changed");
             return PublicationDriver.Digest(manifest, token);
         }
+
         try Host.Write(manifest, body + "]", token);
+
         return PublicationDriver.Digest(manifest, token);
     }
 }

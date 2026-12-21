@@ -25,6 +25,9 @@ public Class Display {
     public bool verify = false;
     public bool contracts = false;
 
+    /// <summary>Validate the directory supplied to the Display SDK producer.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Directory(string path, CancellationToken token) {
         var packet = NativePacket(1, ByteBuffer.FromUtf8(path));
         var created = try ArchiveIO.Require(Native.Call("physical_directory", packet, 0, token), "mkdir " + path);
@@ -38,8 +41,10 @@ public Class Display {
             var value = try ArchiveIO.Require(Native.Call("environment_value", name, 4096, token), "arguments");
             var bytes = ByteBuffer.FromUtf8("{\"values\":" + value.bytes.DecodeUtf8() + "}");
             var decoded = try ArgumentsJsonCodec.DecodeOwned(bytes, new JsonReadLimits { inputBytes = 8192 }, true, token);
+
             return Result<List<string>,string>.Success(decoded.Values);
         }
+
         for (int i = 0; i < args.Count; i = i + 1)
             options.Add(args.At(i));
         return Result<List<string>,string>.Success(options);
@@ -72,6 +77,7 @@ public Class Display {
             i = i + 1;
             if (i >= args.Count || args.At(i) == "")
                 return Result<void,string>.Failure("display.missing_value");
+
             string value = args.At(i);
             if (key == "--source-root")
                 source = value;
@@ -106,11 +112,13 @@ public Class Display {
             return Result<void,string>.Failure("display.inputs");
         if (string.Utf8Length(jobs) > 9 || string.StartsWith(jobs, "0"))
             return Result<void,string>.Failure("display.jobs");
+
         for (int i = 0; i < string.Utf8Length(jobs); i = i + 1) {
             int digit = string.ByteAtOr(jobs, i, 0);
             if (digit < 48 || digit > 57)
                 return Result<void,string>.Failure("display.jobs");
         }
+
         var packet = NativePacket(0, ByteBuffer.Empty());
         var host = try ArchiveIO.Require(Native.Call("host_target", packet, 64, token), "target");
         string machine = host.bytes.DecodeUtf8();
@@ -122,6 +130,9 @@ public Class Display {
         return Result<void,string>.Failure("display.host_mismatch " + machine);
     }
 
+    /// <summary>Build and verify the requested Display SDK delivery.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         var build = new Display();
         try build.Parse(try Options(args, token), token);
@@ -136,6 +147,7 @@ public Class Display {
         }
         if (identity != try Host.Read(build.work + "/source.sha256", token))
             return Result<void,string>.Failure("display.source_changed");
+
         var candidate = try Qualification.Validate(build, token);
         string stage = build.work + "/delivery";
         if (!build.verify) {
@@ -146,6 +158,7 @@ public Class Display {
         } else {
             stage = build.output;
         }
+
         try Delivery.Verify(build, candidate, identity, stage, token);
         if (identity != try Source.Identity(build, token))
             return Result<void,string>.Failure("display.source_changed");
@@ -153,6 +166,7 @@ public Class Display {
             var paths = NativePacket(0, ByteBuffer.FromUtf8(stage + "\n" + build.output));
             var promoted = try ArchiveIO.Require(Native.Call("rename_exclusive", paths, 0, token), "promote");
         }
+
         return Result<void,string>.Success();
     }
 }

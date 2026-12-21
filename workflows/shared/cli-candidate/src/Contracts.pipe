@@ -119,8 +119,21 @@ public Class Contracts {
         return Result<string,string>.Success(folder + "/output");
     }
 
-    public Result<string,string> Publish(string repo, string origin, string branch, string event, string manual,
-        bool success, CancellationToken token) {
+    /// <summary>Exercise the publisher with the selected branch and event policy.</summary>
+    /// <param name="repo">Repository under test.</param>
+    /// <param name="origin">Request origin including its scheme.</param>
+    /// <param name="branch">Source branch for the publication decision.</param>
+    /// <param name="event">Workflow event that initiated the request.</param>
+    /// <param name="manual">Whether the caller requested manual publication.</param>
+    /// <param name="success">Expected success of the child command.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<string,string> Publish(string repo,
+        string origin,
+        string branch,
+        string event,
+        string manual,
+        bool success,
+        CancellationToken token) {
         Array<string> environment = ["-i", "PATH=" + tools, "PIPELANG_APPLICATION_STEPS=33554432",
             "FIXTURE_ROOT=" + root, "GITHUB_WORKSPACE=" + root, "GITHUB_REPOSITORY=" + origin,
             "GITHUB_SHA=" + revision, "GITHUB_EVENT_NAME=" + event, "GITHUB_REF=refs/heads/" + branch,

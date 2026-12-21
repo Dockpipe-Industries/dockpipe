@@ -54,16 +54,23 @@ public Class SdkDelivery {
         string fields = "{schema,product,version,platform,qt_version,source_repository," +
             "source_sha,source_state,source_digest,archive,file_manifest,compiler,checks}";
         string compact = try Commands.Run("/usr/bin/jq", ["-c", fields, path], "/", 30000, token);
+
         return SdkReceiptJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(compact), limits, false, token);
     }
 
-
+    /// <summary>Check whether the target is admitted for SDK publication.</summary>
+    /// <param name="target">Selected platform or installation destination.</param>
+    /// <returns>True for a supported SDK target.</returns>
     public static bool Supported(string target) {
         return target == "linux-amd64" || target == "windows-amd64" || target == "darwin-arm64";
     }
 
-    private static Result<void,string> Verify(SdkReceipt data, Inputs input, Inventory inventory,
-        string path, CancellationToken token) {
+    /// <summary>Verify the SDK archive and receipt before releasing the inventory.</summary>
+    private static Result<void,string> Verify(SdkReceipt data,
+        Inputs input,
+        Inventory inventory,
+        string path,
+        CancellationToken token) {
         if (data.Schema != 1 || data.SourceRepository != History.Repository || data.SourceSha != input.revision ||
             data.SourceState != "committed-snapshot" || data.QtVersion != "6.10.3" || !Format.LowerHex(data.SourceDigest, 64))
             return Result<void,string>.Failure("sdk.invalid_source");
@@ -96,6 +103,10 @@ public Class SdkDelivery {
         return Result<void,string>.Success();
     }
 
+    /// <summary>Verify SDK receipts before adding artifacts to the candidate inventory.</summary>
+    /// <param name="input">Validated release inputs.</param>
+    /// <param name="inventory">Verified artifact inventory.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Load(Inputs input, Inventory inventory, CancellationToken token) {
         string directory = input.output;
         string archive = "";
@@ -120,6 +131,7 @@ public Class SdkDelivery {
         string kind = try Host.Execute("stat", ["--format=%f", "--", directory], token);
         if (!string.StartsWith(kind, "4"))
             return Result<void,string>.Failure("sdk.directory");
+
         string count = try Host.Execute("find", [directory, "-mindepth", "1", "-maxdepth", "1", "-printf", "."], token);
         if (count != "...")
             return Result<void,string>.Failure("sdk.unexpected_files");

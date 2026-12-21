@@ -16,6 +16,9 @@ public Class Delivery {
         return "DockPipeDisplaySDK-1.0.0-" + build.target;
     }
 
+    /// <summary>Collect the SDK members in archive order.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<Contents,string> CollectMembers(Display build, CancellationToken token) {
         var files = List<TarFile>.Empty();
         string root = build.work + "/relocated";
@@ -27,12 +30,15 @@ public Class Delivery {
             "lib/cmake/DockPipeDisplaySDK/DockPipeDisplaySDKTargets.cmake",
             "share/DockPipeDisplaySDK/LICENSE", "share/DockPipeDisplaySDK/display-sdk-candidate.json"];
         string expected = "";
+
         foreach (string path in paths)
             expected = expected + path + "\n";
         if (actual != expected)
             return Result<Contents,string>.Failure("display.inventory");
+
         int remaining = 2097152;
         string body = "{\n  \"artifact_class\": \"sdk\",\n  \"files\": [";
+
         foreach (string path in paths) {
             string source = root + "/" + path;
             int size = try ArchiveIO.Size(source, remaining, token);
@@ -44,11 +50,15 @@ public Class Delivery {
                 ",\n      \"path\": \"" + path + "\",\n      \"sha256\": \"" +
                 try PublicationDriver.Digest(source, token) + "\"\n    }";
         }
+
         return Result<Contents,string>.Success(Contents(body + "\n  ],\n  \"schema\": 1\n}\n", files));
     }
 
-    private static Result<string,string> Receipt(Display build, Candidate data, string identity,
-        string folder, CancellationToken token) {
+    private static Result<string,string> Receipt(Display build,
+        Candidate data,
+        string identity,
+        string folder,
+        CancellationToken token) {
         string name = Stem(build) + ".tar.gz";
         string path = folder + "/" + name;
         string digest = try PublicationDriver.Digest(path, token);
@@ -60,6 +70,7 @@ public Class Delivery {
             revisionText = "\"" + build.revision + "\"";
             sourceState = "committed-snapshot";
         }
+
         string receiptBody = "{\n  \"archive\": {\n    \"name\": \"" + name + "\",\n    \"sha256\": \"";
         receiptBody = receiptBody + digest + "\",\n    \"size_bytes\": " + string.FromInt(size) + "\n  },\n";
         receiptBody = receiptBody + "  \"checks\": [\n    \"sdk-component-install\",\n    \"relocated-external-consumer-compile-link\",\n";
@@ -70,37 +81,62 @@ public Class Delivery {
         receiptBody = receiptBody + "  \"product\": \"DockPipeDisplaySDK\",\n  \"qt_version\": \"6.10.3\",\n  \"schema\": 1,\n";
         receiptBody = receiptBody + "  \"source_digest\": \"" + identity + "\",\n  \"source_repository\": \"Dockpipe-Industries/dockpipe\",\n";
         receiptBody = receiptBody + "  \"source_sha\": " + revisionText + ",\n  \"source_state\": \"" + sourceState + "\",\n  \"version\": \"1.0.0\"\n}\n";
+
         return Result<string,string>.Success(receiptBody);
     }
 
-    public static Result<void,string> Create(Display build, Candidate data, string identity,
-        string stage, CancellationToken token) {
+    /// <summary>Write the staged Display SDK delivery and its receipt.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="data">SDK delivery inputs.</param>
+    /// <param name="identity">Reviewed source identity.</param>
+    /// <param name="stage">Staging directory for the SDK delivery.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Create(Display build,
+        Candidate data,
+        string identity,
+        string stage,
+        CancellationToken token) {
         var contents = try CollectMembers(build, token);
         string manifest = contents.Manifest;
         var writer = new TarGzip();
         try writer.Write(contents.Members, stage + "/" + Stem(build) + ".tar.gz", token);
         try Host.Write(stage + "/sdk-files.json", manifest, token);
+
         string receipt = try Receipt(build, data, identity, stage, token);
+
         return Host.Write(stage + "/sdk-release.json", receipt, token);
     }
 
-    public static Result<void,string> Verify(Display build, Candidate data, string identity,
-        string stage, CancellationToken token) {
+    /// <summary>Compare the staged SDK with its source identity and declared contents.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="data">SDK delivery inputs.</param>
+    /// <param name="identity">Reviewed source identity.</param>
+    /// <param name="stage">Staging directory for the SDK delivery.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Verify(Display build,
+        Candidate data,
+        string identity,
+        string stage,
+        CancellationToken token) {
         string name = Stem(build) + ".tar.gz";
         if (try ArchiveIO.Files(stage, token) != name + "\nsdk-files.json\nsdk-release.json\n")
             return Result<void,string>.Failure("display.delivery_inventory");
+
         var contents = try CollectMembers(build, token);
         string manifest = contents.Manifest;
         if (manifest != try Host.Read(stage + "/sdk-files.json", token))
             return Result<void,string>.Failure("display.file_manifest");
+
         string comparison = build.work + "/comparison.tar.gz";
         var writer = new TarGzip();
         try writer.Write(contents.Members, comparison, token);
+
         var match = Compare(build, data, identity, stage, comparison, token);
         var path = NativePacket(0, ByteBuffer.FromUtf8(comparison));
         var removed = Native.Call("unlink_regular", path, 0, CancellationToken.None);
         if (!match.IsSuccess)
             return match;
+
         var cleaned = try ArchiveIO.Require(removed, "cleanup");
         var after = try CollectMembers(build, token);
         if (manifest != after.Manifest)
@@ -108,8 +144,13 @@ public Class Delivery {
         return Result<void,string>.Success();
     }
 
-    private static Result<void,string> Compare(Display build, Candidate data, string identity,
-        string stage, string comparison, CancellationToken token) {
+    /// <summary>Compare the staged member against its source.</summary>
+    private static Result<void,string> Compare(Display build,
+        Candidate data,
+        string identity,
+        string stage,
+        string comparison,
+        CancellationToken token) {
         string path = stage + "/" + Stem(build) + ".tar.gz";
         int size = try ArchiveIO.Size(path, 3145728, token);
         if (size != try ArchiveIO.Size(comparison, 3145728, token) ||

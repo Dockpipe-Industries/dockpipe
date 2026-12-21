@@ -7,6 +7,9 @@ import PipeLang.Json;
 
 /// <summary>The external metadata file is the final delivery marker, after both checksums are known.</summary>
 public Class SdkMetadata {
+    /// <summary>Write the SDK metadata for the reviewed build.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Write(SdkBuilder build, CancellationToken token) {
         string archive = build.output + "/" + build.stem + ".tar.gz";
         string manifest = build.output + "/sdk-files.json";
@@ -29,8 +32,10 @@ public Class SdkMetadata {
             "\"checks\":[\"sdk-component-install\",\"shared-runtime-symbol-cleanup\",\"relocated-external-consumer-compile-link\"]}";
         string raw = build.work + "/metadata.json";
         try Host.Write(raw, common + details, token);
+
         string destination = build.output + "/sdk-release.json";
         try Host.Write(destination, try Host.Execute("jq", ["-aS", ".", raw], token), token);
+
         return Session.Print(destination + "\n", token);
     }
 }

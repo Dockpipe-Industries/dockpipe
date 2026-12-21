@@ -7,6 +7,7 @@ import PipeLang.Json;
 
 /// <summary>Bind the authored source, attribution, dependency selection and producer to the qualification.</summary>
 public Class SdkSource {
+    /// <summary>Enumerate the SDK sources used to compute the build identity.</summary>
     private static Result<string,string> Scan(string root, Array<string> args, CancellationToken token) {
         string listing = try Commands.Run("/usr/bin/find", args, root, 30000, token);
         if (listing == "")
@@ -14,6 +15,10 @@ public Class SdkSource {
         return Result<string,string>.Success(listing);
     }
 
+    /// <summary>Compute a stable source identity from the SDK tree.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Identity(string root, string work, CancellationToken token) {
         string project = "workflows/shared/cli-candidate";
         string listing = try Scan(root, ["LICENSE", project + "/src", project + "/libraries.json",
@@ -33,6 +38,7 @@ public Class SdkSource {
             "-maxdepth", "0", "-printf", "%y\\t%s\\t%p\\n"], token);
         var lines = Format.Fields(Commands.Line(listing), "\n");
         var names = Array<string>.Create(lines.Count + 1, "--");
+
         for (int i = 0; i < lines.Count; i = i + 1) {
             var fields = Format.Fields(lines.At(i), "\t");
             if (fields.Count != 3 || fields.At(0) != "f" || string.Utf8IndexOf(fields.At(2), "\\", 0) >= 0 ||
@@ -40,11 +46,14 @@ public Class SdkSource {
                 return Result<string,string>.Failure("sdk.authored_files_required");
             names.Set(i + 1, fields.At(2));
         }
+
         string hashes = try Commands.Run("/usr/bin/sha256sum", names, root, 60000, token);
         string raw = work + "/source.hashes";
         try File.WriteBytesAtomic(raw, ByteBuffer.FromUtf8(hashes), 1048576, token);
+
         string sizes = work + "/source.sizes";
         try File.WriteBytesAtomic(sizes, ByteBuffer.FromUtf8(listing), 1048576, token);
+
         string projection = "{path:.[2],bytes:(.[1]|tonumber),sha256:$hash[$i][:64]}";
         string canonical = "split(\"\\n\")[:-1] as $hash | ($files | split(\"\\n\")[:-1]) as $rows | " +
             "[range(0;$rows|length) as $i | ($rows[$i]|split(\"\\t\")) | " +
@@ -52,6 +61,7 @@ public Class SdkSource {
         string sorted = try Commands.Run("/usr/bin/jq", ["-RsaScj", "--rawfile", "files", sizes, canonical, raw], "/", 30000, token);
         string fingerprint = work + "/source.fingerprint";
         try File.WriteBytesAtomic(fingerprint, ByteBuffer.FromUtf8(sorted), 1048576, token);
+
         return Host.Digest(fingerprint, token);
     }
 }

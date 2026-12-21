@@ -46,18 +46,24 @@ public Class BrowserLock {
         var parts = Format.Fields(value, ".");
         if (parts.Count < 2 || parts.Count > 4)
             return false;
+
         foreach (string part in parts) {
             if (part == "")
                 return false;
+
             for (int i = 0; i < string.Utf8Length(part); i = i + 1) {
                 int code = string.ByteAtOr(part, i, 0);
                 if (code < 48 || code > 57)
                     return false;
             }
         }
+
         return true;
     }
 
+    /// <summary>Read the supported browser target matrix from the lock.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Matrix(string path, CancellationToken token) {
         // Streaming paths include an end event for every non-empty object or array.
         // Check them before a normal object projection can collapse duplicate keys.
@@ -93,9 +99,12 @@ public Class BrowserLock {
                 !Pin(entry.FileManifest, stem + ".files.json", 4194304))
                 return Result<void,string>.Failure("browser.invalid_pin " + target);
         }
+
         return Result<void,string>.Success();
     }
 
+    /// <summary>Identify the browser dependency source required by the SDK.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Source(CancellationToken token) {
         string root = try Session.Get("GITHUB_WORKSPACE", token);
         if (!string.StartsWith(root, "/"))
@@ -103,6 +112,9 @@ public Class BrowserLock {
         return Select(root, token);
     }
 
+    /// <summary>Select the browser dependency for the current target.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Select(string root, CancellationToken token) {
         string source = root + "/" + Candidate;
         if (try Size(source, token) == -1)
@@ -110,6 +122,10 @@ public Class BrowserLock {
         return Result<string,string>.Success(source);
     }
 
+    /// <summary>Verify the acquired browser files against their metadata.</summary>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="metadata">Reviewed browser dependency metadata.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Verify(string work, string metadata, CancellationToken token) {
         string source = try Source(token);
         int size = try Size(source, token);
