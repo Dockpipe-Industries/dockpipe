@@ -26,6 +26,7 @@ public Class ElfSections {
                 return Result<int,string>.Failure("elf.range_limit");
             value = value * 16 + try Digit(field, i);
         }
+
         return Result<int,string>.Success(value);
     }
 
@@ -33,7 +34,9 @@ public Class ElfSections {
     private static Result<string,string> Decimal(string hex) {
         if (string.Utf8Length(hex) > 16)
             return Result<string,string>.Failure("elf.address_limit");
+
         string value = "0";
+
         for (int i = 0; i < string.Utf8Length(hex); i = i + 1) {
             int carry = try Digit(hex, i);
             string digits = "";
@@ -46,10 +49,16 @@ public Class ElfSections {
                 digits = string.FromInt(carry) + digits;
             value = digits;
         }
+
         return Result<string,string>.Success(value);
     }
 
-    private static Result<void,string> Feed(string path, int offset, int size, int ticket, CancellationToken token) {
+    /// <summary>Stream section bytes into the digest without loading the entire binary.</summary>
+    private static Result<void,string> Feed(string path,
+        int offset,
+        int size,
+        int ticket,
+        CancellationToken token) {
         while (size > 0) {
             int count = size;
             if (count > 1048576)
@@ -63,10 +72,15 @@ public Class ElfSections {
             offset = offset + block.Length;
             size = size - block.Length;
         }
+
         return Result<void,string>.Success();
     }
 
-    private static Result<string,string> Digest(string path, int offset, int size, int length, CancellationToken token) {
+    private static Result<string,string> Digest(string path,
+        int offset,
+        int size,
+        int length,
+        CancellationToken token) {
         if (offset > length || size > length - offset)
             return Result<string,string>.Failure("elf.truncated_section");
 
@@ -76,6 +90,7 @@ public Class ElfSections {
         var finish = NativePacket(opened.scalar, ByteBuffer.Empty());
         var closed = Native.Call("digest_finish", finish, 32, CancellationToken.None);
         try fed;
+
         var digest = try ArchiveIO.Require(closed, "section_finish");
         if (digest.bytes.Length != 32)
             return Result<string,string>.Failure("elf.digest_length");
@@ -86,14 +101,19 @@ public Class ElfSections {
             int value = int.FromUInt32(octet);
             hash = hash + string.Utf8Slice(alphabet, value / 16, 1) + string.Utf8Slice(alphabet, value % 16, 1);
         }
+
         return Result<string,string>.Success("\"" + hash + "\"");
     }
 
+    /// <summary>Decode the ELF section table within the file bounds.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Read(string path, CancellationToken token) {
         int length = try ArchiveIO.Size(path, 2147483647, token);
         string listing = try ElfArtifacts.Tool("readelf", ["--wide", "--sections", path], token);
         var rows = Format.Fields(listing, "\n");
         string names = "\n";
+
         foreach (string line in rows) {
             int bracket = string.Utf8IndexOf(line, "]", 0);
             if (bracket < 0 || string.Utf8IndexOf(line, "[", 0) < 0 || string.Utf8IndexOf(line, "[Nr]", 0) >= 0)
@@ -102,6 +122,7 @@ public Class ElfSections {
             var fields = List<string>.Empty();
             string body = string.Utf8Slice(line, bracket + 1, string.Utf8Length(line) - bracket - 1);
             var words = Format.Fields(body, " ");
+
             foreach (string word in words) {
                 if (word != "")
                     fields.Add(word);

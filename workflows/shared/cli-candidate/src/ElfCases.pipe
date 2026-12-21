@@ -5,6 +5,9 @@ import PipeLang.Packages;
 
 /// <summary>Exercise the same digest-pinned executable that ships in the Launcher SDK.</summary>
 public Class ElfCases {
+    /// <summary>Verify ELF artifact handling against the test fixtures.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(string root, CancellationToken token) {
         string tool = try Session.Get("CLI_ELFARTIFACTS_BIN", token);
         try PublicationDriver.Verify(tool, try Session.Get("CLI_ELFARTIFACTS_SHA256", token), token);
@@ -17,6 +20,7 @@ public Class ElfCases {
         try Host.Write(source, "int api_add(int x) { return x + 7; }\nint api_other(void) { return 3; }\n", token);
         try Host.Write(allowed, "api_other\napi_add\n", token);
         try Commands.Execute("cc", ["-shared", "-fPIC", "-g", "-O2", "-Wl,--build-id", source, "-o", input], token);
+
         string original = try Host.Digest(input, token);
 
         var leaked = Commands.Run(tool, ["audit-public", input, allowed], root, 60000, token);
@@ -38,7 +42,9 @@ public Class ElfCases {
         try Host.Write(allowed, "api_add\n", token);
         var extra = Commands.Run(tool, ["audit", runtime, allowed], root, 60000, token);
         try Host.Write(allowed, "api_add\napi_other\napi_add\n", token);
+
         var duplicate = Commands.Run(tool, ["audit", runtime, allowed], root, 60000, token);
+
         return Contracts.Check(extra.IsFailure && duplicate.IsFailure, "ELF export allowlist is exact and unique", token);
     }
 }

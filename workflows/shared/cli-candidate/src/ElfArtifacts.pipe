@@ -11,19 +11,29 @@ public Class ElfArtifacts {
     public string fingerprint = "";
     public ElfSections sections;
 
+    /// <summary>Initialize the ELF artifact processor.</summary>
     public ElfArtifacts() {
         sections = new ElfSections();
     }
 
+    /// <summary>Invoke the selected ELF inspection or packaging tool.</summary>
+    /// <param name="tool">Executable selected by the workflow.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<string,string> Tool(string tool, Array<string> args, CancellationToken token) {
         var command = Array<string>.Create(args.Count + 2, "");
         command.Set(0, "LC_ALL=C");
         command.Set(1, "/usr/bin/" + tool);
+
         for (int i = 0; i < args.Count; i = i + 1)
             command.Set(i + 2, args.At(i));
         return Commands.Run("/usr/bin/env", command, "/", 60000, token);
     }
 
+    /// <summary>Escape a value for the artifact report.</summary>
+    /// <param name="value">Value supplied by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>A JSON string literal.</returns>
     public static Result<string,string> Quote(string value, CancellationToken token) {
         var reader = Json.CreateReader();
         var output = Json.CreateValueOutput(reader, 65536);
@@ -43,17 +53,21 @@ public Class ElfArtifacts {
         int first = string.Utf8IndexOf(notes, marker, 0);
         if (first < 0 || string.Utf8IndexOf(notes, marker, first + 1) >= 0)
             return Result<string,string>.Failure("elf.expected_one_build_id");
+
         int start = first + string.Utf8Length(marker);
         int end = string.Utf8IndexOf(notes, "\n", start);
         if (end <= start)
             return Result<string,string>.Failure("elf.invalid_build_id");
+
         string id = string.Utf8Slice(notes, start, end - start);
         if (!Format.LowerHex(id, end - start))
             return Result<string,string>.Failure("elf.invalid_build_id");
         return Result<string,string>.Success(id);
     }
 
-    private static Result<string,string> Exports(string binary, string allowlist, CancellationToken token) {
+    private static Result<string,string> Exports(string binary,
+        string allowlist,
+        CancellationToken token) {
         string expected = try Tool("sort", ["--", allowlist], token);
         string actual = try Tool("nm", ["--dynamic", "--defined-only", "--format=posix", binary], token);
         var lines = Format.Fields(actual, "\n");
@@ -61,14 +75,17 @@ public Class ElfArtifacts {
         string prior = "";
         var reader = Json.CreateReader();
         var output = Json.CreateValueOutput(reader, 1048576);
+
         try {
             try output.BeginArray();
             foreach (string line in lines) {
                 if (line == "")
                     continue;
+
                 int space = string.Utf8IndexOf(line, " ", 0);
                 if (space < 1)
                     return Result<string,string>.Failure("elf.invalid_export");
+
                 string name = string.Utf8Slice(line, 0, space);
                 if (name == prior)
                     return Result<string,string>.Failure("elf.duplicate_export");
@@ -79,8 +96,11 @@ public Class ElfArtifacts {
             }
             if (names.DecodeUtf8() != expected)
                 return Result<string,string>.Failure("elf.export_allowlist");
+
             try output.EndArray();
+
             var bytes = try output.Finish(token);
+
             return Result<string,string>.Success(bytes.DecodeUtf8());
         } finally {
             Json.ReleaseValueOutput(output);
@@ -88,15 +108,22 @@ public Class ElfArtifacts {
         }
     }
 
+    /// <summary>Validate the binary against the expected ELF exports.</summary>
     private Result<void,string> Audit(string path, string allowlist, CancellationToken token) {
         fingerprint = try PublicationDriver.Digest(path, token);
         symbols = try Exports(path, allowlist, token);
         identity = try BuildId(path, token);
         try sections.Read(path, token);
+
         return PublicationDriver.Verify(path, fingerprint, token);
     }
 
-    private Result<void,string> Separate(string binary, string allowlist, string runtime, string debug, CancellationToken token) {
+    /// <summary>Split debug information from the staged runtime binary.</summary>
+    private Result<void,string> Separate(string binary,
+        string allowlist,
+        string runtime,
+        string debug,
+        CancellationToken token) {
         string kept = try Tool("objcopy", ["--only-keep-debug", binary, debug], token);
         if (try BuildId(debug, token) != identity)
             return Result<void,string>.Failure("elf.debug_id_changed");
@@ -114,13 +141,19 @@ public Class ElfArtifacts {
         return PublicationDriver.Verify(binary, fingerprint, token);
     }
 
+    /// <summary>Prepare staged copies before separating runtime and debug data.</summary>
     private static Result<string,string> Stage(string path, CancellationToken token) {
         string parent = Commands.Line(try Tool("dirname", ["--", path], token));
         try Commands.Execute("mkdir", ["-p", "--", parent], token);
         return Result<string,string>.Success(Commands.Line(try Tool("mktemp", ["-d", parent + "/.elf.XXXXXXXX"], token)));
     }
 
-    private Result<void,string> Split(string binary, string allowlist, string runtime, string debug, CancellationToken token) {
+    /// <summary>Stage the runtime and debug outputs and verify their association.</summary>
+    private Result<void,string> Split(string binary,
+        string allowlist,
+        string runtime,
+        string debug,
+        CancellationToken token) {
         if (!sections.diagnostics)
             return Result<void,string>.Failure("elf.debug_information_required");
         if (runtime == debug)
@@ -136,11 +169,13 @@ public Class ElfArtifacts {
                 try Commands.Execute("chmod", ["600", privateFile], token);
                 // No replacement, including dangling symlinks. Keep diagnostics private on failure.
                 try Commands.Execute("ln", ["-T", privateFile, debug], token);
+
                 var installed = Commands.Execute("ln", ["-T", staged, runtime], token);
                 if (!installed.IsSuccess) {
                     var removed = Commands.Execute("unlink", [debug], CancellationToken.None);
                     return installed;
                 }
+
                 return Result<void,string>.Success();
             } finally {
                 var cleanDebug = Commands.Execute("rm", ["-rf", "--", debugDir], CancellationToken.None);
@@ -150,9 +185,13 @@ public Class ElfArtifacts {
         }
     }
 
+    /// <summary>Dispatch ELF inspection, staging or debug symbol separation.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
         if (!((args.Count == 3 && (args.At(0) == "audit" || args.At(0) == "audit-public")) || (args.Count == 5 && args.At(0) == "split")))
             return Result<void,string>.Failure("usage: audit|audit-public BINARY EXPORTS | split BINARY EXPORTS RUNTIME DEBUG");
+
         for (int i = 1; i < args.Count; i = i + 1) {
             string path = args.At(i);
             if (!string.StartsWith(path, "/") || string.Utf8IndexOf(path, "\n", 0) >= 0)
@@ -163,11 +202,13 @@ public Class ElfArtifacts {
         try audit.Audit(args.At(1), args.At(2), token);
         if (args.At(0) == "audit-public" && audit.sections.privateSymbols)
             return Result<void,string>.Failure("elf.private_symbols");
+
         string prefix = "{\"build_id\":\"" + audit.identity + "\",\"exports\":" + audit.symbols;
         if (args.At(0) == "split") {
             try audit.Split(args.At(1), args.At(2), args.At(3), args.At(4), token);
             return Session.Print(prefix + ",\"allocated_sections_unchanged\":true}\n", token);
         }
+
         return Session.Print(prefix + ",\"sections\":{" + audit.sections.report + "}}\n", token);
     }
 }

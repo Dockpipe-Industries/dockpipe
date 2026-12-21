@@ -117,6 +117,7 @@ public Class SdkBuilder {
             "dockpipe-workspace-reader", "dockpipe-terminal-host", "--parallel", jobs], 1800000, token);
         try Invoke([cmake, "--install", build, "--component", "LauncherSDK"], 120000, token);
         try Commands.Execute("mv", [install, prefix], token);
+
         string installed = prefix + "/share/DockPipeLauncherSDK/tools/elf-artifacts";
         try PublicationDriver.Verify(installed, pin, token);
         try Commands.Execute("test", ["-x", installed], token);
