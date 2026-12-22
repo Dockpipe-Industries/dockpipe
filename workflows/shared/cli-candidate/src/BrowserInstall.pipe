@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Recheck the admitted Browser SDK prefix before and after compiling the Launcher.</summary>
+public Class BrowserInstall {
+    public const string RequiredChecks = "([\"sdk-component-install\",\"focused-browser-tests\"," +
+        "\"relocated-external-consumer-compile-link-run\"] - .) == []";
+    public const string RequiredPaths = "([\"include/SpatialWeb/Browser/BrowserWidget.h\"," +
+        "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfig.cmake\"," +
+        "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfigVersion.cmake\"," +
+        "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserTargets.cmake\"] - .) == []";
+
+    private static Result<string,string> Sidecar(string root,
+        string pinPath,
+        string key,
+        CancellationToken token) {
+        string item = ".platforms[\"linux-amd64\"]." + key;
+        string path = root + "/" + Commands.Line(try Host.Execute("jq", ["-r", item + ".name", pinPath], token));
+        int size = try Commands.BoundedSize(path, 4194304, token);
+        string pin = Commands.Line(try Host.Execute("jq", ["-r", item + " | (.size_bytes|tostring)+\":\"+.sha256", pinPath], token));
+        if (pin != string.FromInt(size) + ":" + try Host.Digest(path, token))
+            return Result<string,string>.Failure("sdk.browser_sidecar");
+        return Result<string,string>.Success(path);
+    }
+
+    /// <summary>Compare the installed browser inputs with their reviewed lock.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="pinPath">Path to the reviewed dependency lock.</param>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Verify(string root,
+        string pinPath,
+        string work,
+        CancellationToken token) {
+        int length = try Commands.BoundedSize(pinPath, 4194304, token);
+        try BrowserLock.Matrix(pinPath, token);
+        try Commands.Execute("jq", ["-e", ".release == {repository:.source_repository," +
+            "tag:(\"browser-sdk-\"+.version+\"-staging.\"+.source_sha)}", pinPath], token);
+        if (try Host.Execute("find", [root, "!", "-type", "f", "!", "-type", "d", "-print", "-quit"], token) != "")
+            return Result<string,string>.Failure("sdk.browser_nonregular");
+        if (try Commands.BoundedSize(root + "/consumer-lock.json", 4194304, token) != length)
+            return Result<string,string>.Failure("sdk.browser_lock_size");
+
+        try Commands.Execute("cmp", ["--", pinPath, root + "/consumer-lock.json"], token);
+
+        string receipt = root + "/consumer-receipt.json";
+        int receiptSize = try Commands.BoundedSize(receipt, 4194304, token);
+        string unique = "[inputs | if length == 1 then .[0][:-1] else .[0] end] | length == (unique|length)";
+        try Commands.Execute("jq", ["-ne", "--stream", unique, receipt], token);
+
+        string metadata = try Sidecar(root, pinPath, "metadata", token);
+        string inventory = try Sidecar(root, pinPath, "file_manifest", token);
+        try Commands.Execute("jq", ["-ne", "--stream", unique, metadata], token);
+        try Commands.Execute("jq", ["-ne", "--stream", unique, inventory], token);
+
+        string browser = work + "/dependency.json";
+        string selected = try Host.Execute("jq", ["-c", "del(.platforms)+.platforms[\"linux-amd64\"]+{platform:\"linux-amd64\"}", pinPath], token);
+        try Host.Write(browser, selected, token);
+
+        string metadataPolicy = "$dep[0] as $d | . as $m | ($d | {schema,product,version,source_repository,source_sha,platform," +
+            "qt_version,compiler,source_state:\"committed-snapshot\",runtime_bundled:false,abi:{cxx_standard:17}," +
+            "archive:.artifact,file_manifest:(.file_manifest|{name,sha256}),msvc_runtime:.msvc_runtime}) | " +
+            "to_entries | all(.[]; $m[.key]==.value) and ($m.checks|type==\"array\" and all(.[]; type==\"string\") and " +
+            RequiredChecks + ")";
+        try Commands.Execute("jq", ["-e", "--slurpfile", "dep", browser, metadataPolicy, metadata], token);
+
+        string receiptPolicy = "$dep[0] as $d | $files[0].files as $f | . as $r | " +
+            "($d | {schema,product,version,selected_platform:.platform,identity:{compiler,qt_version,release,source_repository,source_sha}," +
+            "lock_sha256:$hash,pins:{artifact,metadata,file_manifest},attestations_verified:true,runtime_bundled:false," +
+            "files:($f|length),installed_bytes:($f|map(.bytes)|add)}) | to_entries | all(.[]; $r[.key]==.value)";
+        try Commands.Execute("jq", ["-e", "--slurpfile", "dep", browser, "--slurpfile", "files", inventory,
+            "--arg", "hash", try Host.Digest(pinPath, token), receiptPolicy, receipt], token);
+
+        string policy = ".schema==1 and .artifact_class==\"sdk\" and (.files|type==\"array\" and length>0 and " +
+            "length<=10000 and (map(.bytes)|add)<=536870912 and (map(.path|ascii_downcase)|unique|length)==length and " +
+            "all(.[]; keys==[\"bytes\",\"path\",\"sha256\"] and (.path|length<=1024 and test(\"^[A-Za-z0-9_+./@ -]+$\") and " +
+            "(split(\"/\")|all(.[]; length>0 and length<=255 and (test(\"[. ]$|^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.]|$)|" +
+            "^(qt6|qtwebengine|spatialwebprojection|spatialpipe|forgepipe|libqt6)|^qt.*[.]framework$|^(plugins|qml)$\";\"i\")|not))))) " +
+            "and (map(.path)|" + RequiredPaths + "))";
+        try Commands.Execute("jq", ["-e", policy, inventory], token);
+
+        var names = try SdkArchive.Names(root, false, token);
+        string entries = try Commands.Run("/usr/bin/jq", ["-r", ".files|sort_by(.path)[]|[.path,.bytes,.sha256]|@tsv", inventory], "/", 30000, token);
+        var lines = Format.Fields(Commands.Line(entries), "\n");
+        if (names.Count != lines.Count + 4)
+            return Result<string,string>.Failure("sdk.browser_inventory");
+
+        int index = 0;
+
+        foreach (string name in names) {
+            string path = root + "/" + name;
+            if (path == metadata || path == inventory || path == receipt || name == "consumer-lock.json")
+                continue;
+
+            string size = Commands.Line(try Host.Execute("stat", ["--format=%s", path], token));
+            if (index >= lines.Count || lines.At(index) != name + "\t" + size + "\t" + try Host.Digest(path, token))
+                return Result<string,string>.Failure("sdk.browser_payload " + name);
+            index = index + 1;
+        }
+
+        return Result<string,string>.Success(selected);
+    }
+
+    /// <summary>Select the compiler input for the requested browser dependency.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="dependency">Selected browser dependency.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Compiler(string build, string dependency, CancellationToken token) {
+        string paths = try Host.Execute("find", [build + "/CMakeFiles", "-mindepth", "2", "-maxdepth", "2",
+            "-type", "f", "-name", "CMakeCXXCompiler.cmake"], token);
+        var files = Format.Fields(Commands.Line(paths), "\n");
+        if (paths == "" || files.Count != 1)
+            return Result<void,string>.Failure("sdk.ambiguous_compiler");
+
+        string expected = try Host.Execute("jq", ["-r", ".compiler | \"set(CMAKE_CXX_COMPILER_ID \\\"\\(.id)\\\")\", " +
+            "\"set(CMAKE_CXX_COMPILER_VERSION \\\"\\(.version)\\\")\"", dependency], token);
+        string actual = try Host.Execute("grep", ["-E", "^set\\(CMAKE_CXX_COMPILER_(ID|VERSION) ", files.At(0)], token);
+        if (actual != expected)
+            return Result<void,string>.Failure("sdk.compiler_abi_mismatch");
+        return Result<void,string>.Success();
+    }
+}

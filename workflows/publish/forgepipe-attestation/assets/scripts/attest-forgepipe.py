@@ -3,15 +3,14 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
-import sys
+import subprocess
 import tarfile
 import urllib.parse
 import urllib.request
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[5] / 'workflows/shared/lib'))
-from elf_artifacts import audit
 
 
 HEADERS = {
@@ -103,12 +102,18 @@ def verify_archive(path, output, expected_exports):
         raise ValueError("SDK library aliases must contain identical regular-file bytes")
     binary = output / "audited-engine.so"
     binary.write_bytes(binary_payload)
-    receipt = audit(binary, expected_exports)
-    if any(name.startswith((".debug", ".zdebug"))
-            or name in {".symtab", ".gnu_debugdata", ".gdb_index"}
-            for name in receipt["sections"]):
+    tool = Path(os.environ["CLI_ELFARTIFACTS_BIN"])
+    if not tool.is_absolute() or hashlib.sha256(tool.read_bytes()).hexdigest() != os.environ["CLI_ELFARTIFACTS_SHA256"]:
+        raise ValueError("Invalid ELF audit tool identity")
+    allowlist = output / "approved-exports.txt"
+    allowlist.write_text("".join(name + "\n" for name in expected_exports))
+    result = subprocess.run([tool, "audit-public", binary.absolute(), allowlist.absolute()],
+                            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin", "PIPELANG_APPLICATION_STEPS": "33554432"},
+                            check=False, capture_output=True, timeout=240)
+    if result.returncode and result.stderr.strip() == b"elf.private_symbols":
         raise ValueError("Public SDK contains private symbols or debug information")
-    return receipt
+    result.check_returncode()
+    return json.loads(result.stdout)
 
 
 def prepare(lock_path, exports_path, output, tag):

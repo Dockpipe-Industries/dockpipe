@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Holds either a validated response borrowed from the open document or an API error.</summary>
+public Record WorkflowReply {
+    public JsonNode? Body;
+    public string Text;
+}

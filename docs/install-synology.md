@@ -52,6 +52,15 @@ container removal in either case; hardware cleanup acceptance remains pending. N
 `/var/packages/dockpipe-desktop/target/bin/dockpipe`; the GUI uses its own matching
 CLI inside the managed application environment.
 
+### Receive work inside the combined desktop
+
+Pair the browser desktop, then select **Start work service**. The combined
+package session resumes the default desktop worker on subsequent starts.
+Closing and reopening the Dockpipe window does not start another worker.
+If an upgrade changes the CLI, review **Update worker service** before
+resuming work. Jobs run inside the desktop container with its existing mounts.
+The native DSM CLI has a separate identity.
+
 The installation/startup flow must still be qualified on actual DSM hardware.
 Local container tests do not establish Synology package-framework acceptance.
 
@@ -236,8 +245,9 @@ broker computer, then run the worker in the foreground on the NAS:
 
 Keep pairing and execution under the same NAS account so they use the same
 identity and home directory. The connection ends when the worker process exits.
-The SPK does not start a worker automatically. Do not use `remote service` on DSM:
-the current Linux service installer expects a user systemd service. DSM service
+The native DSM CLI does not start a worker automatically. Do not use
+`remote service` on the DSM host. The Linux user service and desktop
+startup options do not manage a native DSM package service. DSM service
 integration requires separate qualification. Remote control does not forward the
 native Qt application into DSM; the GUI remains on the operator's computer.
 
@@ -261,6 +271,10 @@ Record the model, CPU, DSM version and exact release checksum. Test:
    Open navigation, direct GUI launch, Package Center start/stop and startup after
    reboot. Verify unavailable/unauthenticated service status, then upgrade and
    reinstall with a copy of saved state. Confirm credentials/workspace are retained.
+8. Pair the combined desktop and start its work service. Verify one worker
+   reconnects with the same identity after Package Center restart and NAS reboot.
+   Run a job in the container, remove the registration, then restart the package
+   and verify the worker stays offline.
 
 Package Center manages package files. CLI-only state belongs to the account that
 ran Dockpipe; combined-edition private settings and GUI workspace use the package's

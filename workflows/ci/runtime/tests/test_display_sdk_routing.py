@@ -39,4 +39,10 @@ class DisplaySDKRoutingTests(unittest.TestCase):
         publish = self.jobs["publish"]
         self.assertEqual(publish["if"], "github.event_name == 'push' && github.ref == 'refs/heads/dev'")
         self.assertEqual(publish["needs"], "build")
+        self.assertEqual(self.jobs["build"]["needs"], "publication-contracts")
+        self.assertNotIn("package", self.jobs)
+        self.assertNotIn("package-intel", self.jobs)
+        upload = self.jobs["build"]["steps"][-1]["with"]
+        self.assertEqual(upload["name"], "display-sdk-${{ matrix.platform }}")
+        self.assertTrue(upload["path"].endswith("/display-sdk/"))
         self.assertEqual(set(publish["strategy"]["matrix"]["platform"]), expected)

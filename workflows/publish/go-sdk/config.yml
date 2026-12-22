@@ -1,6 +1,8 @@
 name: publish-go-sdk
-description: Verify and publish the exact committed Go SDK as an immutable source candidate.
+description: Verify and reconcile the immutable go-sdk prerelease.
+platforms: [deb]
 docker_preflight: false
+vault: none
 steps:
   - id: publish
     kind: host
@@ -8,4 +10,10 @@ steps:
     scopes:
       source: repo
       artifacts: artifacts
-    cmd: python3 workflows/shared/run.py python3 workflows/publish/go-sdk/assets/scripts/publish.py
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_PUBLISHER_BIN
+      sha256_env: CLI_PUBLISHER_SHA256
+      args: [go-sdk]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

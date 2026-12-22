@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Keep build process output bounded and preserve cancellation.</summary>
+public Class Commands {
+    private static string Diagnostic(ByteBuffer bytes, bool truncated) {
+        if (bytes.Length > 4096)
+            return bytes.Slice(0, 4096).DecodeUtf8() + "\n[truncated after 4096 bytes]";
+        if (truncated)
+            return bytes.DecodeUtf8() + "\n[truncated after 4096 bytes]";
+        return bytes.DecodeUtf8();
+    }
+
+    /// <summary>Run a tool in the selected directory with bounded output and a deadline.</summary>
+    /// <param name="program">Executable to run.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="timeout">Maximum process duration in milliseconds.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The captured output or a process failure.</returns>
+    public static Result<string,string> Run(string program,
+        Array<string> args,
+        string root,
+        int timeout,
+        CancellationToken token) {
+        var child = Process.Run(program, args, root, timeout, 1048576, 4096, token);
+        if (child.outcome == ProcessOutcome.Cancelled)
+            return Result<string,string>.Cancelled("candidate.cancelled");
+        if (child.outcome != ProcessOutcome.Exited || child.exitCode != 0 || child.cleanupError != 0)
+            return Result<string,string>.Failure(program + " failed with exit " + string.FromInt(child.exitCode) +
+                " system " + string.FromInt(child.systemError) + " cleanup " + string.FromInt(child.cleanupError) +
+                "\n" + Diagnostic(child.stdout, child.stdoutTruncated) + "\n" + Diagnostic(child.stderr, child.stderrTruncated));
+        if (child.stdoutTruncated)
+            return Result<string,string>.Failure("candidate.metadata_too_large");
+        return Result<string,string>.Success(child.stdout.DecodeUtf8());
+    }
+
+    /// <summary>Invoke the tool with the standard command limits.</summary>
+    /// <param name="program">Executable to run.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Execute(string program,
+        Array<string> args,
+        CancellationToken token) {
+        string output = try Run("/usr/bin/" + program, args, "/", 300000, token);
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Normalize a single line of command output.</summary>
+    /// <param name="value">Value supplied by the caller.</param>
+    public static string Line(string value) {
+        int length = string.Utf8Length(value);
+        if (length > 0 && string.ByteAtOr(value, length - 1, -1) == 10)
+            return string.Utf8Slice(value, 0, length - 1);
+        return value;
+    }
+
+    /// <summary>Inspect the artifact size before consuming its bytes.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The observed file length.</returns>
+    public static Result<int,string> Size(string path, CancellationToken token) {
+        return BoundedSize(path, 67108864, token);
+    }
+
+    /// <summary>Reject an artifact that exceeds the requested byte limit.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="maximum">Inclusive upper bound.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The admitted file length.</returns>
+    public static Result<int,string> BoundedSize(string path, int maximum, CancellationToken token) {
+        string stat = try Host.Execute("stat", ["--format=%f:%s", "--", path], token);
+        var fields = Format.Fields(Line(stat), ":");
+        if (fields.Count != 2 || !string.StartsWith(fields.At(0), "8"))
+            return Result<int,string>.Failure("candidate.regular_file_required");
+
+        string value = fields.At(1);
+        int size = 0;
+
+        for (int i = 0; i < string.Utf8Length(value); i = i + 1) {
+            int digit = string.ByteAtOr(value, i, -1) - 48;
+            if (digit < 0 || digit > 9 || size > maximum / 10)
+                return Result<int,string>.Failure("candidate.invalid_size");
+            size = size * 10 + digit;
+        }
+        if (size <= 0 || size > maximum)
+            return Result<int,string>.Failure("candidate.invalid_size");
+        return Result<int,string>.Success(size);
+    }
+}

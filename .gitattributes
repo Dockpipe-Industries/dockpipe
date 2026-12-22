@@ -3,3 +3,7 @@
 
 # The embedded PipeLang SDK descriptor pins the exact source bytes.
 /src/lib/sdkassets/pipelang/src/**/*.pipe text eol=lf
+release/r2bulk-candidates/*/*-public.pem text eol=lf
+release/r2bulk-candidates/*/*.json text eol=lf
+workflows/publish/r2/assets/publisher/src/*.pipe text eol=lf
+release/r2bulk.lock.json text eol=lf

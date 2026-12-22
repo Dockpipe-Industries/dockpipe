@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi.SnapshotTests;
+
+import DockPipe.WorkflowApi;
+import PipeLang.Json;
+
+/// <summary>Checks the runtime feature probes with a real caller and an independent runtime.</summary>
+public Class Entry {
+    /// <summary>Writes the advertised route flags only after complete capability discovery.</summary>
+    /// <param name="arguments">Runtime origin, caller file and flag output path.</param>
+    /// <param name="token">Cancels all requests or file operations.</param>
+    /// <returns>The number of enabled capabilities or a failed discovery outcome.</returns>
+    public static async Task<Result<int,string>> Run(Array<string> arguments,
+        CancellationToken token) {
+        var caller = try File.ReadBytes(arguments.At(1), 4096, token);
+        var reader = Json.CreateReader();
+        try {
+            int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = 262144 });
+            try {
+                var output = Json.CreateValueOutput(reader, 262144);
+                try {
+                    var client = new WorkflowClient(reader, output);
+                    var observations = try await client.SnapshotAsync(arguments.At(0), "v1", caller, document, 262144, token);
+                    string flags = Flag(observations.Commands) + Flag(observations.EnvironmentApply);
+                    try File.WriteBytesAtomic(arguments.At(2), ByteBuffer.FromUtf8(flags), 2, token);
+                    return Result<int,string>.Success(observations.Capabilities.Count);
+                } finally {
+                    Json.ReleaseValueOutput(output);
+                }
+            } finally {
+                var closed = reader.CloseDocument(document);
+                if (!closed.IsSuccess)
+                    throw Error(closed.Error);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
+        }
+    }
+
+    private static string Flag(bool? observed) {
+        if (!observed.HasValue)
+            return "?";
+        if (observed.Value)
+            return "1";
+
+        return "0";
+    }
+}

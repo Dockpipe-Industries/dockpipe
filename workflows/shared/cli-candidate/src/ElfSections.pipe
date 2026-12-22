@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Native;
+import PipeLang.Packages;
+
+public Record ElfSection {
+    public string name;
+    public string kind;
+    public string address;
+    public string size;
+    public string flags;
+    public string hash;
+}
+
+/// <summary>Read the allocated byte ranges described by GNU readelf, including zero-length ranges.</summary>
+public Class ElfSections {
+    public List<ElfSection> rows = List<ElfSection>.Empty();
+    public string allocated = "";
+    public bool diagnostics = false;
+    public bool privateSymbols = false;
+
+    private static Result<int,string> Digit(string field, int index) {
+        int digit = string.Utf8IndexOf("0123456789abcdef", string.Utf8Slice(field, index, 1), 0);
+        if (digit < 0)
+            return Result<int,string>.Failure("elf.invalid_hex");
+        return Result<int,string>.Success(digit);
+    }
+
+    private static Result<int,string> Range(string field) {
+        int value = 0;
+        for (int i = 0; i < string.Utf8Length(field); i = i + 1) {
+            if (value > 134217727)
+                return Result<int,string>.Failure("elf.range_limit");
+            value = value * 16 + try Digit(field, i);
+        }
+
+        return Result<int,string>.Success(value);
+    }
+
+    // ELF64 virtual addresses may exceed both the file size and PipeLang's signed int.
+    private static Result<string,string> Decimal(string hex) {
+        if (string.Utf8Length(hex) > 16)
+            return Result<string,string>.Failure("elf.address_limit");
+
+        string value = "0";
+
+        for (int i = 0; i < string.Utf8Length(hex); i = i + 1) {
+            int carry = try Digit(hex, i);
+            string digits = "";
+            for (int j = string.Utf8Length(value) - 1; j >= 0; j = j - 1) {
+                int next = (string.ByteAtOr(value, j, 0) - 48) * 16 + carry;
+                digits = string.FromInt(next % 10) + digits;
+                carry = next / 10;
+            }
+            if (carry > 0)
+                digits = string.FromInt(carry) + digits;
+            value = digits;
+        }
+
+        return Result<string,string>.Success(value);
+    }
+
+    /// <summary>Stream section bytes into the digest without loading the entire binary.</summary>
+    private static Result<void,string> Feed(string path,
+        int offset,
+        int size,
+        int ticket,
+        CancellationToken token) {
+        while (size > 0) {
+            int count = size;
+            if (count > 1048576)
+                count = 1048576;
+            var block = try ArchiveIO.Read(path, offset, count, token);
+            if (block.Length == 0)
+                return Result<void,string>.Failure("elf.truncated_section");
+
+            var packet = NativePacket(ticket, block);
+            var updated = try ArchiveIO.Require(Native.Call("digest_update", packet, 0, token), "section_hash");
+            offset = offset + block.Length;
+            size = size - block.Length;
+        }
+
+        return Result<void,string>.Success();
+    }
+
+    private static Result<string,string> Digest(string path,
+        int offset,
+        int size,
+        int length,
+        CancellationToken token) {
+        if (offset > length || size > length - offset)
+            return Result<string,string>.Failure("elf.truncated_section");
+
+        var start = NativePacket(0, ByteBuffer.Empty());
+        var opened = try ArchiveIO.Require(Native.Call("digest_begin", start, 0, token), "section_begin");
+        var fed = Feed(path, offset, size, opened.scalar, token);
+        var finish = NativePacket(opened.scalar, ByteBuffer.Empty());
+        var closed = Native.Call("digest_finish", finish, 32, CancellationToken.None);
+        try fed;
+
+        var digest = try ArchiveIO.Require(closed, "section_finish");
+        if (digest.bytes.Length != 32)
+            return Result<string,string>.Failure("elf.digest_length");
+
+        string alphabet = "0123456789abcdef";
+        string hash = "";
+        foreach (uint32 octet in digest.bytes) {
+            int value = int.FromUInt32(octet);
+            hash = hash + string.Utf8Slice(alphabet, value / 16, 1) + string.Utf8Slice(alphabet, value % 16, 1);
+        }
+
+        return Result<string,string>.Success(hash);
+    }
+
+    /// <summary>Decode the ELF section table within the file bounds.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Read(string path, CancellationToken token) {
+        int length = try ArchiveIO.Size(path, 2147483647, token);
+        string listing = try ElfArtifacts.Tool("readelf", ["--wide", "--sections", path], token);
+        var lines = Format.Fields(listing, "\n");
+        string names = "\n";
+
+        foreach (string line in lines) {
+            int bracket = string.Utf8IndexOf(line, "]", 0);
+            if (bracket < 0 || string.Utf8IndexOf(line, "[", 0) < 0 || string.Utf8IndexOf(line, "[Nr]", 0) >= 0)
+                continue;
+
+            var fields = List<string>.Empty();
+            string body = string.Utf8Slice(line, bracket + 1, string.Utf8Length(line) - bracket - 1);
+            var words = Format.Fields(body, " ");
+
+            foreach (string word in words) {
+                if (word != "")
+                    fields.Add(word);
+            }
+            if (fields.Count < 8 || fields.Count > 10)
+                return Result<void,string>.Failure("elf.malformed_section");
+
+            string name = fields.At(0);
+            if (string.Utf8IndexOf(names, "\n" + name + "\n", 0) >= 0)
+                return Result<void,string>.Failure("elf.duplicate_section");
+            names = names + name + "\n";
+            string kind = fields.At(1);
+            // Keep the original wide-table receipt, including the link column for blank flags.
+            string flags = fields.At(6);
+            string address = try Decimal(fields.At(2));
+            string size = try Decimal(fields.At(4));
+            string hash = "";
+            bool loaded = string.Utf8IndexOf(flags, "A", 0) >= 0;
+            if (loaded && kind != "NOBITS")
+                hash = try Digest(path, try Range(fields.At(3)), try Range(fields.At(4)), length, token);
+
+            if (string.StartsWith(name, ".debug_info") || string.StartsWith(name, ".zdebug_info"))
+                diagnostics = true;
+            if (string.StartsWith(name, ".debug") || string.StartsWith(name, ".zdebug") ||
+                name == ".symtab" || name == ".gnu_debugdata" || name == ".gdb_index")
+                privateSymbols = true;
+
+            rows.Add(ElfSection(name, kind, address, size, flags, hash));
+            if (loaded)
+                allocated = allocated + name + " " + kind + " " + address + " " + size + " " + flags + " " + hash + "\n";
+        }
+        if (string.Utf8IndexOf(names, "\n.text\n", 0) < 0)
+            return Result<void,string>.Failure("elf.missing_text");
+        return Result<void,string>.Success();
+    }
+}

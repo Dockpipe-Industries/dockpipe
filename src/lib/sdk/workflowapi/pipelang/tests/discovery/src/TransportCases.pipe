@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+module Discovery;
+
+import DockPipe.WorkflowApi;
+import PipeLang.Json;
+import PipeLang.Networking;
+
+/// <summary>Checks SDK outcomes against a loopback PipeServe client fixture without retaining sockets.</summary>
+public Class TransportCases {
+    private JsonReader reader;
+    private WorkflowClient client;
+
+    private TransportCases(JsonReader reader, JsonValueOutput output) {
+        this.reader = reader;
+        this.client = new WorkflowClient(reader, output);
+    }
+
+    /// <summary>Uses the native cancellation entry point and reads the loopback origin from the private fixture directory.</summary>
+    /// <param name="token">Signals cancellation while the loopback response is stalled.</param>
+    /// <returns>The result of checking cancellation and connection cleanup.</returns>
+    public static async Task<Result<int,string>> RunCancelled(CancellationToken token) {
+        var origin = try File.ReadBytes("origin", 32, token);
+        var result = await Run([origin.DecodeUtf8(), "cancel"], token);
+        return result;
+    }
+
+    /// <summary>Tests a stalled response, an oversized body or an unavailable capability endpoint.</summary>
+    /// <param name="arguments">Fixture origin and scenario selected by the driver.</param>
+    /// <param name="token">The driver signals cancellation only after the stalled body has arrived.</param>
+    public static async Task<Result<int,string>> Run(Array<string> arguments,
+        CancellationToken token) {
+        if (arguments.Length != 2)
+            return Result<int,string>.Failure("Expected loopback origin and transport scenario");
+
+        var service = Json.CreateReader();
+        try {
+            var output = Json.CreateValueOutput(service, 4096);
+            try {
+                var fixture = new TransportCases(service, output);
+                var result = await fixture.Verify(arguments.At(0), arguments.At(1), token);
+                return result;
+            } finally {
+                Json.ReleaseValueOutput(output);
+            }
+        } finally {
+            Json.ReleaseReader(service);
+        }
+    }
+
+    private async Task<Result<int,string>> Verify(string origin,
+        string scenario,
+        CancellationToken token) {
+        if (scenario == "cancel") {
+            try await Check(origin, 4000, "http.cancelled", token);
+            try await Check(origin, 4000, "Capability discovery cancelled", token);
+        } else if (scenario == "timeout") {
+            try await Check(origin, 150, "http.timeout", token);
+        } else if (scenario == "over") {
+            try await Check(origin, 8000, "http.response_body_limit", token);
+            return Result<int,string>.Success(0);
+        } else if (scenario != "missing") {
+            return Result<int,string>.Failure("Unknown transport scenario");
+        }
+
+        // A fresh request must still see the peer's 404 after cancellation or timeout.
+        try await Check(origin, 2000, "workflow.discovery_unavailable", CancellationToken.None);
+        return Result<int,string>.Success(0);
+    }
+
+    private async Task<Result<void,string>> Check(string origin,
+        int milliseconds,
+        string expected,
+        CancellationToken token) {
+        var limits = new JsonReadLimits { inputBytes = WorkflowClient.ResponseBytes, largeDocument = true };
+        int document = try reader.BeginDocument(limits);
+
+        try {
+            var caller = ByteBuffer.FromUtf8("synthetic-fixture");
+            var result = await client.CapabilitiesAsync(origin, "v1", caller, milliseconds, document, token);
+            if (Tcp.OpenCount().count != 0)
+                return Result<void,string>.Failure("Discovery retained a socket");
+
+            if (result.IsSuccess)
+                return Result<void,string>.Failure("Unexpected success for " + expected);
+
+            if (result.IsCancelled != token.IsCancellationRequested || result.Error != expected)
+                return Result<void,string>.Failure("Expected " + expected + ", actual " + result.Error);
+
+            return Result<void,string>.Success();
+        } finally {
+            var closed = reader.CloseDocument(document);
+            if (!closed.IsSuccess)
+                throw Error(closed.Error);
+        }
+    }
+}

@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Describes one capability enabled for the current caller. InputSchema borrows its response document.</summary>
+public json(snake_case) Record Capability {
+    public string Name;
+    public string Description;
+    public JsonNode InputSchema;
+}

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Offline process double. Only installed inside the test runner's private PATH.</summary>
+public Class Fixture {
+    /// <summary>Read a bounded file from the release fixture.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Read(string path, CancellationToken token) {
+        var bytes = try File.ReadBytes(path, 262144, token);
+        return Result<string,string>.Success(bytes.DecodeUtf8());
+    }
+
+    /// <summary>Replace the fixture file with the supplied test value.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="value">Value supplied by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Save(string path, string value, CancellationToken token) {
+        return File.WriteBytesAtomic(path, ByteBuffer.FromUtf8(value), 262144, token);
+    }
+
+    private static Result<void,string> Go(Array<string> args, CancellationToken token) {
+        string mode = try Host.Read("mode", token);
+        if (args.At(0) == "env") {
+            string environment = try Host.Execute("printenv", [], token);
+            try Host.Write("environment", environment, token);
+            if (mode == "error") {
+                try Session.Print("host-step failure details\n", token);
+                string error = "native error ";
+                for (int i = 0; i < 10; i = i + 1)
+                    error = error + error;
+                return Result<void,string>.Failure(error);
+            }
+
+            return Session.Print("go1.26.12\n", token);
+        }
+
+        if (args.At(0) == "mod") {
+            string command = args.At(1);
+            if (command == "edit" && mode == "replace")
+                return Session.Print("{\"Replace\":[{\"New\":{\"Path\":\"../private\"}}]}\n", token);
+            if (command == "edit")
+                return Session.Print("{\"Replace\":null}\n", token);
+            if (command == "download" && mode == "mutate")
+                return Host.Write("go.sum", "changed", token);
+            if (command == "download" || command == "verify")
+                return Host.Write(command, "ok", token);
+        }
+
+        if (args.At(0) == "build") {
+            try Host.Write("built", "ok", token);
+            string home = try Session.Get("HOME", token);
+            string tools = try Session.Get("PATH", token);
+            string version = Format.Fields(args.At(4), "=").At(1);
+            try Host.Write(home + "/version", version, token);
+
+            return Commands.Execute("cp", [tools + "/go", args.At(6)], token);
+        }
+
+        return Result<void,string>.Failure("fixture.go_arguments");
+    }
+
+    private static Result<void,string> HistoryRequest(Array<string> args, CancellationToken token) {
+        if (try Host.Read("mode", token) == "unavailable")
+            return Result<void,string>.Failure("fixture.unavailable");
+        if (args.Count == 6 && string.Utf8IndexOf(args.At(5), "/releases/assets/17", 0) >= 0)
+            return Session.Print(try Read("previous", token), token);
+        if (args.Count != 7 || args.At(3) != "--paginate" || args.At(5) != "--jq")
+            return Result<void,string>.Failure("fixture.pagination");
+        string directory = try Session.Get("FIXTURE_SOURCE", token);
+        if (string.Utf8IndexOf(args.At(4), "/tags?per_page=100", 0) >= 0) {
+            try Host.Write("tags-read", "ok", token);
+            string tags = try Commands.Run("/usr/bin/jq", ["-cr", "map({name:.}) | " + args.At(6), "tags"],
+                directory, 30000, token);
+            return Session.Print(tags, token);
+        }
+        if (string.Utf8IndexOf(args.At(6), "select(.name == \"cli-candidate.json\")", 0) < 0)
+            return Result<void,string>.Failure("fixture.history_projection");
+        string releases = try Commands.Run("/usr/bin/jq", ["-cr", args.At(6), "releases"], directory, 30000, token);
+        return Session.Print(releases, token);
+    }
+
+    /// <summary>Dispatch the selected tool fixture without accessing a live release.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        if (args.Count == 0)
+            return Result<void,string>.Failure("fixture.arguments");
+
+        string command = args.At(0);
+        if (command == "api" || command == "release") {
+            string root = try Session.Get("FIXTURE_ROOT", token);
+            if (root != "")
+                return FakeRemote.Handle(root, args, token);
+            return HistoryRequest(args, token);
+        }
+        if (command == "--version") {
+            string home = try Session.Get("HOME", token);
+            return Session.Print(try Host.Read(home + "/version", token) + "\n", token);
+        }
+        if (command == "package" || command == "--no-compile-deps") {
+            string script = "host.py";
+            if (command == "package")
+                script = "packages/fixture/build.py";
+            string output = try Commands.Run("/usr/bin/python3", [script], try Session.Get("HOME", token) + "/native-smoke", 30000, token);
+
+            return Result<void,string>.Success();
+        }
+
+        return Go(args, token);
+    }
+}

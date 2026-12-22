@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+/// <summary>Supplies one workflow action. The SDK chooses the route and validates its response.</summary>
+public Record WorkflowSubmission {
+    public WorkflowAction Action = WorkflowAction.Unknown;
+    public string Resource = "";
+    public string Capability = "";
+    public ByteBuffer Document = ByteBuffer.Empty();
+    public string Target = "";
+    public string ApprovalId = "";
+    public string IdempotencyKey = "";
+    public string Yaml = "";
+    public List<string> Artifacts = List<string>.Empty();
+    public List<string> Arguments = List<string>.Empty();
+    public bool Command = false;
+    public bool Summary = false;
+    public string Path = "";
+    public int Offset = 0;
+    public int Limit = 0;
+}

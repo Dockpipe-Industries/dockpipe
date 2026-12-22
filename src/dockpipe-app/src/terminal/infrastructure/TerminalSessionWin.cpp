@@ -403,6 +403,11 @@ struct TerminalSessionWin::State {
 TerminalSessionWin::TerminalSessionWin() = default;
 TerminalSessionWin::~TerminalSessionWin() { stop(); }
 
+bool TerminalSessionWin::hasActiveTransports() noexcept
+{
+    return activeTransports.load() != 0;
+}
+
 bool TerminalSessionWin::start(const QString &directory, const QString &program, const QStringList &arguments,
     int columns, int rows, const QMap<QString, QString> &environment, QString &error)
 {

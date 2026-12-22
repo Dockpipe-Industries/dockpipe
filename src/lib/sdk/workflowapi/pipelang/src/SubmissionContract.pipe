@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Constrains one submission to the fixed set of REST routes and their response contracts.</summary>
+public Class SubmissionContract {
+    private JsonReader reader;
+    private WorkflowSubmission input;
+
+    /// <summary>Creates a contract for one submission and its response.</summary>
+    /// <param name="reader">Reader owning the caller's response document.</param>
+    /// <param name="input">Validated command or workflow inputs for this request.</param>
+    public SubmissionContract(JsonReader reader, WorkflowSubmission input) {
+        this.reader = reader;
+        this.input = input;
+    }
+
+    /// <summary>Resolves a route without accepting arbitrary paths from the caller.</summary>
+    /// <returns>Fixed REST v1 target or failure before contacting the service.</returns>
+    public Result<string,string> Target() {
+        var action = input.Action;
+        if (action == WorkflowAction.StartRun)
+            return Result<string,string>.Success("/api/v1/runs");
+        if (action == WorkflowAction.ApplyEnvironment)
+            return Result<string,string>.Success("/api/v1/environment-applies");
+        if (action == WorkflowAction.ValidateWorkflow)
+            return Result<string,string>.Success("/api/v1/workflow-revisions");
+        if (action == WorkflowAction.PrepareCommand)
+            return Result<string,string>.Success("/api/v1/command-revisions");
+        if (action == WorkflowAction.EditDocument)
+            return Result<string,string>.Success("/api/v1/workflow-documents");
+        if (action == WorkflowAction.CancelRun && WorkflowReadContract.ValidResource(input.Resource))
+            return Result<string,string>.Success("/api/v1/runs/" + input.Resource + "/cancel");
+
+        string prefix = "/api/v1/capabilities/";
+        if (action == WorkflowAction.InvokeCapability && ValidCapability(input.Capability))
+            return Result<string,string>.Success(prefix + input.Capability);
+        if (action == WorkflowAction.Monitor)
+            return Result<string,string>.Success(prefix + "dockpipe.run.monitor");
+        if (action == WorkflowAction.MonitorLog)
+            return Result<string,string>.Success(prefix + "dockpipe.run.monitor.log");
+        if (action == WorkflowAction.MonitorCancel)
+            return Result<string,string>.Success(prefix + "dockpipe.run.monitor.cancel");
+        if (action == WorkflowAction.ListArtifacts)
+            return Result<string,string>.Success(prefix + "dockpipe.run.artifacts.list");
+        if (action == WorkflowAction.ReadArtifact)
+            return Result<string,string>.Success(prefix + "dockpipe.run.artifacts.read");
+
+        return Result<string,string>.Failure("workflow.invalid_operation");
+    }
+
+    private static bool ValidCapability(string name) {
+        int length = string.Utf8Length(name);
+        if (length <= 9 || length > 96 || !string.StartsWith(name, "dockpipe."))
+            return false;
+
+        for (int index = 9; index < length; index = index + 1) {
+            int symbol = string.ByteAtOr(name, index, -1);
+            bool letter = symbol >= 97 && symbol <= 122;
+            bool digit = symbol >= 48 && symbol <= 57;
+            if (!letter && !digit && symbol != 46 && symbol != 95 && symbol != 45)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Encodes a single bounded POST body, retaining opaque JSON when required.</summary>
+    /// <param name="token">Cancels encoding before the request is submitted.</param>
+    /// <returns>Owned request bytes or a contract failure.</returns>
+    public Result<ByteBuffer,string> Body(CancellationToken token) {
+        var action = input.Action;
+        if (action == WorkflowAction.CancelRun)
+            return Result<ByteBuffer,string>.Success(ByteBuffer.Empty());
+        if (action == WorkflowAction.InvokeCapability || action == WorkflowAction.EditDocument) {
+            if (input.Document.Length == 0 || input.Document.Length > 16384)
+                return Result<ByteBuffer,string>.Failure("workflow.invalid_document");
+
+            return Result<ByteBuffer,string>.Success(input.Document);
+        }
+
+        var body = new ActionBody {};
+        int maximum = 16384;
+        if (action == WorkflowAction.StartRun || action == WorkflowAction.ApplyEnvironment) {
+            maximum = 4096;
+            body.RevisionId = input.Resource;
+            body.Target = input.Target;
+            body.ApprovalId = input.ApprovalId;
+            body.IdempotencyKey = input.IdempotencyKey;
+        } else if (action == WorkflowAction.ValidateWorkflow) {
+            body.Yaml = input.Yaml;
+            if (input.Artifacts.Count > 0)
+                body.Artifacts = input.Artifacts;
+        } else if (action == WorkflowAction.PrepareCommand) {
+            body.Arguments = input.Arguments;
+        } else if (action == WorkflowAction.ReadArtifact || action == WorkflowAction.ListArtifacts) {
+            body.Id = input.Resource;
+            if (action == WorkflowAction.ReadArtifact) {
+                body.Path = input.Path;
+                if (input.Offset != 0)
+                    body.Offset = input.Offset;
+                if (input.Limit != 0)
+                    body.Limit = input.Limit;
+            }
+        } else {
+            body.RunId = input.Resource;
+            if (action == WorkflowAction.Monitor && input.Summary)
+                body.Summary = true;
+        }
+
+        var output = Json.CreateValueOutput(reader, maximum);
+        try {
+            var codec = new ActionBodyJsonCodec(reader, output);
+            return codec.Encode(body, false, token);
+        } finally {
+            Json.ReleaseValueOutput(output);
+        }
+    }
+
+    /// <summary>Verifies the expected success status, identifiers and required collections.</summary>
+    /// <param name="status">HTTP status from the runtime.</param>
+    /// <param name="root">Borrowed response value.</param>
+    /// <returns>True when the response matches this submission.</returns>
+    public Result<bool,string> Accepts(int status, JsonNode root) {
+        var action = input.Action;
+        bool start = action == WorkflowAction.StartRun || action == WorkflowAction.ApplyEnvironment;
+        int expected = 200;
+        if (start || action == WorkflowAction.CancelRun)
+            expected = 202;
+        if (status != expected)
+            return Result<bool,string>.Success(false);
+
+        if (action == WorkflowAction.InvokeCapability)
+            return Result<bool,string>.Success(true);
+
+        var kind = try reader.Kind(root);
+        if (action == WorkflowAction.ListArtifacts)
+            return Result<bool,string>.Success(kind == JsonKind.Array);
+        if (kind != JsonKind.Object)
+            return Result<bool,string>.Success(false);
+        if (action == WorkflowAction.EditDocument)
+            return Result<bool,string>.Success(true);
+
+        if (action == WorkflowAction.ValidateWorkflow || action == WorkflowAction.PrepareCommand) {
+            var entries = try reader.FindMember(root, "diagnostics");
+            return Result<bool,string>.Success(entries.HasValue && (try reader.Kind(entries.Value)) == JsonKind.Array);
+        }
+
+        string field = "id";
+        string identity = input.Resource;
+        if (start)
+            field = "revision_id";
+        if (action == WorkflowAction.ReadArtifact) {
+            field = "path";
+            identity = input.Path;
+            var offset = try reader.FindMember(root, "offset");
+            if (!offset.HasValue || (try reader.Int64Value(offset.Value)) != input.Offset)
+                return Result<bool,string>.Success(false);
+        }
+
+        var member = try reader.FindMember(root, field);
+        if (!member.HasValue || (try reader.Kind(member.Value)) != JsonKind.String)
+            return Result<bool,string>.Success(false);
+
+        int length = try reader.ScalarLength(member.Value);
+        var returned = try reader.ScalarSlice(member.Value, 0, length);
+        return Result<bool,string>.Success(returned == ByteBuffer.FromUtf8(identity));
+    }
+}

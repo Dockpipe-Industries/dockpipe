@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Pairs each read route with its expected collection field or returned resource identifier.</summary>
+public Class WorkflowReadContract {
+    private JsonReader reader;
+    private string field;
+    private string expected;
+    private bool allowNull;
+
+    /// <summary>Creates a contract for one exchange on the supplied document reader.</summary>
+    /// <param name="reader">Reader owned by the calling workflow client.</param>
+    public WorkflowReadContract(JsonReader reader) {
+        this.reader = reader;
+    }
+
+    /// <summary>Validates a route segment before it can enter a request target.</summary>
+    /// <param name="operation">REST operation to resolve.</param>
+    /// <param name="resource">Run or revision identifier for a single resource, empty for collections.</param>
+    /// <param name="after">Nonnegative event cursor, zero for other operations.</param>
+    /// <returns>A fixed v1 request target or an invalid-parameter failure.</returns>
+    public Result<string,string> Target(WorkflowRead operation, string resource, int after) {
+        if (after < 0 || (after != 0 && operation != WorkflowRead.ReadRunEvents))
+            return Result<string,string>.Failure("workflow.invalid_cursor");
+
+        expected = resource;
+        allowNull = operation == WorkflowRead.ListRuns;
+        if (operation == WorkflowRead.ListRuns || operation == WorkflowRead.ListCommands) {
+            if (resource != "")
+                return Result<string,string>.Failure("workflow.unexpected_resource");
+
+            if (operation == WorkflowRead.ListRuns) {
+                field = "runs";
+                return Result<string,string>.Success("/api/v1/runs");
+            }
+
+            field = "sections";
+            return Result<string,string>.Success("/api/v1/cli/commands");
+        }
+
+        if (!ValidResource(resource))
+            return Result<string,string>.Failure("workflow.invalid_resource");
+
+        field = "id";
+        if (operation == WorkflowRead.ReadRun)
+            return Result<string,string>.Success("/api/v1/runs/" + resource);
+        if (operation == WorkflowRead.ReadRevision)
+            return Result<string,string>.Success("/api/v1/workflow-revisions/" + resource);
+
+        if (operation == WorkflowRead.ReadRunEvents) {
+            field = "run_id";
+            return Result<string,string>.Success("/api/v1/runs/" + resource + "/events?after=" + string.FromInt(after));
+        }
+
+        field = "revision_id";
+        if (operation == WorkflowRead.PlanWorkflow)
+            return Result<string,string>.Success("/api/v1/workflow-plans/" + resource);
+        if (operation == WorkflowRead.ReadApproval)
+            return Result<string,string>.Success("/api/v1/approval-requests/" + resource);
+
+        return Result<string,string>.Failure("workflow.unknown_operation");
+    }
+
+    /// <summary>Checks the success document against the previously selected route.</summary>
+    /// <param name="root">Top-level REST result.</param>
+    /// <returns>True if the expected collection or identifier matches.</returns>
+    public Result<bool,string> Accepts(JsonNode root) {
+        if (try reader.Kind(root) != JsonKind.Object)
+            return Result<bool,string>.Success(false);
+
+        var member = try reader.FindMember(root, field);
+        if (!member.HasValue)
+            return Result<bool,string>.Success(false);
+
+        var kind = try reader.Kind(member.Value);
+        if (expected == "")
+            return Result<bool,string>.Success(kind == JsonKind.Array || (allowNull && kind == JsonKind.Null));
+        if (kind != JsonKind.String)
+            return Result<bool,string>.Success(false);
+
+        int length = try reader.ScalarLength(member.Value);
+        var identity = try reader.ScalarSlice(member.Value, 0, length);
+        return Result<bool,string>.Success(identity == ByteBuffer.FromUtf8(expected));
+    }
+
+    /// <summary>Checks a run or revision identifier before inserting it into a REST path.</summary>
+    /// <param name="resource">Unescaped resource identifier.</param>
+    /// <returns>True for a single bounded ASCII identifier.</returns>
+    public static bool ValidResource(string resource) {
+        int length = string.Utf8Length(resource);
+        if (length < 1 || length > 64)
+            return false;
+
+        for (int index = 0; index < length; index = index + 1) {
+            int symbol = string.ByteAtOr(resource, index, -1);
+            bool letter = (symbol >= 65 && symbol <= 90) || (symbol >= 97 && symbol <= 122);
+            bool digit = symbol >= 48 && symbol <= 57;
+            bool separator = index > 0 && (symbol == 95 || symbol == 45);
+            if (!letter && !digit && !separator)
+                return false;
+        }
+
+        return true;
+    }
+}
