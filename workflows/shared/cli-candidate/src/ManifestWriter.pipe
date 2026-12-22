@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Json;
+
+public json(snake_case) Record CandidateManifest {
+    public int Schema;
+    public string Product;
+    public string ArtifactClass;
+    public string Version;
+    public string Tag;
+    public string SourceRepository;
+    public string SourceSha;
+    public Allocation VersionAllocation;
+    public string SourceState;
+    public string GoVersion;
+    public string ModuleAcquisition;
+    public List<string> Checks;
+    public List<string> NativeExecutionPlatforms;
+    public List<string> Excluded;
+    public List<Artifact> Artifacts;
+}
+
+/// <summary>Preserve the public manifest's filename and platform keys around typed codec values.</summary>
+public Class ManifestWriter {
+    private const int Maximum = 131072;
+    private JsonReader reader;
+    private JsonValueOutput output;
+
+    public ManifestWriter(JsonReader reader, JsonValueOutput output) {
+        this.reader = reader;
+        this.output = output;
+    }
+
+    private Result<ByteBuffer,string> Write(JsonNode root,
+        GoBuild build,
+        Array<string> targets,
+        CancellationToken token) {
+        try output.BeginObject();
+        int count = try reader.Count(root);
+
+        for (int index = 0; index < count; index = index + 1) {
+            var field = try reader.At(root, index);
+            int length = try reader.NameLength(field);
+            var name = try reader.NameSlice(field, 0, length);
+            string key = name.DecodeUtf8();
+            try output.Name(key);
+
+            if (key == "artifacts") {
+                if (try reader.Count(field) != targets.Count)
+                    return Result<ByteBuffer,string>.Failure("candidate.target_count");
+
+                try output.BeginObject();
+                for (int i = 0; i < targets.Count; i = i + 1) {
+                    try output.Name(targets.At(i));
+                    try output.WriteValue(try reader.At(field, i), token);
+                }
+                try output.EndObject();
+            } else {
+                try output.WriteValue(field, token);
+            }
+        }
+
+        try output.Name("module_files");
+        try output.BeginObject();
+        try output.Name("go.mod");
+        try output.WriteText(build.moduleHash);
+        try output.Name("go.sum");
+        try output.WriteText(build.sumHash);
+        try output.EndObject();
+        try output.EndObject();
+
+        return output.Finish(token);
+    }
+
+    /// <summary>Encode the bounded receipt and convert the ordered archives to a keyed object.</summary>
+    /// <param name="data">Typed candidate fields and ordered archives.</param>
+    /// <param name="build">Verified module hashes.</param>
+    /// <param name="targets">Platform names in build order.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<ByteBuffer,string> Encode(CandidateManifest data,
+        GoBuild build,
+        Array<string> targets,
+        CancellationToken token) {
+        var bytes = try CandidateManifestJsonCodec.EncodeOwned(data, Maximum, false, token);
+        JsonReader ownedReader = Json.CreateReader();
+        try {
+            int document = try ownedReader.BeginDocument(new JsonReadLimits { inputBytes = Maximum });
+            try ownedReader.AppendDocument(document, bytes);
+            var root = try ownedReader.CompleteDocument(document, token);
+            JsonValueOutput ownedOutput = Json.CreateValueOutput(ownedReader, Maximum);
+            try {
+                var writer = new ManifestWriter(ownedReader, ownedOutput);
+                return writer.Write(root, build, targets, token);
+            } finally {
+                Json.ReleaseValueOutput(ownedOutput);
+            }
+        } finally {
+            Json.ReleaseReader(ownedReader);
+        }
+    }
+}

@@ -36,6 +36,23 @@ public Class TransactionCases {
         return Trace(tests, expected, scenario, token);
     }
 
+    /// <summary>Rebuild the CLI after the draft was created but its response was lost.</summary>
+    /// <param name="tests">CLI fixture with its original draft and output.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Rebuild(Contracts tests, CancellationToken token) {
+        try Reject(tests, "null", "lose-create", "LTC", token);
+
+        string interrupted = tests.root + "/release.json";
+        string listing = try Host.Execute("jq", ["-c", "[.]", interrupted], token);
+        string rebuilt = try tests.Build("ok", Contracts.Destination, "[\"v0.6.25\"]", listing, "", true, token);
+        try Commands.Execute("diff", ["-qr", tests.output, rebuilt], token);
+        tests.output = rebuilt;
+
+        try Host.Write(tests.root + "/scenario", "retry", token);
+        try tests.Push(true, token);
+        return Trace(tests, "LTCLRTURURURURURURTERT", "rebuild after lost create without duplicate draft", token);
+    }
+
     /// <summary>Exercise interrupted and repeated publication against the fixture remote.</summary>
     /// <param name="tests">Shared release contract fixture.</param>
     /// <param name="token">Cancellation requested by the caller.</param>

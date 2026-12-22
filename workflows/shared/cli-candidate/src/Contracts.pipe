@@ -104,6 +104,7 @@ public Class Contracts {
         try Fixture.Save(source + "/previous", previous, token);
 
         string result = try Child(["-i", "PATH=" + tools, "PIPELANG_APPLICATION_STEPS=33554432",
+            "FIXTURE_SOURCE=" + source,
             "GOPROXY=private", "GOSUMDB=private", "GOFLAGS=private", "GOWORK=private", "GOPRIVATE=private",
             "GONOSUMDB=private", "GONOPROXY=private", "GOCACHEPROG=private", "GH_TOKEN=private",
             builder, "--source-root", source, "--source-sha", Revision, "--work-directory", folder + "/work",
@@ -150,7 +151,8 @@ public Class Contracts {
         try BuildCases.Run(tests, token);
         try PolicyCases.Run(tests, token);
 
-        return TransactionCases.Run(tests, token);
+        try TransactionCases.Run(tests, token);
+        return TransactionCases.Rebuild(tests, token);
     }
 
     /// <summary>Run the release contract cases with isolated test inputs.</summary>

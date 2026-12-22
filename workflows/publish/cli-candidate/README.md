@@ -34,6 +34,19 @@ Every upload requires readback. A conflicting, ambiguous or incomplete public
 release stops the transaction. The final read verifies the complete inventory,
 public status and tag target. No operation deletes or replaces an asset.
 
+### Recovering an interrupted draft
+
+If the create response was lost, rerun only the original failed `publish` job
+while its `cli-bootstrap-candidate` artifact is retained (seven days). This
+reuses the original allocation and files even if release tags have advanced.
+
+After expiry, a full rebuild of the same revision can resume a single empty
+prerelease draft when its target matches and current tags produce the exact
+draft tag. A draft with files requires a verified candidate manifest. If
+`candidate.empty_draft_allocation_changed` appears and the original artifact
+is gone, leave the draft untouched and use a new reviewed dev revision for
+the next candidate. Never assign a second version to the interrupted revision.
+
 ## Contract tests
 
 The composite action exports path and SHA-256 pairs for Builder, Publisher,

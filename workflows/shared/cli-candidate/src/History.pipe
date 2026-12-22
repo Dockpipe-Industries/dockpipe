@@ -16,6 +16,7 @@ public json(snake_case) Record PriorRelease {
     public bool Draft;
     public bool Prerelease;
     public string TargetCommitish;
+    public int AssetCount;
     public List<ManifestAsset> Assets;
 }
 
@@ -32,7 +33,7 @@ public json(snake_case) Record PreviousCandidate {
     public string Tag;
 }
 
-/// <summary>Read public GitHub history once. Recover a previous allocation only from its authenticated asset digest.</summary>
+/// <summary>Read public GitHub history once. Reuse authenticated receipts or confirm an empty draft against current tags.</summary>
 public Class History {
     public const string Repository = "Dockpipe-Industries/dockpipe";
     private const int Maximum = 65536;
@@ -105,15 +106,18 @@ public Class History {
     public static Result<Allocation,string> Acquire(Inputs input, CancellationToken token) {
         string baseline = Commands.Line(try Host.Read(input.source + "/VERSION", token));
         string endpoint = "repos/" + input.repository;
-        string projection = "map({tag_name,draft,prerelease,target_commitish,assets:[" +
-            ".assets[] | select(.name == \"cli-candidate.json\") | {id,size,digest}]}) | @json";
+        string projection = "if type != \"array\" then error(\"release page\") else " +
+            "{releases:map(if (.assets|type) != \"array\" then error(\"assets\") else " +
+            "{tag_name,draft,prerelease,target_commitish," +
+            "asset_count:(.assets|length),assets:[" +
+            ".assets[] | select(.name == \"cli-candidate.json\") | {id,size,digest}]} end)} | @json end";
         string pages = try Commands.Run("/usr/bin/env", ["gh", "api", "--hostname", "github.com", "--paginate",
             endpoint + "/releases?per_page=100", "--jq", projection], input.source, 300000, token);
         string suffix = "-staging." + input.revision;
         var matches = List<PriorRelease>.Empty();
 
         foreach (string page in Format.Fields(Commands.Line(pages), "\n")) {
-            var data = ByteBuffer.FromUtf8("{\"releases\":" + page + "}");
+            var data = ByteBuffer.FromUtf8(page);
             var decoded = try ReleasePageJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 1048576 }, true, token);
             foreach (PriorRelease item in decoded.Releases) {
                 int offset = string.Utf8Length(item.TagName) - string.Utf8Length(suffix);
@@ -124,15 +128,22 @@ public Class History {
         }
         if (matches.Count > 1)
             return Result<Allocation,string>.Failure("candidate.duplicate_revision");
-        if (matches.Count == 1)
-            return Reuse(input, baseline, matches.At(0), token);
+
+        if (matches.Count == 1) {
+            var prior = matches.At(0);
+            if (prior.AssetCount != 0)
+                return Reuse(input, baseline, prior, token);
+
+            if (!prior.Draft || !prior.Prerelease || prior.TargetCommitish != input.revision)
+                return Result<Allocation,string>.Failure("candidate.invalid_prior_release");
+        }
 
         string response = try Commands.Run("/usr/bin/env", ["gh", "api", "--hostname", "github.com", "--paginate",
-            endpoint + "/tags?per_page=100", "--jq", "map(.name) | @json"], input.source, 300000, token);
+            endpoint + "/tags?per_page=100", "--jq", "{values:map(.name)} | @json"], input.source, 300000, token);
         string tags = "";
 
         foreach (string page in Format.Fields(Commands.Line(response), "\n")) {
-            var data = ByteBuffer.FromUtf8("{\"values\":" + page + "}");
+            var data = ByteBuffer.FromUtf8(page);
             var decoded = try ArgumentsJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 1048576 }, true, token);
             foreach (string tag in decoded.Values) {
                 if (tag == "" || string.Utf8IndexOf(tag, "\n", 0) >= 0 || string.Utf8IndexOf(tag, "\r", 0) >= 0)
@@ -143,6 +154,11 @@ public Class History {
             }
         }
 
-        return Allocate(input, baseline, tags, token);
+        var receipt = try Allocate(input, baseline, tags, token);
+        if (matches.Count == 1 && VersionLine.Tag(receipt) != matches.At(0).TagName)
+            return Result<Allocation,string>.Failure("candidate.empty_draft_allocation_changed: " +
+                "rerun only the original publish job with its retained artifact");
+
+        return Result<Allocation,string>.Success(receipt);
     }
 }

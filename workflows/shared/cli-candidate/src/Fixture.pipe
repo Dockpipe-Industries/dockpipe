@@ -71,13 +71,17 @@ public Class Fixture {
             return Session.Print(try Read("previous", token), token);
         if (args.Count != 7 || args.At(3) != "--paginate" || args.At(5) != "--jq")
             return Result<void,string>.Failure("fixture.pagination");
+        string directory = try Session.Get("FIXTURE_SOURCE", token);
         if (string.Utf8IndexOf(args.At(4), "/tags?per_page=100", 0) >= 0) {
             try Host.Write("tags-read", "ok", token);
-            return Session.Print(try Read("tags", token), token);
+            string tags = try Commands.Run("/usr/bin/jq", ["-cr", "map({name:.}) | " + args.At(6), "tags"],
+                directory, 30000, token);
+            return Session.Print(tags, token);
         }
         if (string.Utf8IndexOf(args.At(6), "select(.name == \"cli-candidate.json\")", 0) < 0)
             return Result<void,string>.Failure("fixture.history_projection");
-        return Session.Print(try Read("releases", token), token);
+        string releases = try Commands.Run("/usr/bin/jq", ["-cr", args.At(6), "releases"], directory, 30000, token);
+        return Session.Print(releases, token);
     }
 
     /// <summary>Dispatch the selected tool fixture without accessing a live release.</summary>

@@ -16,7 +16,7 @@ public json(snake_case) Record Artifact {
 
 /// <summary>Produce exactly the five installer archives and their source-bound build receipt.</summary>
 public Class Builder {
-    private static Result<string,string> Target(Inputs input,
+    private static Result<Artifact,string> Target(Inputs input,
         GoBuild build,
         string target,
         string version,
@@ -38,18 +38,17 @@ public Class Builder {
         try build.Compile(os, arch, binary, version, token);
 
         int size = try Commands.Size(binary, token);
-        string hash = try Host.Digest(binary, token);
+        string hash = try PublicationDriver.Digest(binary, token);
         if (target == "linux/amd64")
             try Smoke.Run(build, input.work, binary, version, token);
         try Archive.Pack(binary, archive, windows, token);
-        if (try Host.Digest(binary, token) != hash)
-            return Result<string,string>.Failure("candidate.executable_changed");
+        if (try PublicationDriver.Digest(binary, token) != hash)
+            return Result<Artifact,string>.Failure("candidate.executable_changed");
 
         var item = Artifact("dockpipe" + suffix, size, hash, name,
-            try Commands.Size(archive, token), try Host.Digest(archive, token));
-        var json = try ArtifactJsonCodec.EncodeOwned(item, 4096, false, token);
+            try Commands.Size(archive, token), try PublicationDriver.Digest(archive, token));
 
-        return Result<string,string>.Success("\"" + target + "\":" + json.DecodeUtf8());
+        return Result<Artifact,string>.Success(item);
     }
 
     /// <summary>Build the requested CLI candidate and record its verified artifacts.</summary>
@@ -60,34 +59,42 @@ public Class Builder {
         try input.Parse(args, token);
         var receipt = try History.Acquire(input, token);
         string version = VersionLine.Version(receipt);
-        var allocation = try AllocationJsonCodec.EncodeOwned(receipt, 131072, false, token);
         string path = Commands.Line(try Host.Execute("printenv", ["PATH"], token));
         var build = new GoBuild(input, path);
         try build.Prepare(token);
 
         Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64"];
-        string artifacts = "";
+        var artifacts = List<Artifact>.Empty();
 
-        foreach (string target in targets) {
-            if (artifacts != "")
-                artifacts = artifacts + ",";
-            artifacts = artifacts + try Target(input, build, target, version, token);
-        }
+        foreach (string target in targets)
+            artifacts.Add(try Target(input, build, target, version, token));
 
         try build.VerifyPins(token);
 
-        string metadata = "{\"schema\":1,\"product\":\"DockpipeCLI\",\"artifact_class\":\"cli-only\"," +
-            "\"version\":\"" + version + "\",\"tag\":\"" + VersionLine.Tag(receipt) + "\"," +
-            "\"source_repository\":\"" + History.Repository + "\",\"source_sha\":\"" + input.revision + "\"," +
-            "\"version_allocation\":" + allocation.DecodeUtf8() + ",\"source_state\":\"committed-snapshot\"," +
-            "\"go_version\":\"" + GoBuild.Toolchain + "\",\"module_files\":{\"go.mod\":\"" + build.moduleHash +
-            "\",\"go.sum\":\"" + build.sumHash + "\"},\"module_acquisition\":\"fresh-public-proxy-and-checksum-database\"," +
-            "\"artifacts\":{" + artifacts + "},\"checks\":[\"public-module-download\",\"module-integrity\"," +
-            "\"pure-go-five-platform-build\",\"native-linux-version\",\"native-python-package-source-hook\",\"native-python-host-step\"]," +
-            "\"native_execution_platforms\":[\"linux/amd64\"],\"excluded\":[\"Qt\",\"package-stores\",\"installers\"," +
-            "\"application-release\",\"production-channel\"]}";
+        var checks = List<string>.Empty();
+        checks.Add("public-module-download");
+        checks.Add("module-integrity");
+        checks.Add("pure-go-five-platform-build");
+        checks.Add("native-linux-version");
+        checks.Add("native-python-package-source-hook");
+        checks.Add("native-python-host-step");
+
+        var nativePlatforms = List<string>.Empty();
+        nativePlatforms.Add("linux/amd64");
+
+        var excluded = List<string>.Empty();
+        excluded.Add("Qt");
+        excluded.Add("package-stores");
+        excluded.Add("installers");
+        excluded.Add("application-release");
+        excluded.Add("production-channel");
+
+        var data = CandidateManifest(1, "DockpipeCLI", "cli-only", version, VersionLine.Tag(receipt),
+            History.Repository, input.revision, receipt, "committed-snapshot", GoBuild.Toolchain,
+            "fresh-public-proxy-and-checksum-database", checks, nativePlatforms, excluded, artifacts);
+        var metadata = try ManifestWriter.Encode(data, build, targets, token);
         string raw = input.work + "/manifest.json";
-        try File.WriteBytesAtomic(raw, ByteBuffer.FromUtf8(metadata), 131072, token);
+        try File.WriteBytesAtomic(raw, metadata, 131072, token);
 
         string formatted = try Commands.Run("/usr/bin/jq", ["-aS", ".", raw], "/", 30000, token);
 

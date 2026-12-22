@@ -14,6 +14,12 @@ public Class BuildCases {
         try Contracts.Check(versionText == version + "\n" + tests.tag + "\n" + hash + "\n" &&
             try Host.Read(tests.root + "/1/work/history", token) == "v0.6.25\n", "numeric SHA and allocated version", token);
 
+        string shape = ".module_files | keys == [\"go.mod\",\"go.sum\"]";
+        try Commands.Execute("jq", ["-e", shape, manifest], token);
+        string coverage = ".native_execution_platforms == [\"linux/amd64\"] and " +
+            ".excluded == [\"Qt\",\"package-stores\",\"installers\",\"application-release\",\"production-channel\"]";
+        try Commands.Execute("jq", ["-e", coverage, manifest], token);
+
         string draft = "[{\"tag_name\":\"v0.6.99\",\"draft\":true,\"prerelease\":false,\"target_commitish\":\"" +
             Contracts.Revision + "\",\"assets\":[]}]";
         string second = try tests.Build("ok", Contracts.Destination, "[\"v0.6.25\"]", draft, "", true, token);
@@ -70,7 +76,7 @@ public Class BuildCases {
 
             string previous = "[{\"tag_name\":\"" + tests.tag + "\",\"draft\":" + draft +
                 ",\"prerelease\":true,\"target_commitish\":\"" + Contracts.Revision +
-                "\",\"assets\":[{\"id\":17,\"size\":" + size + ",\"digest\":\"sha256:" + hash + "\"}]}]";
+                "\",\"assets\":[{\"name\":\"cli-candidate.json\",\"id\":17,\"size\":" + size + ",\"digest\":\"sha256:" + hash + "\"}]}]";
             string result = try tests.Build("ok", Contracts.Destination, "[\"v0.6.98\"]", previous, body, valid, token);
             if (valid) {
                 try Commands.Execute("diff", ["-qr", tests.output, result], token);
@@ -106,6 +112,22 @@ public Class BuildCases {
             try Reject(tests, repo, "", "[]", "[]", "tags-read", "invalid_identity", token);
 
         string target = Contracts.Destination;
+        string draft = "{\"tag_name\":\"" + tests.tag + "\",\"target_commitish\":\"" +
+            Contracts.Revision + "\",\"draft\":true,\"prerelease\":true,\"assets\":[]}";
+        try Reject(tests, target, "", "[\"v0.6.98\"]", "[" + draft + "]", "environment",
+            "empty_draft_allocation_changed", token);
+        try Reject(tests, target, "", "[]", "[" + draft + "," + draft + "]", "tags-read",
+            "duplicate_revision", token);
+
+        Array<string> changes = [".draft=false", ".prerelease=false", ".target_commitish=\"other\"",
+            ".assets=[{name:\"unknown\"}]"];
+        string path = tests.root + "/empty-draft.json";
+        try Host.Write(path, draft, token);
+        foreach (string change in changes) {
+            string listing = try Host.Execute("jq", ["-c", change + " | [.]", path], token);
+            try Reject(tests, target, "", "[]", listing, "tags-read", "invalid_prior_release", token);
+        }
+
         try Reject(tests, target, "unavailable", "[]", "[]", "environment", "", token);
         Array<string> invalid = ["{}", "[{}]", "[[{\"tag_name\":\"v0.6.25\",\"draft\":\"false\"}]]"];
 
