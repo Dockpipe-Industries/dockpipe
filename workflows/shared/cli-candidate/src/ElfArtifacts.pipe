@@ -7,7 +7,7 @@ import PipeLang.Packages;
 /// <summary>Audit an ELF library against an exact export list or separate its private diagnostics.</summary>
 public Class ElfArtifacts {
     public string identity = "";
-    public string symbols = "";
+    public List<string> symbols = List<string>.Empty();
     public string fingerprint = "";
     public ElfSections sections;
 
@@ -30,23 +30,6 @@ public Class ElfArtifacts {
         return Commands.Run("/usr/bin/env", command, "/", 60000, token);
     }
 
-    /// <summary>Escape a value for the artifact report.</summary>
-    /// <param name="value">Value supplied by the caller.</param>
-    /// <param name="token">Cancellation requested by the caller.</param>
-    /// <returns>A JSON string literal.</returns>
-    public static Result<string,string> Quote(string value, CancellationToken token) {
-        var reader = Json.CreateReader();
-        var output = Json.CreateValueOutput(reader, 65536);
-        try {
-            try output.WriteText(value);
-            var bytes = try output.Finish(token);
-            return Result<string,string>.Success(bytes.DecodeUtf8());
-        } finally {
-            Json.ReleaseValueOutput(output);
-            Json.ReleaseReader(reader);
-        }
-    }
-
     private static Result<string,string> BuildId(string binary, CancellationToken token) {
         string notes = try Tool("readelf", ["--notes", binary], token);
         string marker = "Build ID: ";
@@ -65,53 +48,49 @@ public Class ElfArtifacts {
         return Result<string,string>.Success(id);
     }
 
-    private static Result<string,string> Exports(string binary,
-        string allowlist,
-        CancellationToken token) {
+    private Result<void,string> Exports(string binary, string allowlist, CancellationToken token) {
         string expected = try Tool("sort", ["--", allowlist], token);
         string actual = try Tool("nm", ["--dynamic", "--defined-only", "--format=posix", binary], token);
-        var lines = Format.Fields(actual, "\n");
         var names = ByteBuffer.Empty();
-        string prior = "";
-        var reader = Json.CreateReader();
-        var output = Json.CreateValueOutput(reader, 1048576);
+        foreach (string line in Format.Fields(actual, "\n")) {
+            if (line == "")
+                continue;
 
+            int space = string.Utf8IndexOf(line, " ", 0);
+            if (space < 1)
+                return Result<void,string>.Failure("elf.invalid_export");
+
+            names.Append(ByteBuffer.FromUtf8(string.Utf8Slice(line, 0, space)));
+            names.Add(10u);
+        }
+
+        string temp = Commands.Line(try Tool("mktemp", ["/tmp/elf-exports.XXXXXXXX"], token));
         try {
-            try output.BeginArray();
-            foreach (string line in lines) {
-                if (line == "")
+            try File.WriteBytesAtomic(temp, names, 1048576, token);
+            string sorted = try Tool("sort", ["--", temp], token);
+            string previous = "";
+            foreach (string name in Format.Fields(sorted, "\n")) {
+                if (name == "")
                     continue;
+                if (name == previous)
+                    return Result<void,string>.Failure("elf.duplicate_export");
 
-                int space = string.Utf8IndexOf(line, " ", 0);
-                if (space < 1)
-                    return Result<string,string>.Failure("elf.invalid_export");
-
-                string name = string.Utf8Slice(line, 0, space);
-                if (name == prior)
-                    return Result<string,string>.Failure("elf.duplicate_export");
-                prior = name;
-                names.Append(ByteBuffer.FromUtf8(name));
-                names.Add(10u);
-                try output.WriteText(name);
+                symbols.Add(name);
+                previous = name;
             }
-            if (names.DecodeUtf8() != expected)
-                return Result<string,string>.Failure("elf.export_allowlist");
 
-            try output.EndArray();
-
-            var bytes = try output.Finish(token);
-
-            return Result<string,string>.Success(bytes.DecodeUtf8());
+            if (sorted != expected)
+                return Result<void,string>.Failure("elf.export_allowlist");
+            return Result<void,string>.Success();
         } finally {
-            Json.ReleaseValueOutput(output);
-            Json.ReleaseReader(reader);
+            var cleaned = Commands.Execute("unlink", [temp], CancellationToken.None);
         }
     }
 
     /// <summary>Validate the binary against the expected ELF exports.</summary>
     private Result<void,string> Audit(string path, string allowlist, CancellationToken token) {
         fingerprint = try PublicationDriver.Digest(path, token);
-        symbols = try Exports(path, allowlist, token);
+        try Exports(path, allowlist, token);
         identity = try BuildId(path, token);
         try sections.Read(path, token);
 
@@ -132,8 +111,13 @@ public Class ElfArtifacts {
         string linked = try Tool("objcopy", ["--add-gnu-debuglink=" + debug, runtime], token);
         var after = new ElfArtifacts();
         try after.Audit(runtime, allowlist, token);
-        if (after.identity != identity || after.symbols != symbols)
+        if (after.identity != identity || after.symbols.Count != symbols.Count)
             return Result<void,string>.Failure("elf.runtime_identity_changed");
+        for (int i = 0; i < symbols.Count; i = i + 1) {
+            if (symbols.At(i) != after.symbols.At(i))
+                return Result<void,string>.Failure("elf.runtime_identity_changed");
+        }
+
         if (after.sections.allocated != sections.allocated)
             return Result<void,string>.Failure("elf.allocated_sections_changed");
         if (after.sections.privateSymbols)
@@ -203,12 +187,36 @@ public Class ElfArtifacts {
         if (args.At(0) == "audit-public" && audit.sections.privateSymbols)
             return Result<void,string>.Failure("elf.private_symbols");
 
-        string prefix = "{\"build_id\":\"" + audit.identity + "\",\"exports\":" + audit.symbols;
-        if (args.At(0) == "split") {
-            try audit.Split(args.At(1), args.At(2), args.At(3), args.At(4), token);
-            return Session.Print(prefix + ",\"allocated_sections_unchanged\":true}\n", token);
-        }
+        bool split = args.At(0) == "split";
+        var reader = Json.CreateReader();
+        var output = Json.CreateValueOutput(reader, 1048575);
+        try {
+            try output.BeginObject();
+            try output.Name("build_id");
+            try output.WriteText(audit.identity);
+            try output.Name("exports");
+            try output.BeginArray();
+            foreach (string name in audit.symbols)
+                try output.WriteText(name);
+            try output.EndArray();
 
-        return Session.Print(prefix + ",\"sections\":{" + audit.sections.report + "}}\n", token);
+            if (split) {
+                try output.Name("allocated_sections_unchanged");
+                try output.WriteBoolean(true);
+            } else {
+                try output.Name("sections");
+                var writer = new ElfSectionWriter(reader, output);
+                try writer.Write(audit.sections, token);
+            }
+
+            try output.EndObject();
+            var receipt = try output.Finish(token);
+            if (split)
+                try audit.Split(args.At(1), args.At(2), args.At(3), args.At(4), token);
+            return Session.Print(receipt.DecodeUtf8() + "\n", token);
+        } finally {
+            Json.ReleaseValueOutput(output);
+            Json.ReleaseReader(reader);
+        }
     }
 }

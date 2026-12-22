@@ -5,9 +5,18 @@ import PipeLang.Archives;
 import PipeLang.Native;
 import PipeLang.Packages;
 
+public Record ElfSection {
+    public string name;
+    public string kind;
+    public string address;
+    public string size;
+    public string flags;
+    public string hash;
+}
+
 /// <summary>Read the allocated byte ranges described by GNU readelf, including zero-length ranges.</summary>
 public Class ElfSections {
-    public string report = "";
+    public List<ElfSection> rows = List<ElfSection>.Empty();
     public string allocated = "";
     public bool diagnostics = false;
     public bool privateSymbols = false;
@@ -102,7 +111,7 @@ public Class ElfSections {
             hash = hash + string.Utf8Slice(alphabet, value / 16, 1) + string.Utf8Slice(alphabet, value % 16, 1);
         }
 
-        return Result<string,string>.Success("\"" + hash + "\"");
+        return Result<string,string>.Success(hash);
     }
 
     /// <summary>Decode the ELF section table within the file bounds.</summary>
@@ -111,10 +120,10 @@ public Class ElfSections {
     public Result<void,string> Read(string path, CancellationToken token) {
         int length = try ArchiveIO.Size(path, 2147483647, token);
         string listing = try ElfArtifacts.Tool("readelf", ["--wide", "--sections", path], token);
-        var rows = Format.Fields(listing, "\n");
+        var lines = Format.Fields(listing, "\n");
         string names = "\n";
 
-        foreach (string line in rows) {
+        foreach (string line in lines) {
             int bracket = string.Utf8IndexOf(line, "]", 0);
             if (bracket < 0 || string.Utf8IndexOf(line, "[", 0) < 0 || string.Utf8IndexOf(line, "[Nr]", 0) >= 0)
                 continue;
@@ -139,7 +148,7 @@ public Class ElfSections {
             string flags = fields.At(6);
             string address = try Decimal(fields.At(2));
             string size = try Decimal(fields.At(4));
-            string hash = "null";
+            string hash = "";
             bool loaded = string.Utf8IndexOf(flags, "A", 0) >= 0;
             if (loaded && kind != "NOBITS")
                 hash = try Digest(path, try Range(fields.At(3)), try Range(fields.At(4)), length, token);
@@ -150,14 +159,9 @@ public Class ElfSections {
                 name == ".symtab" || name == ".gnu_debugdata" || name == ".gdb_index")
                 privateSymbols = true;
 
-            string entry = try ElfArtifacts.Quote(name, token) + ":{\"type\":" + try ElfArtifacts.Quote(kind, token) +
-                ",\"address\":" + address + ",\"size\":" + size + ",\"flags\":" + try ElfArtifacts.Quote(flags, token) +
-                ",\"sha256\":" + hash + "}";
+            rows.Add(ElfSection(name, kind, address, size, flags, hash));
             if (loaded)
-                allocated = allocated + entry + "\n";
-            if (report != "")
-                report = report + ",";
-            report = report + entry;
+                allocated = allocated + name + " " + kind + " " + address + " " + size + " " + flags + " " + hash + "\n";
         }
         if (string.Utf8IndexOf(names, "\n.text\n", 0) < 0)
             return Result<void,string>.Failure("elf.missing_text");

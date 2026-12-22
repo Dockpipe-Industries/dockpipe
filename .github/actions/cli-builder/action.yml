@@ -168,6 +168,13 @@ runs:
         done
         echo "CLI_CANDIDATE_RUNNER=$work/dockpipe" >> "$GITHUB_ENV"
 
+    - name: Verify ForgePipe attestation against the compiled ELF helper
+      if: inputs.publisher-only != 'true' && (inputs.contracts == 'elf' || inputs.contracts == 'sdk')
+      shell: bash
+      run: |
+        : "${CLI_ELFARTIFACTS_BIN:?}" "${CLI_ELFARTIFACTS_SHA256:?}"
+        python3 -m unittest discover -s workflows/publish/forgepipe-attestation/tests -p test_forgepipe_attestation.py
+
     - name: Verify candidate boundaries without credentials
       if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'sdk' && inputs.contracts != 'elf'
       shell: bash
