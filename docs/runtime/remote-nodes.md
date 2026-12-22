@@ -996,6 +996,17 @@ a fresh identity when recreating a VM. Never reuse a prior guest's state.
 Revoking a persistent guest directly also retires its consumed grant. Resolve
 any outstanding jobs before requesting a replacement grant for that node.
 
+When a guest stops connecting, compare the first worker error with the
+enrollment deadline. A disposable worker cannot reconnect after expiry.
+Restarting the VM does not renew its grant. Check the guest's own Remote
+Desktop permissions separately before attempting interactive tests.
+
+An HTTP error during the machine challenge precedes operation dispatch.
+The worker polling loop retries timeouts (408), overload (429) and server
+errors (5xx). A 401 reports rejected admission. None of these responses
+establishes a change of broker identity. If identity verification itself
+fails, verify the intended broker through the pairing process.
+
 Use `dockpipe remote guest-status --node ci-builder` on the broker to
 distinguish `active`, `expired`, `revoked`, `host_inactive` and `grant_missing`
 for retained enrollments. A guest retained after release keeps its original
