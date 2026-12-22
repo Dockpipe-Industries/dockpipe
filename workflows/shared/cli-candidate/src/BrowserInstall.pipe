@@ -7,6 +7,13 @@ import PipeLang.Json;
 
 /// <summary>Recheck the admitted Browser SDK prefix before and after compiling the Launcher.</summary>
 public Class BrowserInstall {
+    public const string RequiredChecks = "([\"sdk-component-install\",\"focused-browser-tests\"," +
+        "\"relocated-external-consumer-compile-link-run\"] - .) == []";
+    public const string RequiredPaths = "([\"include/SpatialWeb/Browser/BrowserWidget.h\"," +
+        "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfig.cmake\"," +
+        "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfigVersion.cmake\"," +
+        "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserTargets.cmake\"] - .) == []";
+
     private static Result<string,string> Sidecar(string root,
         string pinPath,
         string key,
@@ -58,7 +65,7 @@ public Class BrowserInstall {
             "qt_version,compiler,source_state:\"committed-snapshot\",runtime_bundled:false,abi:{cxx_standard:17}," +
             "archive:.artifact,file_manifest:(.file_manifest|{name,sha256}),msvc_runtime:.msvc_runtime}) | " +
             "to_entries | all(.[]; $m[.key]==.value) and ($m.checks|type==\"array\" and all(.[]; type==\"string\") and " +
-            "contains([\"sdk-component-install\",\"focused-browser-tests\",\"relocated-external-consumer-compile-link-run\"]))";
+            RequiredChecks + ")";
         try Commands.Execute("jq", ["-e", "--slurpfile", "dep", browser, metadataPolicy, metadata], token);
 
         string receiptPolicy = "$dep[0] as $d | $files[0].files as $f | . as $r | " +
@@ -73,8 +80,7 @@ public Class BrowserInstall {
             "all(.[]; keys==[\"bytes\",\"path\",\"sha256\"] and (.path|length<=1024 and test(\"^[A-Za-z0-9_+./@ -]+$\") and " +
             "(split(\"/\")|all(.[]; length>0 and length<=255 and (test(\"[. ]$|^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.]|$)|" +
             "^(qt6|qtwebengine|spatialwebprojection|spatialpipe|forgepipe|libqt6)|^qt.*[.]framework$|^(plugins|qml)$\";\"i\")|not))))) " +
-            "and (map(.path)|contains([\"include/SpatialWeb/Browser/BrowserWidget.h\",\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfig.cmake\"," +
-            "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfigVersion.cmake\",\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserTargets.cmake\"])))";
+            "and (map(.path)|" + RequiredPaths + "))";
         try Commands.Execute("jq", ["-e", policy, inventory], token);
 
         var names = try SdkArchive.Names(root, false, token);

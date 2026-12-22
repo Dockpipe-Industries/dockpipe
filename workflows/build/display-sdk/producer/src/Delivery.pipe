@@ -2,8 +2,21 @@
 module Dockpipe.Candidate;
 
 import PipeLang.Archives;
-import PipeLang.Native;
 import PipeLang.Packages;
+import PipeLang.Native;
+import PipeLang.Json;
+
+public json(snake_case) Record DisplayMember {
+    public int Bytes;
+    public string Path;
+    public string Sha256;
+}
+
+public json(snake_case) Record DisplayManifest {
+    public string ArtifactClass;
+    public List<DisplayMember> Files;
+    public int Schema;
+}
 
 public Record Contents {
     public string Manifest;
@@ -37,21 +50,46 @@ public Class Delivery {
             return Result<Contents,string>.Failure("display.inventory");
 
         int remaining = 2097152;
-        string body = "{\n  \"artifact_class\": \"sdk\",\n  \"files\": [";
+        var entries = List<DisplayMember>.Empty();
 
         foreach (string path in paths) {
             string source = root + "/" + path;
             int size = try ArchiveIO.Size(source, remaining, token);
             remaining = remaining - size;
-            if (files.Count > 0)
-                body = body + ",";
+            string digest = try PublicationDriver.Digest(source, token);
+
             files.Add(TarFile(Stem(build) + "/" + path, source, size, 420));
-            body = body + "\n    {\n      \"bytes\": " + string.FromInt(size) +
-                ",\n      \"path\": \"" + path + "\",\n      \"sha256\": \"" +
-                try PublicationDriver.Digest(source, token) + "\"\n    }";
+            entries.Add(DisplayMember(size, path, digest));
         }
 
-        return Result<Contents,string>.Success(Contents(body + "\n  ],\n  \"schema\": 1\n}\n", files));
+        var manifest = DisplayManifest("sdk", entries, 1);
+        var bytes = try DisplayManifestJsonCodec.EncodeOwned(manifest, 1048576, false, token);
+
+        return Result<Contents,string>.Success(Contents(try Render(bytes, token), files));
+    }
+
+    private static Result<string,string> Render(ByteBuffer bytes, CancellationToken token) {
+        var reader = Json.CreateReader();
+        try {
+            int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = 1048576 });
+            try {
+                try reader.AppendDocument(document, bytes);
+                var value = try reader.CompleteDocument(document, token);
+                var options = new JsonRenderOptions {
+                    maximumBytes = 1048575,
+                    ascii = true,
+                    layout = JsonRenderLayout.Indented
+                };
+                var rendered = try Json.RenderValue(reader, value, options, token);
+                rendered.Add(10u);
+
+                return Result<string,string>.Success(rendered.DecodeUtf8());
+            } finally {
+                var closed = reader.CloseDocument(document);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
+        }
     }
 
     private static Result<string,string> Receipt(Display build,
@@ -64,25 +102,81 @@ public Class Delivery {
         string digest = try PublicationDriver.Digest(path, token);
         string manifest = try PublicationDriver.Digest(folder + "/sdk-files.json", token);
         int size = try ArchiveIO.Size(path, 3145728, token);
-        string revisionText = "null";
         string sourceState = "development";
-        if (build.revision != "") {
-            revisionText = "\"" + build.revision + "\"";
+        if (build.revision != "")
             sourceState = "committed-snapshot";
+
+        var reader = Json.CreateReader();
+        try {
+            var output = Json.CreateValueOutput(reader, 1048576);
+            try {
+                try output.BeginObject();
+                try output.Name("archive");
+                try output.BeginObject();
+                try output.Name("name");
+                try output.WriteText(name);
+                try output.Name("sha256");
+                try output.WriteText(digest);
+                try output.Name("size_bytes");
+                try output.WriteInteger(size);
+                try output.EndObject();
+
+                try output.Name("checks");
+                try output.BeginArray();
+                try output.WriteText("sdk-component-install");
+                try output.WriteText("relocated-external-consumer-compile-link");
+                try output.WriteText("native-consumer-run");
+                try output.EndArray();
+
+                try output.Name("compiler");
+                try output.BeginObject();
+                try output.Name("id");
+                try output.WriteText(data.CompilerId);
+                try output.Name("version");
+                try output.WriteText(data.CompilerVersion);
+                try output.EndObject();
+
+                try output.Name("file_manifest");
+                try output.BeginObject();
+                try output.Name("name");
+                try output.WriteText("sdk-files.json");
+                try output.Name("sha256");
+                try output.WriteText(manifest);
+                try output.EndObject();
+
+                try output.Name("interface");
+                try output.WriteText(data.interface);
+                try output.Name("platform");
+                try output.WriteText(build.target);
+                try output.Name("product");
+                try output.WriteText("DockPipeDisplaySDK");
+                try output.Name("qt_version");
+                try output.WriteText("6.10.3");
+                try output.Name("schema");
+                try output.WriteInteger(1);
+                try output.Name("source_digest");
+                try output.WriteText(identity);
+                try output.Name("source_repository");
+                try output.WriteText("Dockpipe-Industries/dockpipe");
+                try output.Name("source_sha");
+                if (build.revision == "")
+                    try output.WriteNull();
+                else
+                    try output.WriteText(build.revision);
+
+                try output.Name("source_state");
+                try output.WriteText(sourceState);
+                try output.Name("version");
+                try output.WriteText("1.0.0");
+                try output.EndObject();
+
+                return Render(try output.Finish(token), token);
+            } finally {
+                Json.ReleaseValueOutput(output);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
         }
-
-        string receiptBody = "{\n  \"archive\": {\n    \"name\": \"" + name + "\",\n    \"sha256\": \"";
-        receiptBody = receiptBody + digest + "\",\n    \"size_bytes\": " + string.FromInt(size) + "\n  },\n";
-        receiptBody = receiptBody + "  \"checks\": [\n    \"sdk-component-install\",\n    \"relocated-external-consumer-compile-link\",\n";
-        receiptBody = receiptBody + "    \"native-consumer-run\"\n  ],\n  \"compiler\": {\n    \"id\": \"" + data.CompilerId;
-        receiptBody = receiptBody + "\",\n    \"version\": \"" + data.CompilerVersion + "\"\n  },\n";
-        receiptBody = receiptBody + "  \"file_manifest\": {\n    \"name\": \"sdk-files.json\",\n    \"sha256\": \"" + manifest + "\"\n  },\n";
-        receiptBody = receiptBody + "  \"interface\": \"" + data.interface + "\",\n  \"platform\": \"" + build.target + "\",\n";
-        receiptBody = receiptBody + "  \"product\": \"DockPipeDisplaySDK\",\n  \"qt_version\": \"6.10.3\",\n  \"schema\": 1,\n";
-        receiptBody = receiptBody + "  \"source_digest\": \"" + identity + "\",\n  \"source_repository\": \"Dockpipe-Industries/dockpipe\",\n";
-        receiptBody = receiptBody + "  \"source_sha\": " + revisionText + ",\n  \"source_state\": \"" + sourceState + "\",\n  \"version\": \"1.0.0\"\n}\n";
-
-        return Result<string,string>.Success(receiptBody);
     }
 
     /// <summary>Write the staged Display SDK delivery and its receipt.</summary>

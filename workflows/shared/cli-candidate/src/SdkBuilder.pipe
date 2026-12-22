@@ -124,6 +124,17 @@ public Class SdkBuilder {
         return BrowserInstall.Compiler(build, work + "/dependency.json", token);
     }
 
+    /// <summary>Admit the final compressed size before moving either delivery file.</summary>
+    /// <param name="staging">Private directory containing the finished archive and manifest.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Promote(string staging, CancellationToken token) {
+        string archivePath = staging + "/" + stem + ".tar.gz";
+        int size = try Commands.BoundedSize(archivePath, SdkDelivery.LauncherArchiveLimit, token);
+
+        try Commands.Execute("mv", [archivePath, staging + "/sdk-files.json", output], token);
+        return Commands.Execute("rmdir", [staging], token);
+    }
+
     /// <summary>Dispatch the SDK producer and verify its outputs.</summary>
     /// <param name="args">Ordered command arguments.</param>
     /// <param name="token">Cancellation requested by the caller.</param>
@@ -140,8 +151,7 @@ public Class SdkBuilder {
         string staging = build.output + "/.staging";
         try Commands.Execute("mkdir", ["-m", "700", staging], token);
         try archive.Write(build.prefix, build.stem, build.work, staging, token);
-        try Commands.Execute("mv", [staging + "/" + build.stem + ".tar.gz", staging + "/sdk-files.json", build.output], token);
-        try Commands.Execute("rmdir", [staging], token);
+        try build.Promote(staging, token);
 
         return SdkMetadata.Write(build, token);
     }

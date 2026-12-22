@@ -39,6 +39,7 @@ public json(snake_case) Record SdkReceipt {
 
 /// <summary>Bind a complete three-file delivery to the SDK's own ABI and qualification rules.</summary>
 public Class SdkDelivery {
+    public const int LauncherArchiveLimit = 536870912;
     public const string DisplayInterface = "com.dockpipe.launcher.DisplayPackage/1.0";
     public const string WorkspaceInterface = "com.dockpipe.launcher.WorkspacePackage/2.0";
 
@@ -114,7 +115,7 @@ public Class SdkDelivery {
         if (input.product == "launcher-sdk") {
             archive = "DockPipeLauncherSDK-1.1.0-Linux-amd64.tar.gz";
             metadataLimit = 2097152;
-            inventory.maximum = 536870912;
+            inventory.maximum = LauncherArchiveLimit;
             inventory.tag = "launcher-sdk-1.1.0-staging." + input.revision;
             inventory.title = "Launcher SDK 1.1.0 candidate";
             inventory.notes = "Qualified installed host SDK for SpatialPipe/Cockpit candidate builds. " +

@@ -52,7 +52,11 @@ public Class SdkArchive {
         return Result<List<string>,string>.Success(Format.Fields(Commands.Line(listing), "\n"));
     }
 
-    private static Result<void,string> Manifest(ByteBuffer rows, string path, CancellationToken token) {
+    /// <summary>Write a sorted, indented SDK document with one terminal newline.</summary>
+    /// <param name="rows">Encoded JSON document.</param>
+    /// <param name="path">Destination file.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> WriteJson(ByteBuffer rows, string path, CancellationToken token) {
         var reader = Json.CreateReader();
         try {
             int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = 1048576 });
@@ -155,6 +159,6 @@ public Class SdkArchive {
 
         string raw = work + "/files.json";
         try File.WriteBytesAtomic(raw, rows, 1048576, token);
-        return Manifest(rows, output + "/sdk-files.json", token);
+        return WriteJson(rows, output + "/sdk-files.json", token);
     }
 }

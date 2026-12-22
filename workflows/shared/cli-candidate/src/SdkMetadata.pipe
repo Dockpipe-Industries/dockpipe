@@ -7,34 +7,136 @@ import PipeLang.Json;
 
 /// <summary>The external metadata file is the final delivery marker, after both checksums are known.</summary>
 public Class SdkMetadata {
+    private JsonReader reader;
+
+    /// <summary>Keep the Browser dependency and its compiler node on the same reader.</summary>
+    /// <param name="reader">Reader owning the selected Browser record.</param>
+    public SdkMetadata(JsonReader reader) {
+        this.reader = reader;
+    }
+
+    private Result<ByteBuffer,string> Receipt(SdkBuilder build,
+        int size,
+        JsonNode browser,
+        CancellationToken token) {
+        var compiler = try reader.FindMember(browser, "compiler");
+        if (!compiler.HasValue)
+            return Result<ByteBuffer,string>.Failure("sdk.browser_compiler");
+
+        string name = build.stem + ".tar.gz";
+        string digest = try Host.Digest(build.output + "/" + name, token);
+        string manifest = try Host.Digest(build.output + "/sdk-files.json", token);
+        string sourceState = "development";
+        if (build.revision != "")
+            sourceState = "committed-snapshot";
+
+        var output = Json.CreateValueOutput(reader, 1048576);
+        try {
+            try output.BeginObject();
+            try output.Name("abi");
+            try output.BeginObject();
+            try output.Name("cxx_standard");
+            try output.WriteInteger(17);
+            try output.Name("display_interface");
+            try output.WriteText(SdkDelivery.DisplayInterface);
+            try output.Name("workspace_interface");
+            try output.WriteText(SdkDelivery.WorkspaceInterface);
+            try output.EndObject();
+
+            try output.Name("archive");
+            try output.BeginObject();
+            try output.Name("name");
+            try output.WriteText(name);
+            try output.Name("sha256");
+            try output.WriteText(digest);
+            try output.Name("size_bytes");
+            try output.WriteInteger(size);
+            try output.EndObject();
+
+            try output.Name("checks");
+            try output.BeginArray();
+            try output.WriteText("sdk-component-install");
+            try output.WriteText("shared-runtime-symbol-cleanup");
+            try output.WriteText("relocated-external-consumer-compile-link");
+            try output.EndArray();
+
+            try output.Name("compiler");
+            try output.WriteValue(compiler.Value, token);
+            try output.Name("file_manifest");
+            try output.BeginObject();
+            try output.Name("name");
+            try output.WriteText("sdk-files.json");
+            try output.Name("sha256");
+            try output.WriteText(manifest);
+            try output.EndObject();
+
+            try output.Name("platform");
+            try output.WriteText(build.target);
+            try output.Name("product");
+            try output.WriteText("DockPipeLauncherSDK");
+            try output.Name("qt_version");
+            try output.WriteText("6.10.3");
+            try output.Name("schema");
+            try output.WriteInteger(1);
+            try output.Name("source_digest");
+            try output.WriteText(build.identity);
+            try output.Name("source_repository");
+            try output.WriteText(History.Repository);
+            try output.Name("source_sha");
+            if (build.revision == "")
+                try output.WriteNull();
+            else
+                try output.WriteText(build.revision);
+
+            try output.Name("source_state");
+            try output.WriteText(sourceState);
+            try output.Name("version");
+            try output.WriteText("1.1.0");
+            try output.Name("dependencies");
+            try output.BeginObject();
+            try output.Name("spatialweb_browser");
+            try output.WriteValue(browser, token);
+            try output.EndObject();
+
+            try output.Name("symbol_policy");
+            try output.BeginObject();
+            try output.Name("shared_library");
+            try output.WriteText("strip-unneeded");
+            try output.Name("static_archive");
+            try output.WriteText("link-symbols-retained");
+            try output.EndObject();
+
+            try output.EndObject();
+
+            return output.Finish(token);
+        } finally {
+            Json.ReleaseValueOutput(output);
+        }
+    }
+
     /// <summary>Write the SDK metadata for the reviewed build.</summary>
     /// <param name="build">Reviewed build configuration.</param>
     /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Write(SdkBuilder build, CancellationToken token) {
         string archive = build.output + "/" + build.stem + ".tar.gz";
-        string manifest = build.output + "/sdk-files.json";
-        int size = try Commands.BoundedSize(archive, 545259520, token);
-        string source = "\"source_sha\":null,\"source_state\":\"development\"";
-        if (build.revision != "")
-            source = "\"source_sha\":\"" + build.revision + "\",\"source_state\":\"committed-snapshot\"";
-        string common = "{\"schema\":1,\"platform\":\"" + build.target + "\",\"qt_version\":\"6.10.3\"," +
-            "\"source_repository\":\"" + History.Repository + "\"," + source + ",\"source_digest\":\"" + build.identity +
-            "\",\"archive\":{\"name\":\"" + build.stem + ".tar.gz\",\"size_bytes\":" + string.FromInt(size) +
-            ",\"sha256\":\"" + try Host.Digest(archive, token) + "\"},\"file_manifest\":{\"name\":\"sdk-files.json\",\"sha256\":\"" +
-            try Host.Digest(manifest, token) + "\"},";
-        string browser = build.work + "/dependency.json";
-        string compiler = try Host.Execute("jq", ["-c", ".compiler", browser], token);
-        string details = "\"product\":\"DockPipeLauncherSDK\",\"version\":\"1.1.0\",\"compiler\":" + compiler +
-            ",\"dependencies\":{\"spatialweb_browser\":" + try Host.Read(browser, token) +
-            "},\"abi\":{\"cxx_standard\":17,\"workspace_interface\":\"" + SdkDelivery.WorkspaceInterface +
-            "\",\"display_interface\":\"" + SdkDelivery.DisplayInterface + "\"}," +
-            "\"symbol_policy\":{\"shared_library\":\"strip-unneeded\",\"static_archive\":\"link-symbols-retained\"}," +
-            "\"checks\":[\"sdk-component-install\",\"shared-runtime-symbol-cleanup\",\"relocated-external-consumer-compile-link\"]}";
-        string raw = build.work + "/metadata.json";
-        try Host.Write(raw, common + details, token);
-
+        int size = try Commands.BoundedSize(archive, SdkDelivery.LauncherArchiveLimit, token);
         string destination = build.output + "/sdk-release.json";
-        try Host.Write(destination, try Host.Execute("jq", ["-aS", ".", raw], token), token);
+        var dependency = try File.ReadBytes(build.work + "/dependency.json", 1048576, token);
+        var documentReader = Json.CreateReader();
+        try {
+            int document = try documentReader.BeginDocument(new JsonReadLimits { inputBytes = 1048576 });
+            try {
+                try documentReader.AppendDocument(document, dependency);
+                var browser = try documentReader.CompleteDocument(document, token);
+                var metadata = new SdkMetadata(documentReader);
+                var receipt = try metadata.Receipt(build, size, browser, token);
+                try SdkArchive.WriteJson(receipt, destination, token);
+            } finally {
+                var closed = documentReader.CloseDocument(document);
+            }
+        } finally {
+            Json.ReleaseReader(documentReader);
+        }
 
         return Session.Print(destination + "\n", token);
     }

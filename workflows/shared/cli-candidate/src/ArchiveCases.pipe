@@ -118,6 +118,51 @@ public Class ArchiveCases {
         return Contracts.Check(huge.IsFailure, "Launcher capacity checked before reading payload", token);
     }
 
+    private static Result<void,string> BrowserNames(CancellationToken token) {
+        string checks = "[\"extra\",\"focused-browser-tests\",\"relocated-external-consumer-compile-link-run\"," +
+            "\"sdk-component-install\"]";
+        string paths = "[\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserTargets.cmake\",\"extra\"," +
+            "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfigVersion.cmake\"," +
+            "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfig.cmake\",\"include/SpatialWeb/Browser/BrowserWidget.h\"]";
+
+        string checkPolicy = checks + " | (" + BrowserInstall.RequiredChecks + ") and " +
+            "(.[1] += \"-skipped\" | (" + BrowserInstall.RequiredChecks + ") | not)";
+        string pathPolicy = paths + " | (" + BrowserInstall.RequiredPaths + ") and " +
+            "(.[4] += \".bak\" | (" + BrowserInstall.RequiredPaths + ") | not)";
+        string checkResult = try Host.Execute("jq", ["-n", checkPolicy], token);
+        string pathResult = try Host.Execute("jq", ["-n", pathPolicy], token);
+
+        return Contracts.Check(checkResult == "true\n" && pathResult == "true\n", "Browser checks and paths require exact entries in unordered supersets", token);
+    }
+
+    private static Result<void,string> ArchiveLimit(string root, CancellationToken token) {
+        var build = new SdkBuilder();
+        build.stem = SdkArchive.Launcher;
+        build.output = root + "/boundary";
+        string staging = build.output + "/.staging";
+        string name = "/" + build.stem + ".tar.gz";
+        string archive = staging + name;
+        try Commands.Execute("mkdir", ["-p", staging], token);
+        try Host.Write(archive, "fixture", token);
+        try Host.Write(staging + "/sdk-files.json", "{}\n", token);
+
+        try ArchiveFixtures.Oversized(archive, 536870913, token);
+        var rejected = build.Promote(staging, token);
+        if (rejected.IsCancelled)
+            return Result<void,string>.Cancelled("contracts.cancelled");
+        if (!rejected.IsFailure)
+            return Result<void,string>.Failure("contracts.accepted_oversized_archive");
+
+        try Commands.Execute("test", ["!", "-e", build.output + name], token);
+        try Commands.Execute("test", ["!", "-e", build.output + "/sdk-files.json"], token);
+        try ArchiveFixtures.Oversized(archive, 536870912, token);
+        try build.Promote(staging, token);
+        int accepted = try Commands.BoundedSize(build.output + name, SdkDelivery.LauncherArchiveLimit, token);
+
+        return Contracts.Check(accepted == 536870912,
+            "Launcher compressed delivery accepts exactly 512 MiB and rejects one extra byte", token);
+    }
+
     private static Result<void,string> Suite(string root, string browser, CancellationToken token) {
         string source = try Session.Get("GITHUB_WORKSPACE", token);
         if (!string.StartsWith(source, "/"))
@@ -125,6 +170,8 @@ public Class ArchiveCases {
         if (browser != "")
             return ProducerCases.Browser(source, root, browser, token);
 
+        try BrowserNames(token);
+        try ArchiveLimit(root, token);
         try Launcher(root, token);
         try Integrity(root, token);
         return ProducerCases.Sources(source, root, token);
