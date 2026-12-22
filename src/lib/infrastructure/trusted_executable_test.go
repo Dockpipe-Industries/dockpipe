@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"dockpipe/src/lib/domain/invocation"
@@ -93,6 +94,51 @@ func TestTrustedExecutableSnapshot(t *testing.T) {
 	}
 }
 
+// The copy loop checks cancellation before reading. Use that boundary to
+// change the source in place without racing a goroutine against the filesystem.
+type beforeSnapshotReadContext struct {
+	context.Context
+	beforeRead func()
+}
+
+func (ctx beforeSnapshotReadContext) Err() error {
+	ctx.beforeRead()
+	return ctx.Context.Err()
+}
+
+func TestTrustedExecutableChecksCopiedHeader(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the open source handle denies writes on Windows")
+	}
+
+	root := t.TempDir()
+	path := filepath.Join(root, "tool")
+	original := []byte("\x7fELF")
+	if runtime.GOOS == "darwin" {
+		original = []byte("\xcf\xfa\xed\xfe")
+	}
+
+	if err := os.WriteFile(path, original, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	replacement := []byte("text")
+	call := trustedHostCall{path: path, digest: fmt.Sprintf("%x", sha256.Sum256(replacement))}
+	ctx := beforeSnapshotReadContext{
+		Context: t.Context(),
+		beforeRead: sync.OnceFunc(func() {
+			if err := os.WriteFile(path, replacement, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}),
+	}
+
+	err := call.snapshot(ctx, filepath.Join(root, "snapshot"))
+	if err == nil || !strings.Contains(err.Error(), "native program") {
+		t.Fatalf("expected rejection of the copied header, got %v", err)
+	}
+}
+
 func TestTrustedExecutableRefusesScript(t *testing.T) {
 	root := t.TempDir()
 	script := []byte("#!/bin/sh\nexit 0\n")
@@ -126,5 +172,20 @@ func TestTrustedExecutableRequiresOperatorBindings(t *testing.T) {
 	t.Setenv(spec.SHA256Env, digest)
 	if err := RunTrustedExecutable(NativeExecutionAdmission{}, spec, bindings); err == nil || !strings.Contains(err.Error(), "mismatch") {
 		t.Fatalf("expected rejection before execution: %v", err)
+	}
+}
+
+func TestTrustedExecutableRejectsShortHeader(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "tool")
+	data := []byte("MZ")
+	if err := os.WriteFile(path, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	call := trustedHostCall{path: path, digest: fmt.Sprintf("%x", sha256.Sum256(data))}
+	err := call.snapshot(t.Context(), filepath.Join(root, "snapshot"))
+	if err == nil || !strings.Contains(err.Error(), "native program") {
+		t.Fatalf("expected rejection of a truncated header, got %v", err)
 	}
 }

@@ -107,19 +107,32 @@ func (call trustedHostCall) snapshot(ctx context.Context, destination string) (r
 	if info.Size() < 1 || info.Size() > maxBytes || (runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
 		return errors.New("expected an executable file of at most 64 MiB")
 	}
-	var header [4]byte
-	if _, err := input.ReadAt(header[:], 0); err != nil || !nativeProgramHeader(header) {
-		return errors.New("trusted executable must be a native program")
-	}
+
 	output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, output.Close()) }()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	// Validate the same header bytes we write and hash, even if the
+	// source changes in place while it is open.
+	var header [4]byte
+	if _, err := io.ReadFull(input, header[:]); err != nil || !nativeProgramHeader(header) {
+		return errors.New("trusted executable must be a native program")
+	}
+
 	hash := sha256.New()
 	writer := io.MultiWriter(output, hash)
+	if _, err := writer.Write(header[:]); err != nil {
+		return err
+	}
+
+	total := int64(len(header))
 	buffer := make([]byte, 64<<10)
-	var total int64
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
