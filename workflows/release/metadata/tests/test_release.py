@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 MODULE_PATHS = {
     'release-artifacts': Path(__file__).resolve().parents[4] / 'workflows/release/metadata/assets/scripts/release-artifacts.py',
+    'publish-r2': Path(__file__).resolve().parents[4] / 'workflows/publish/r2/assets/scripts/publish-r2.py',
 }
 
 
@@ -25,6 +26,7 @@ def load_module(name):
 
 
 artifacts_module = load_module("release-artifacts")
+publisher = load_module("publish-r2")
 
 
 class ReleaseTests(unittest.TestCase):
@@ -32,6 +34,15 @@ class ReleaseTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="dockpipe-release-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+
+    def prepared_publication(self, artifacts, apt, version, dry_run, candidate=""):
+        plan = publisher.prepare(artifacts, apt, version, dry_run, candidate)
+        payloads = json.loads(Path(plan["manifest"]).read_text())["objects"]
+        for entry in payloads:
+            publisher.upload(Path(entry["source"]), entry["key"], plan["bucket"], plan["endpoint"], dry_run)
+        Path(plan["state"]).write_text(json.dumps({"schema": 1, "phase": "verified-head",
+                                                  "bucket": plan["bucket"], "endpoint": plan["endpoint"], "identity": plan["bulk_identity"]}))
+        publisher.publish_metadata(plan)
 
     def store(self, directory, core_only=False):
         directory.mkdir(parents=True)
@@ -224,6 +235,162 @@ class ReleaseTests(unittest.TestCase):
         (self.root / "dockpipe-desktop_0.6.0_darwin_arm64.dmg").unlink()
         with self.assertRaisesRegex(ValueError, "Missing release artifact"):
             artifacts_module.prepare(self.root, version, candidate, "a" * 40)
+
+    def test_publish_commits_signed_index_after_payloads(self):
+        artifacts = self.root / "artifacts"
+        artifacts.mkdir()
+        (artifacts / "release-manifest.json").write_text('{"artifact_class": "runtime"}')
+        (artifacts / "dockpipe.tar.gz").write_bytes(b"payload")
+        apt = self.root / "apt"
+        (apt / "dists/stable").mkdir(parents=True)
+        for name in ("InRelease", "Release", "Release.gpg", "Packages"):
+            (apt / "dists/stable" / name).write_bytes(b"metadata")
+        calls = []
+        environment = {"DOCKPIPE_RELEASE_CHANNEL": "stable", "DOCKPIPE_RELEASE_BUCKET": "test-packages", "R2_ENDPOINT_URL": "https://example.invalid", "R2_PREFIX": "packages"}
+        with patch.dict(os.environ, environment), patch.object(publisher, "upload", side_effect=lambda *args: calls.append(args)), patch.object(publisher, "require_forward_version"), patch.object(publisher, "require_unpublished"):
+            self.prepared_publication(artifacts, apt, "0.6.0", False)
+        keys = [call[1] for call in calls]
+        self.assertEqual(keys[-1], "packages/runtime/latest.json")
+        self.assertNotIn("packages/latest.json", keys)
+        self.assertEqual(keys[-2], "packages/releases/0.6.0/release-manifest.json")
+        self.assertEqual(keys[-3], "apt/dists/stable/InRelease")
+        self.assertLess(keys.index("apt/dists/stable/Packages"), keys.index("apt/dists/stable/Release"))
+        (apt / "dists/stable/InRelease").unlink()
+        with patch.dict(os.environ, environment), patch.object(publisher, "upload") as upload:
+            with self.assertRaises(ValueError):
+                self.prepared_publication(artifacts, apt, "0.6.0", False)
+            upload.assert_not_called()
+
+    def test_staging_publication_is_isolated_and_commits_pointer_last(self):
+        artifacts = self.root / "artifacts"
+        artifacts.mkdir()
+        candidate = "0.6.0-staging.123.1." + "a" * 12
+        catalog = {"artifact_class": "runtime", "version": "0.6.0", "channel": "staging",
+                   "candidate": candidate, "source_sha": "a" * 40}
+        (artifacts / "release-manifest.json").write_text(json.dumps(catalog))
+        (artifacts / "payload.tar.gz").write_bytes(b"candidate")
+        apt = self.root / "apt"
+        (apt / "dists/staging").mkdir(parents=True)
+        (apt / "dists/staging/InRelease").write_bytes(b"signed")
+        (apt / "pool").mkdir()
+        (apt / "pool/candidate.deb").write_bytes(b"deb")
+        environment = {"DOCKPIPE_RELEASE_CHANNEL": "staging", "DOCKPIPE_RELEASE_BUCKET": "example-staging", "R2_ENDPOINT_URL": "https://example.invalid", "R2_PREFIX": "packages"}
+        with patch.dict(os.environ, environment), patch.object(publisher, "upload") as upload, patch.object(publisher, "require_forward_version"), patch.object(publisher, "require_unpublished") as guard:
+            self.prepared_publication(artifacts, apt, "0.6.0", False, candidate)
+            prefix = f"packages/candidates/{candidate}"
+            keys = [call.args[1] for call in upload.call_args_list]
+            self.assertTrue(all(key.startswith((prefix + "/", "apt/")) for key in keys[:-1]))
+            self.assertEqual(keys[-2:], ["apt/dists/staging/InRelease", "packages/runtime/latest.json"])
+            self.assertNotIn("packages/latest.json", keys)
+            self.assertLess(keys.index("apt/pool/candidate.deb"), keys.index(prefix + "/release-manifest.json"))
+            self.assertLess(keys.index("apt/pool/candidate.deb"), keys.index("apt/dists/staging/InRelease"))
+            self.assertIn(prefix + "/apt/pool/candidate.deb", keys)
+            self.assertEqual(guard.call_args.args[2], prefix + "/release-manifest.json")
+            pointer = json.loads((self.root / "latest.json").read_text())
+            self.assertEqual(pointer["candidate"], candidate)
+            upload.reset_mock()
+            guard.side_effect = ValueError("already published")
+            with self.assertRaises(ValueError):
+                self.prepared_publication(artifacts, apt, "0.6.0", False, candidate)
+            upload.assert_not_called()
+        for channel, identity in (("stable", candidate), ("staging", ""), ("staging", "../escape"), ("", candidate)):
+            with patch.dict(os.environ, dict(environment, DOCKPIPE_RELEASE_CHANNEL=channel)), patch.object(publisher, "upload") as upload:
+                with self.assertRaises(ValueError):
+                    self.prepared_publication(artifacts, apt, "0.6.0", False, identity)
+                upload.assert_not_called()
+        catalog["source_sha"] = "b" * 40
+        (artifacts / "release-manifest.json").write_text(json.dumps(catalog))
+        with patch.dict(os.environ, environment), patch.object(publisher, "upload") as upload:
+            with self.assertRaises(ValueError):
+                self.prepared_publication(artifacts, apt, "0.6.0", False, candidate)
+            upload.assert_not_called()
+
+    def test_bulk_failure_or_unverified_state_blocks_every_metadata_write(self):
+        plan = {"bulk_identity": "identity", "bucket": "bucket", "endpoint": "https://example.invalid", "dry_run": False,
+                "state": str(self.root / "bulk-state"),
+                "metadata": [{"source": str(self.root / "catalog"), "key": "release-manifest.json"}]}
+        for phase in ("planned", "transferring", "transferred", "dry-run"):
+            Path(plan["state"]).write_text(json.dumps({"schema": 1, "phase": phase,
+                                                       "bucket": plan["bucket"], "endpoint": plan["endpoint"], "identity": plan["bulk_identity"]}))
+            with self.subTest(phase=phase), patch.object(publisher, "upload") as upload:
+                with self.assertRaisesRegex(ValueError, "verification must complete"):
+                    publisher.publish_metadata(plan)
+                upload.assert_not_called()
+
+    def test_changed_metadata_blocks_all_writes(self):
+        catalog = self.root / "catalog.json"
+        pointer = self.root / "latest.json"
+        catalog.write_bytes(b"catalog")
+        pointer.write_bytes(b"pointer")
+        metadata = []
+        for path in (catalog, pointer):
+            metadata.append({"source": str(path), "key": path.name,
+                             "size": path.stat().st_size,
+                             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+        state_path = self.root / "bulk-state"
+        state_path.write_text(json.dumps({"schema": 1, "phase": "verified-head",
+                                         "bucket": "bucket", "endpoint": "https://example.invalid",
+                                         "identity": "identity"}))
+        plan = {"bulk_identity": "identity", "bucket": "bucket", "endpoint": "https://example.invalid",
+                "dry_run": False, "state": str(state_path), "metadata": metadata}
+        pointer.write_bytes(b"changed")
+        with patch.object(publisher, "upload") as upload:
+            with self.assertRaisesRegex(ValueError, "metadata changed"):
+                publisher.publish_metadata(plan)
+            upload.assert_not_called()
+
+    def test_bulk_plan_preserves_headers_and_dry_run_has_no_provider_calls(self):
+        artifacts = self.root / "artifacts"
+        artifacts.mkdir()
+        (artifacts / "release-manifest.json").write_text('{"artifact_class":"runtime"}')
+        (artifacts / "install.sh").write_text("installer")
+        (artifacts / "runtime.tar.gz").write_bytes(b"r" * 128)
+        apt = self.root / "apt"
+        (apt / "dists/stable/by-hash/SHA256").mkdir(parents=True)
+        (apt / "dists/stable/by-hash/SHA256/abc").write_bytes(b"index")
+        (apt / "dists/stable/InRelease").write_bytes(b"signed")
+        outputs = self.root / "publication.env"
+        environment = {"DOCKPIPE_RELEASE_CHANNEL": "stable", "DOCKPIPE_RELEASE_BUCKET": "bucket",
+                       "R2_ENDPOINT_URL": "https://example.invalid", "R2_PREFIX": "custom",
+                       "DOCKPIPE_STEP_OUTPUTS_FILE": str(outputs)}
+        with patch.dict(os.environ, environment), patch.object(publisher.subprocess, "run") as provider:
+            plan = publisher.prepare(artifacts, apt, "0.6.0", True,
+                                     plan_directory=self.root / "publication-plan")
+            provider.assert_not_called()
+        self.assertIn("R2_BULK_DRY_RUN=true\n", outputs.read_text())
+        self.assertIn("DOCKPIPE_R2_PUBLICATION_PLAN=", outputs.read_text())
+        objects = json.loads(Path(plan["manifest"]).read_text())["objects"]
+        self.assertEqual(objects[0]["key"], "custom/releases/0.6.0/runtime.tar.gz")
+        installer = next(entry for entry in objects if entry["key"].endswith("install.sh"))
+        self.assertEqual(installer["key"], "custom/releases/0.6.0/install.sh")
+        self.assertEqual(installer["cache_control"], "no-cache")
+        self.assertEqual(installer["content_type"], publisher.object_headers(Path("install.sh"))[0])
+        self.assertTrue(any("/by-hash/" in entry["key"] for entry in objects))
+        self.assertFalse(any(entry["key"].endswith(("InRelease", "release-manifest.json")) for entry in objects))
+
+    def test_publisher_refuses_existing_versions_and_authentication_failures(self):
+        for returncode, stderr in ((0, ""), (1, "AccessDenied")):
+            response = subprocess.CompletedProcess([], returncode, stdout="", stderr=stderr)
+            with patch.object(publisher.subprocess, "run", return_value=response):
+                with self.assertRaises(ValueError):
+                    publisher.require_unpublished("bucket", "https://example.invalid", "manifest.json")
+        missing = subprocess.CompletedProcess([], 1, stdout="", stderr="An error occurred (404) when calling HeadObject")
+        with patch.object(publisher.subprocess, "run", return_value=missing):
+            publisher.require_unpublished("bucket", "https://example.invalid", "manifest.json")
+
+    def test_publisher_requires_a_strictly_newer_native_version(self):
+        for old in ("0.6.2", "0.6.10", "0.7.0", "invalid"):
+            response = subprocess.CompletedProcess([], 0, stdout=json.dumps({"version": old}))
+            with self.subTest(old=old), patch.object(publisher.subprocess, "run", return_value=response):
+                with self.assertRaises(ValueError):
+                    publisher.require_forward_version("bucket", "https://example.invalid", "packages/latest.json", "0.6.2")
+        response = subprocess.CompletedProcess([], 0, stdout='{"version":"0.6.9"}')
+        with patch.object(publisher.subprocess, "run", return_value=response):
+            publisher.require_forward_version("bucket", "https://example.invalid", "packages/latest.json", "0.6.10")
+        for error in ("AccessDenied", "connection failed"):
+            response = subprocess.CompletedProcess([], 1, stdout="", stderr=error)
+            with patch.object(publisher.subprocess, "run", return_value=response), self.assertRaises(ValueError):
+                publisher.require_forward_version("bucket", "https://example.invalid", "packages/latest.json", "0.6.2")
 
     def test_direct_installer_checks_hashes_before_installing(self):
         import io

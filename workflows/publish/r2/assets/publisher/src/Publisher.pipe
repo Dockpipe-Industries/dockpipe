@@ -243,8 +243,13 @@ public Class Publisher : IPublicationPlan {
         string candidate = args.At(2);
         if (!Version(version) || args.At(5) != "runtime")
             return Result<void,string>.Failure("Invalid runtime version or catalog");
-        if (candidate == "" && args.At(3) == "stable")
+        if (candidate == "" && args.At(3) == "stable") {
+            string channel = args.At(7);
+            if (args.At(6) != "" || (channel != "" && channel != "stable") || args.At(8) != version)
+                return Result<void,string>.Failure("Stable catalog does not match the release");
+
             return Result<void,string>.Success();
+        }
 
         string sha = args.At(9);
         var fields = Format.Fields(candidate, ".");
