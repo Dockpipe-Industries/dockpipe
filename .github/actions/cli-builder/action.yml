@@ -2,7 +2,7 @@ name: Prepare PipeLang candidate tools
 description: Compile the candidate tools with the reviewed Linux x64 SDK and separate bootstrap.
 inputs:
   contracts:
-    description: Run CLI, SDK or both sets of offline publication contracts.
+    description: Run CLI or SDK contracts, or select elf for the standalone attestation helper.
     required: false
     default: "cli"
   publisher-only:
@@ -22,9 +22,15 @@ runs:
         set -euo pipefail
         if [[ ! -x /usr/bin/cmake || ! -x /usr/bin/g++ || ! -x /usr/bin/make || ! -x /usr/bin/perl ||
               ! -x /usr/lib/llvm-18/bin/llc || ! -x /usr/lib/llvm-18/bin/ld.lld ||
-              ! -x /usr/bin/jq ]]; then
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake g++ make perl llvm-18 lld-18 jq
+              ! -x /usr/bin/jq || ! -x /usr/bin/cc || ! -x /usr/bin/objcopy ]]; then
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then
+            sources=/etc/apt/sources.list
+          fi
+          test -s "$sources"
+          ubuntu=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends cmake g++ make perl llvm-18 lld-18 jq gcc libc6-dev binutils
         fi
     - name: Verify bootstrap inputs and compile the release tools
       shell: bash
@@ -138,10 +144,12 @@ runs:
           "$work/references.json" > "$work/libraries.json"
         "$work/sdk/bin/pipelang-sdk-tool" verify --prefix "$work/sdk" --manifest "$manifest" --sha256 "$digest"
         entries=(Publisher)
-        if [[ "$PUBLISHER_ONLY" != true ]]; then
+        if [[ "$CONTRACTS" == elf && "$PUBLISHER_ONLY" != true ]]; then
+          entries=(ElfArtifacts)
+        elif [[ "$PUBLISHER_ONLY" != true ]]; then
           entries+=(Builder Fixture Contracts)
           if [[ "$CONTRACTS" != cli ]]; then
-            entries+=(SdkBuilder ArchiveCases)
+            entries+=(SdkBuilder ArchiveCases ElfArtifacts)
           fi
         fi
         for entry in "${entries[@]}"; do
@@ -160,15 +168,22 @@ runs:
         done
         echo "CLI_CANDIDATE_RUNNER=$work/dockpipe" >> "$GITHUB_ENV"
 
+    - name: Verify ForgePipe attestation against the compiled ELF helper
+      if: inputs.publisher-only != 'true' && (inputs.contracts == 'elf' || inputs.contracts == 'sdk')
+      shell: bash
+      run: |
+        : "${CLI_ELFARTIFACTS_BIN:?}" "${CLI_ELFARTIFACTS_SHA256:?}"
+        python3 -m unittest discover -s workflows/publish/forgepipe-attestation/tests -p test_forgepipe_attestation.py
+
     - name: Verify candidate boundaries without credentials
-      if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'sdk'
+      if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'sdk' && inputs.contracts != 'elf'
       shell: bash
       run: |
         "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
           --workflow-file workflows/publish/cli-candidate/contracts.yml
 
     - name: Verify Go, Launcher and Display SDK publication without credentials
-      if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'cli'
+      if: inputs.contracts != 'display' && inputs.publisher-only != 'true' && inputs.contracts != 'cli' && inputs.contracts != 'elf'
       shell: bash
       run: |
         "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \

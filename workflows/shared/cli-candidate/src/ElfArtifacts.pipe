@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Json;
+import PipeLang.Packages;
+
+/// <summary>Audit an ELF library against an exact export list or separate its private diagnostics.</summary>
+public Class ElfArtifacts {
+    public string identity = "";
+    public List<string> symbols = List<string>.Empty();
+    public string fingerprint = "";
+    public ElfSections sections;
+
+    /// <summary>Initialize the ELF artifact processor.</summary>
+    public ElfArtifacts() {
+        sections = new ElfSections();
+    }
+
+    /// <summary>Invoke the selected ELF inspection or packaging tool.</summary>
+    /// <param name="tool">Executable selected by the workflow.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Tool(string tool, Array<string> args, CancellationToken token) {
+        var command = Array<string>.Create(args.Count + 2, "");
+        command.Set(0, "LC_ALL=C");
+        command.Set(1, "/usr/bin/" + tool);
+
+        for (int i = 0; i < args.Count; i = i + 1)
+            command.Set(i + 2, args.At(i));
+        return Commands.Run("/usr/bin/env", command, "/", 60000, token);
+    }
+
+    private static Result<string,string> BuildId(string binary, CancellationToken token) {
+        string notes = try Tool("readelf", ["--notes", binary], token);
+        string marker = "Build ID: ";
+        int first = string.Utf8IndexOf(notes, marker, 0);
+        if (first < 0 || string.Utf8IndexOf(notes, marker, first + 1) >= 0)
+            return Result<string,string>.Failure("elf.expected_one_build_id");
+
+        int start = first + string.Utf8Length(marker);
+        int end = string.Utf8IndexOf(notes, "\n", start);
+        if (end <= start)
+            return Result<string,string>.Failure("elf.invalid_build_id");
+
+        string id = string.Utf8Slice(notes, start, end - start);
+        if (!Format.LowerHex(id, end - start))
+            return Result<string,string>.Failure("elf.invalid_build_id");
+        return Result<string,string>.Success(id);
+    }
+
+    private Result<void,string> Exports(string binary, string allowlist, CancellationToken token) {
+        string expected = try Tool("sort", ["--", allowlist], token);
+        string actual = try Tool("nm", ["--dynamic", "--defined-only", "--format=posix", binary], token);
+        var names = ByteBuffer.Empty();
+        foreach (string line in Format.Fields(actual, "\n")) {
+            if (line == "")
+                continue;
+
+            int space = string.Utf8IndexOf(line, " ", 0);
+            if (space < 1)
+                return Result<void,string>.Failure("elf.invalid_export");
+
+            names.Append(ByteBuffer.FromUtf8(string.Utf8Slice(line, 0, space)));
+            names.Add(10u);
+        }
+
+        string temp = Commands.Line(try Tool("mktemp", ["/tmp/elf-exports.XXXXXXXX"], token));
+        try {
+            try File.WriteBytesAtomic(temp, names, 1048576, token);
+            string sorted = try Tool("sort", ["--", temp], token);
+            string previous = "";
+            foreach (string name in Format.Fields(sorted, "\n")) {
+                if (name == "")
+                    continue;
+                if (name == previous)
+                    return Result<void,string>.Failure("elf.duplicate_export");
+
+                symbols.Add(name);
+                previous = name;
+            }
+
+            if (sorted != expected)
+                return Result<void,string>.Failure("elf.export_allowlist");
+            return Result<void,string>.Success();
+        } finally {
+            var cleaned = Commands.Execute("unlink", [temp], CancellationToken.None);
+        }
+    }
+
+    /// <summary>Validate the binary against the expected ELF exports.</summary>
+    private Result<void,string> Audit(string path, string allowlist, CancellationToken token) {
+        fingerprint = try PublicationDriver.Digest(path, token);
+        try Exports(path, allowlist, token);
+        identity = try BuildId(path, token);
+        try sections.Read(path, token);
+
+        return PublicationDriver.Verify(path, fingerprint, token);
+    }
+
+    /// <summary>Split debug information from the staged runtime binary.</summary>
+    private Result<void,string> Separate(string binary,
+        string allowlist,
+        string runtime,
+        string debug,
+        CancellationToken token) {
+        string kept = try Tool("objcopy", ["--only-keep-debug", binary, debug], token);
+        if (try BuildId(debug, token) != identity)
+            return Result<void,string>.Failure("elf.debug_id_changed");
+
+        string stripped = try Tool("objcopy", ["--strip-debug", "--strip-unneeded", binary, runtime], token);
+        string linked = try Tool("objcopy", ["--add-gnu-debuglink=" + debug, runtime], token);
+        var after = new ElfArtifacts();
+        try after.Audit(runtime, allowlist, token);
+        if (after.identity != identity || after.symbols.Count != symbols.Count)
+            return Result<void,string>.Failure("elf.runtime_identity_changed");
+        for (int i = 0; i < symbols.Count; i = i + 1) {
+            if (symbols.At(i) != after.symbols.At(i))
+                return Result<void,string>.Failure("elf.runtime_identity_changed");
+        }
+
+        if (after.sections.allocated != sections.allocated)
+            return Result<void,string>.Failure("elf.allocated_sections_changed");
+        if (after.sections.privateSymbols)
+            return Result<void,string>.Failure("elf.private_symbols");
+        return PublicationDriver.Verify(binary, fingerprint, token);
+    }
+
+    /// <summary>Prepare staged copies before separating runtime and debug data.</summary>
+    private static Result<string,string> Stage(string path, CancellationToken token) {
+        string parent = Commands.Line(try Tool("dirname", ["--", path], token));
+        try Commands.Execute("mkdir", ["-p", "--", parent], token);
+        return Result<string,string>.Success(Commands.Line(try Tool("mktemp", ["-d", parent + "/.elf.XXXXXXXX"], token)));
+    }
+
+    /// <summary>Stage the runtime and debug outputs and verify their association.</summary>
+    private Result<void,string> Split(string binary,
+        string allowlist,
+        string runtime,
+        string debug,
+        CancellationToken token) {
+        if (!sections.diagnostics)
+            return Result<void,string>.Failure("elf.debug_information_required");
+        if (runtime == debug)
+            return Result<void,string>.Failure("elf.distinct_new_outputs_required");
+
+        string runtimeDir = try Stage(runtime, token);
+        try {
+            string debugDir = try Stage(debug, token);
+            try {
+                string staged = runtimeDir + "/runtime";
+                string privateFile = debugDir + "/" + Commands.Line(try Tool("basename", ["--", debug], token));
+                try Separate(binary, allowlist, staged, privateFile, token);
+                try Commands.Execute("chmod", ["600", privateFile], token);
+                // No replacement, including dangling symlinks. Keep diagnostics private on failure.
+                try Commands.Execute("ln", ["-T", privateFile, debug], token);
+
+                var installed = Commands.Execute("ln", ["-T", staged, runtime], token);
+                if (!installed.IsSuccess) {
+                    var removed = Commands.Execute("unlink", [debug], CancellationToken.None);
+                    return installed;
+                }
+
+                return Result<void,string>.Success();
+            } finally {
+                var cleanDebug = Commands.Execute("rm", ["-rf", "--", debugDir], CancellationToken.None);
+            }
+        } finally {
+            var cleanRuntime = Commands.Execute("rm", ["-rf", "--", runtimeDir], CancellationToken.None);
+        }
+    }
+
+    /// <summary>Dispatch ELF inspection, staging or debug symbol separation.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        if (!((args.Count == 3 && (args.At(0) == "audit" || args.At(0) == "audit-public")) || (args.Count == 5 && args.At(0) == "split")))
+            return Result<void,string>.Failure("usage: audit|audit-public BINARY EXPORTS | split BINARY EXPORTS RUNTIME DEBUG");
+
+        for (int i = 1; i < args.Count; i = i + 1) {
+            string path = args.At(i);
+            if (!string.StartsWith(path, "/") || string.Utf8IndexOf(path, "\n", 0) >= 0)
+                return Result<void,string>.Failure("elf.absolute_paths_required");
+        }
+
+        var audit = new ElfArtifacts();
+        try audit.Audit(args.At(1), args.At(2), token);
+        if (args.At(0) == "audit-public" && audit.sections.privateSymbols)
+            return Result<void,string>.Failure("elf.private_symbols");
+
+        bool split = args.At(0) == "split";
+        var reader = Json.CreateReader();
+        var output = Json.CreateValueOutput(reader, 1048575);
+        try {
+            try output.BeginObject();
+            try output.Name("build_id");
+            try output.WriteText(audit.identity);
+            try output.Name("exports");
+            try output.BeginArray();
+            foreach (string name in audit.symbols)
+                try output.WriteText(name);
+            try output.EndArray();
+
+            if (split) {
+                try output.Name("allocated_sections_unchanged");
+                try output.WriteBoolean(true);
+            } else {
+                try output.Name("sections");
+                var writer = new ElfSectionWriter(reader, output);
+                try writer.Write(audit.sections, token);
+            }
+
+            try output.EndObject();
+            var receipt = try output.Finish(token);
+            if (split)
+                try audit.Split(args.At(1), args.At(2), args.At(3), args.At(4), token);
+            return Session.Print(receipt.DecodeUtf8() + "\n", token);
+        } finally {
+            Json.ReleaseValueOutput(output);
+            Json.ReleaseReader(reader);
+        }
+    }
+}
