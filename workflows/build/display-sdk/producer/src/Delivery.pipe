@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Packages;
+import PipeLang.Native;
+import PipeLang.Json;
+
+public json(snake_case) Record DisplayMember {
+    public int Bytes;
+    public string Path;
+    public string Sha256;
+}
+
+public json(snake_case) Record DisplayManifest {
+    public string ArtifactClass;
+    public List<DisplayMember> Files;
+    public int Schema;
+}
+
+public Record Contents {
+    public string Manifest;
+    public List<TarFile> Members;
+}
+
+/// <summary>Only canonical, restricted ASCII names and verified lowercase digests enter the v1 receipts.</summary>
+public Class Delivery {
+    private static string Stem(Display build) {
+        return "DockPipeDisplaySDK-1.0.0-" + build.target;
+    }
+
+    /// <summary>Collect the SDK members in archive order.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<Contents,string> CollectMembers(Display build, CancellationToken token) {
+        var files = List<TarFile>.Empty();
+        string root = build.work + "/relocated";
+        string actual = try ArchiveIO.Files(root, token);
+        Array<string> paths = ["include/dockpipe-launcher/LauncherDisplayPackage.h",
+            "include/dockpipe-launcher/LauncherNativeLibraryScope.h",
+            "lib/cmake/DockPipeDisplaySDK/DockPipeDisplaySDKConfig.cmake",
+            "lib/cmake/DockPipeDisplaySDK/DockPipeDisplaySDKConfigVersion.cmake",
+            "lib/cmake/DockPipeDisplaySDK/DockPipeDisplaySDKTargets.cmake",
+            "share/DockPipeDisplaySDK/LICENSE", "share/DockPipeDisplaySDK/display-sdk-candidate.json"];
+        string expected = "";
+
+        foreach (string path in paths)
+            expected = expected + path + "\n";
+        if (actual != expected)
+            return Result<Contents,string>.Failure("display.inventory");
+
+        int remaining = 2097152;
+        var entries = List<DisplayMember>.Empty();
+
+        foreach (string path in paths) {
+            string source = root + "/" + path;
+            int size = try ArchiveIO.Size(source, remaining, token);
+            remaining = remaining - size;
+            string digest = try PublicationDriver.Digest(source, token);
+
+            files.Add(TarFile(Stem(build) + "/" + path, source, size, 420));
+            entries.Add(DisplayMember(size, path, digest));
+        }
+
+        var manifest = DisplayManifest("sdk", entries, 1);
+        var bytes = try DisplayManifestJsonCodec.EncodeOwned(manifest, 1048576, false, token);
+
+        return Result<Contents,string>.Success(Contents(try Render(bytes, token), files));
+    }
+
+    private static Result<string,string> Render(ByteBuffer bytes, CancellationToken token) {
+        var reader = Json.CreateReader();
+        try {
+            int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = 1048576 });
+            try {
+                try reader.AppendDocument(document, bytes);
+                var value = try reader.CompleteDocument(document, token);
+                var options = new JsonRenderOptions {
+                    maximumBytes = 1048575,
+                    ascii = true,
+                    layout = JsonRenderLayout.Indented
+                };
+                var rendered = try Json.RenderValue(reader, value, options, token);
+                rendered.Add(10u);
+
+                return Result<string,string>.Success(rendered.DecodeUtf8());
+            } finally {
+                var closed = reader.CloseDocument(document);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
+        }
+    }
+
+    private static Result<string,string> Receipt(Display build,
+        Candidate data,
+        string identity,
+        string folder,
+        CancellationToken token) {
+        string name = Stem(build) + ".tar.gz";
+        string path = folder + "/" + name;
+        string digest = try PublicationDriver.Digest(path, token);
+        string manifest = try PublicationDriver.Digest(folder + "/sdk-files.json", token);
+        int size = try ArchiveIO.Size(path, 3145728, token);
+        string sourceState = "development";
+        if (build.revision != "")
+            sourceState = "committed-snapshot";
+
+        var reader = Json.CreateReader();
+        try {
+            var output = Json.CreateValueOutput(reader, 1048576);
+            try {
+                try output.BeginObject();
+                try output.Name("archive");
+                try output.BeginObject();
+                try output.Name("name");
+                try output.WriteText(name);
+                try output.Name("sha256");
+                try output.WriteText(digest);
+                try output.Name("size_bytes");
+                try output.WriteInteger(size);
+                try output.EndObject();
+
+                try output.Name("checks");
+                try output.BeginArray();
+                try output.WriteText("sdk-component-install");
+                try output.WriteText("relocated-external-consumer-compile-link");
+                try output.WriteText("native-consumer-run");
+                try output.EndArray();
+
+                try output.Name("compiler");
+                try output.BeginObject();
+                try output.Name("id");
+                try output.WriteText(data.CompilerId);
+                try output.Name("version");
+                try output.WriteText(data.CompilerVersion);
+                try output.EndObject();
+
+                try output.Name("file_manifest");
+                try output.BeginObject();
+                try output.Name("name");
+                try output.WriteText("sdk-files.json");
+                try output.Name("sha256");
+                try output.WriteText(manifest);
+                try output.EndObject();
+
+                try output.Name("interface");
+                try output.WriteText(data.interface);
+                try output.Name("platform");
+                try output.WriteText(build.target);
+                try output.Name("product");
+                try output.WriteText("DockPipeDisplaySDK");
+                try output.Name("qt_version");
+                try output.WriteText("6.10.3");
+                try output.Name("schema");
+                try output.WriteInteger(1);
+                try output.Name("source_digest");
+                try output.WriteText(identity);
+                try output.Name("source_repository");
+                try output.WriteText("Dockpipe-Industries/dockpipe");
+                try output.Name("source_sha");
+                if (build.revision == "")
+                    try output.WriteNull();
+                else
+                    try output.WriteText(build.revision);
+
+                try output.Name("source_state");
+                try output.WriteText(sourceState);
+                try output.Name("version");
+                try output.WriteText("1.0.0");
+                try output.EndObject();
+
+                return Render(try output.Finish(token), token);
+            } finally {
+                Json.ReleaseValueOutput(output);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
+        }
+    }
+
+    /// <summary>Write the staged Display SDK delivery and its receipt.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="data">SDK delivery inputs.</param>
+    /// <param name="identity">Reviewed source identity.</param>
+    /// <param name="stage">Staging directory for the SDK delivery.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Create(Display build,
+        Candidate data,
+        string identity,
+        string stage,
+        CancellationToken token) {
+        var contents = try CollectMembers(build, token);
+        string manifest = contents.Manifest;
+        var writer = new TarGzip();
+        try writer.Write(contents.Members, stage + "/" + Stem(build) + ".tar.gz", token);
+        try Host.Write(stage + "/sdk-files.json", manifest, token);
+
+        string receipt = try Receipt(build, data, identity, stage, token);
+
+        return Host.Write(stage + "/sdk-release.json", receipt, token);
+    }
+
+    /// <summary>Compare the staged SDK with its source identity and declared contents.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="data">SDK delivery inputs.</param>
+    /// <param name="identity">Reviewed source identity.</param>
+    /// <param name="stage">Staging directory for the SDK delivery.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Verify(Display build,
+        Candidate data,
+        string identity,
+        string stage,
+        CancellationToken token) {
+        string name = Stem(build) + ".tar.gz";
+        if (try ArchiveIO.Files(stage, token) != name + "\nsdk-files.json\nsdk-release.json\n")
+            return Result<void,string>.Failure("display.delivery_inventory");
+
+        var contents = try CollectMembers(build, token);
+        string manifest = contents.Manifest;
+        if (manifest != try Host.Read(stage + "/sdk-files.json", token))
+            return Result<void,string>.Failure("display.file_manifest");
+
+        string comparison = build.work + "/comparison.tar.gz";
+        var writer = new TarGzip();
+        try writer.Write(contents.Members, comparison, token);
+
+        var match = Compare(build, data, identity, stage, comparison, token);
+        var path = NativePacket(0, ByteBuffer.FromUtf8(comparison));
+        var removed = Native.Call("unlink_regular", path, 0, CancellationToken.None);
+        if (!match.IsSuccess)
+            return match;
+
+        var cleaned = try ArchiveIO.Require(removed, "cleanup");
+        var after = try CollectMembers(build, token);
+        if (manifest != after.Manifest)
+            return Result<void,string>.Failure("display.changed_member");
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Compare the staged member against its source.</summary>
+    private static Result<void,string> Compare(Display build,
+        Candidate data,
+        string identity,
+        string stage,
+        string comparison,
+        CancellationToken token) {
+        string path = stage + "/" + Stem(build) + ".tar.gz";
+        int size = try ArchiveIO.Size(path, 3145728, token);
+        if (size != try ArchiveIO.Size(comparison, 3145728, token) ||
+            try PublicationDriver.Digest(path, token) != try PublicationDriver.Digest(comparison, token))
+            return Result<void,string>.Failure("display.archive_mismatch");
+        if (try Receipt(build, data, identity, stage, token) != try Host.Read(stage + "/sdk-release.json", token))
+            return Result<void,string>.Failure("display.receipt");
+        return Result<void,string>.Success();
+    }
+}

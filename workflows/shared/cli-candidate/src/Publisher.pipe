@@ -10,7 +10,17 @@ public Class Publisher {
     /// <summary>Check the candidate before contacting the release service.</summary>
     private static Result<void,string> Admit(Inputs input, CancellationToken token) {
         string event = try Session.Get("GITHUB_EVENT_NAME", token);
-        bool recovery = event == "workflow_dispatch" &&
+        if (input.product == "go-sdk") {
+            string refName = try Session.Get("GITHUB_REF", token);
+            if (event != "workflow_dispatch" || !string.StartsWith(refName, "refs/heads/") ||
+                refName == "refs/heads/" || try Session.Get("GITHUB_REPOSITORY", token) != History.Repository)
+                return Result<void,string>.Failure("go.dispatch_required");
+            input.revision = try Session.Get("GITHUB_SHA", token);
+
+            return Result<void,string>.Success();
+        }
+
+        bool recovery = input.product == "cli" && event == "workflow_dispatch" &&
             try Session.Get("DOCKPIPE_CLI_MANUAL_PUBLICATION", token) == "true";
         if ((event != "push" && !recovery) || try Session.Get("GITHUB_REF", token) != "refs/heads/dev" ||
             try Session.Get("GITHUB_REPOSITORY", token) != History.Repository)
@@ -64,7 +74,7 @@ public Class Publisher {
         int id = try provider.Find(token);
         if (id == 0) {
             try provider.Reference(true, token);
-            id = try provider.Create(token);
+            id = try provider.Create(inventory.title, inventory.notes, token);
         }
 
         var release = try provider.Read(id, token);
@@ -77,7 +87,7 @@ public Class Publisher {
                     return Result<void,string>.Failure("publisher.already_public");
 
                 string path = input.output + "/" + asset.Name;
-                if (try Commands.Size(path, token) != asset.Size || "sha256:" + try Host.Digest(path, token) != asset.Digest)
+                if (try Commands.BoundedSize(path, inventory.maximum, token) != asset.Size || "sha256:" + try Host.Digest(path, token) != asset.Digest)
                     return Result<void,string>.Failure("publisher.changed_file");
 
                 try provider.Upload(path, token);
@@ -106,7 +116,12 @@ public Class Publisher {
     /// <summary>Run the reviewed publication transaction.</summary>
     private static Result<void,string> Execute(Inputs input, bool offline, CancellationToken token) {
         var inventory = new Inventory();
-        try inventory.Load(input, token);
+        if (input.product == "cli")
+            try inventory.Load(input, token);
+        else if (input.product == "go-sdk")
+            try GoDelivery.Load(input, inventory, offline, token);
+        else
+            try SdkDelivery.Load(input, inventory, token);
         if (offline)
             return Session.Print("Verified " + inventory.tag + "\n", token);
         return Reconcile(input, inventory, token);
@@ -116,8 +131,14 @@ public Class Publisher {
     /// <param name="args">Ordered command arguments.</param>
     /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
-        var options = try Session.Options(args, token);
+        int start = 0;
         var input = new Inputs();
+        if (args.Count > 0 && (args.At(0) == "launcher-sdk" || args.At(0) == "display-sdk" || args.At(0) == "go-sdk")) {
+            input.product = args.At(0);
+            start = 1;
+        }
+
+        var options = try Session.Tail(args, start, token);
         input.repository = try Session.Get("GITHUB_REPOSITORY", token);
         bool offline = false;
         if (options.Count % 2 != 0)
@@ -128,6 +149,8 @@ public Class Publisher {
             string value = options.At(i + 1);
             if (key == "--directory") {
                 input.output = value;
+            } else if (key == "--platform" && input.product == "display-sdk") {
+                input.target = value;
             } else if (key == "--repository") {
                 input.repository = value;
             } else if (key == "--verify-only") {
@@ -142,6 +165,9 @@ public Class Publisher {
         if (!Inputs.ValidRepository(input.repository) || !Format.LowerHex(input.revision, 40) ||
             !string.StartsWith(input.output, "/") || string.ByteAtOr(input.output, string.Utf8Length(input.output) - 1, 0) == 47)
             return Result<void,string>.Failure("publisher.invalid_inputs");
+
+        if (input.product == "display-sdk" && !SdkDelivery.Supported(input.target))
+            return Result<void,string>.Failure("publisher.invalid_platform");
 
         input.source = ".";
         input.work = Commands.Line(try Host.Execute("mktemp", ["-d", "/tmp/cli-publication.XXXXXXXX"], token));

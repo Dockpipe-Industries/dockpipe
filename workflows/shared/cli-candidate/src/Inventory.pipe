@@ -33,10 +33,17 @@ public json(snake_case) Record Receipt {
 /// <summary>Admit only the exact build receipt and its five regular, checksum-bound archives.</summary>
 public Class Inventory {
     public string tag = "";
+    public string title = "CLI-only bootstrap candidate";
+    public string notes = "Immutable pure-Go CLI for checksum-pinned package producers. " +
+        "No package stores, Qt, installers, application release or production channel update.";
+    public int maximum = 67108864;
     public List<ReleaseFile> files = List<ReleaseFile>.Empty();
 
     /// <summary>Check for a required member of the reviewed release inventory.</summary>
-    private static bool Includes(List<string> values, string required) {
+    /// <param name="values">Available inventory members.</param>
+    /// <param name="required">Required inventory member.</param>
+    /// <returns>True if the required inventory entry is present.</returns>
+    public static bool Includes(List<string> values, string required) {
         foreach (string value in values) {
             if (value == required)
                 return true;

@@ -39,8 +39,19 @@ public Class Session {
     /// <param name="args">Ordered command arguments.</param>
     /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<List<string>,string> Options(Array<string> args, CancellationToken token) {
+        return Tail(args, 0, token);
+    }
+
+    /// <summary>Copy the remaining arguments without changing their order.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="start">Index of the first argument to retain.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>The argument suffix in its original order.</returns>
+    public static Result<List<string>,string> Tail(Array<string> args,
+        int start,
+        CancellationToken token) {
         var options = List<string>.Empty();
-        if (args.Count == 0) {
+        if (args.Count == start) {
             string json = try Host.Execute("printenv", ["DOCKPIPE_ARGS_JSON"], token);
             var data = ByteBuffer.FromUtf8("{\"values\":" + json + "}");
             var decoded = try ArgumentsJsonCodec.DecodeOwned(data, new JsonReadLimits { inputBytes = 65536 }, true, token);
@@ -48,8 +59,8 @@ public Class Session {
             return Result<List<string>,string>.Success(decoded.Values);
         }
 
-        foreach (string arg in args)
-            options.Add(arg);
+        for (int i = start; i < args.Count; i = i + 1)
+            options.Add(args.At(i));
         return Result<List<string>,string>.Success(options);
     }
 }

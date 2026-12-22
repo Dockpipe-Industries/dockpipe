@@ -57,7 +57,7 @@ public Class FakeRemote {
                     return Result<void,string>.Failure("fixture.duplicate_upload");
 
                 string digest = try Host.Digest(file, token);
-                int size = try Commands.Size(file, token);
+                int size = try Commands.BoundedSize(file, 536870912, token);
                 string update = ".assets += [{name:$name,size:$size,digest:$digest,state:\"uploaded\"}]";
                 if (scenario == "concurrent")
                     update = update + " | .draft=false";
@@ -129,6 +129,8 @@ public Class FakeRemote {
             return Result<void,string>.Failure("fixture.lookup_destination");
 
         try Host.Write(root + "/calls", log + "L", token);
+        if (scenario == "forbidden")
+            return Result<void,string>.Failure("SECRET provider failure (HTTP 403)");
         if (scenario == "page-limit")
             return Session.Print("{\"count\":100,\"matches\":[]}", token);
         if (scenario == "ambiguous")

@@ -64,7 +64,8 @@ class LockedGoSDKTests(unittest.TestCase):
         for name, body in zip(jobs[1::2], jobs[2::2]):
             steps = re.split(r'^      - ', body, flags=re.MULTILINE)[1:]
             local_launchers = [index for index, step in enumerate(steps)
-                               if 'workflows/shared/launch.py' in step or 'workflows/shared/bootstrap.py' in step]
+                               if 'workflows/shared/launch.py' in step or 'workflows/shared/bootstrap.py' in step
+                               or step.startswith('uses: ./.github/actions/')]
             if not local_launchers:
                 continue
             checkouts = [index for index, step in enumerate(steps)

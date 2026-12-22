@@ -366,6 +366,7 @@ jobs:
         if: matrix.platform == 'linux-amd64'
         with:
           toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
+          contracts: both
 
       - name: Runtime, package and release tooling tests
         if: matrix.platform == 'linux-amd64'

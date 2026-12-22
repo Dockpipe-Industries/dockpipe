@@ -15,6 +15,11 @@ public Class Contracts {
     public string tools = "";
     public string output = "";
     public string tag = "";
+    public string product = "cli";
+    public string target = "";
+    public string revision = Revision;
+    public string acceptedEvent = "push";
+    public string sdkCommit = "";
     public int runs = 0;
 
     /// <summary>Record an unmet contract with its case label.</summary>
@@ -129,24 +134,46 @@ public Class Contracts {
         string manual,
         bool success,
         CancellationToken token) {
-        return Child(["-i", "PATH=" + tools, "PIPELANG_APPLICATION_STEPS=33554432", "FIXTURE_ROOT=" + root,
-            "GITHUB_REPOSITORY=" + origin, "GITHUB_SHA=" + Revision, "GITHUB_EVENT_NAME=" + event,
-            "GITHUB_REF=refs/heads/" + branch, "DOCKPIPE_CLI_MANUAL_PUBLICATION=" + manual,
-            publisher, "--directory", output, "--repository", repo], root, success, token);
+        Array<string> environment = ["-i", "PATH=" + tools, "PIPELANG_APPLICATION_STEPS=33554432",
+            "FIXTURE_ROOT=" + root, "GITHUB_WORKSPACE=" + root, "GITHUB_REPOSITORY=" + origin,
+            "GITHUB_SHA=" + revision, "GITHUB_EVENT_NAME=" + event, "GITHUB_REF=refs/heads/" + branch,
+            "DOCKPIPE_CLI_MANUAL_PUBLICATION=" + manual, "SDK_TAG=" + tag, "SDK_COMMIT=" + sdkCommit, publisher];
+        var options = List<string>.Empty();
+        if (product != "cli")
+            options.Add(product);
+        if (product == "display-sdk") {
+            options.Add("--platform");
+            options.Add(target);
+        }
+        options.Add("--directory");
+        options.Add(output);
+        options.Add("--repository");
+        options.Add(repo);
+
+        var arguments = Array<string>.Create(environment.Count + options.Count, "");
+        for (int i = 0; i < environment.Count; i = i + 1)
+            arguments.Set(i, environment.At(i));
+        for (int i = 0; i < options.Count; i = i + 1)
+            arguments.Set(environment.Count + i, options.At(i));
+        return Child(arguments, root, success, token);
     }
 
     /// <summary>Check the push event path against the expected outcome.</summary>
     /// <param name="success">Expected success of the child command.</param>
     /// <param name="token">Cancellation requested by the caller.</param>
     public Result<void,string> Push(bool success, CancellationToken token) {
-        string response = try Publish(Destination, History.Repository, "dev", "push", "", success, token);
+        string response = try Publish(Destination, History.Repository, "dev", acceptedEvent, "", success, token);
         if (success && response != "https://github.com/example/candidate\n")
             return Result<void,string>.Failure("contracts.url");
         return Result<void,string>.Success();
     }
 
-    private static Result<void,string> Suite(Contracts tests, CancellationToken token) {
+    private static Result<void,string> Suite(Contracts tests, bool sdk, CancellationToken token) {
         try tests.Setup(token);
+        if (sdk) {
+            try SdkCases.Run(tests, token);
+            return GoCases.Run(tests, token);
+        }
         tests.output = try tests.Build("ok", Destination, "[\"v0.6.25\"]", "[]", "", true, token);
         try BuildCases.Run(tests, token);
         try PolicyCases.Run(tests, token);
@@ -159,9 +186,12 @@ public Class Contracts {
     /// <param name="args">Ordered command arguments.</param>
     /// <param name="token">Cancellation requested by the caller.</param>
     public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        if (args.Count > 1 || (args.Count == 1 && args.At(0) != "sdk"))
+            return Result<void,string>.Failure("contracts.invalid_suite");
+
         var tests = new Contracts();
         tests.root = Commands.Line(try Host.Execute("mktemp", ["-d", "/tmp/cli-contracts.XXXXXXXX"], token));
-        var result = Suite(tests, token);
+        var result = Suite(tests, args.Count == 1 && args.At(0) == "sdk", token);
         var clean = Commands.Execute("rm", ["-rf", "--", tests.root], token);
         if (result.IsSuccess)
             return clean;

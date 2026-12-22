@@ -1,0 +1,20 @@
+{
+  "library": "PipeLang.Archives",
+  "version": "0.2.0",
+  "descriptor_sha256": "f7571e30db5f141116a7a5717e448e7560c949b072e4a8a0a6d52630c1f22697",
+  "native": {
+    "gzip_sha256": "b26cc72526ed5dceedf1ca2bb36f66d4a3ef018e1fc9883271f0d0a17da67f9a",
+    "physical_files_sha256": "f440992c89d8e413c702786c0742f9bbaceb805d8662140587b1dde5d0f4b209",
+    "zlib": {
+      "version": "1.3.1",
+      "source": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+      "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+    }
+  },
+  "sdk_libraries": [
+    "PipeLang.Json",
+    "PipeLang.Processes",
+    "PipeLang.Packages",
+    "PipeLang.Native"
+  ]
+}

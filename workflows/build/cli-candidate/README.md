@@ -28,20 +28,21 @@ The Linux x64 producer lives under [the shared candidate project](../../shared/c
 `.github/actions/cli-builder` prepares a separate compatible Dockpipe executable,
 checks the SDK and link inputs, and builds the producer in job scratch. The
 shared workflow bootstrap stays pinned independently. For offline provisioning
-set `DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE` to the pinned tarball containing `sdk/`,
-`link/`, `platform/` and `dockpipe`. Hosted runs need the repository variable
-`DOCKPIPE_CLI_TOOLCHAIN_URL` pointing at the same bytes over HTTPS. The action
+set `DOCKPIPE_CLI_TOOLCHAIN_ARCHIVE` to the pinned ZIP containing `sdk/`,
+`link/`, `platform/`, `archives/` and `dockpipe`. Hosted builds default to the digest-addressed staging object. Set
+`DOCKPIPE_CLI_TOOLCHAIN_URL` only to mirror the same bytes over HTTPS. The action
 checks the SHA-256 before extraction in either case. Never use a candidate
 being built as its own bootstrap.
 
 The action exports `CLI_CANDIDATE_RUNNER`, `CLI_BUILDER_BIN` and
 `CLI_BUILDER_SHA256`. The trusted executable step checks the producer digest
 before execution. Use Linux x64 with LLVM and LLD 18, Go 1.26.12, GitHub CLI
-with read access, GNU coreutils, jq, pigz, gzip, unzip and Python 3 for the
-two compatibility fixtures. The producer owns the tar and ZIP headers,
-checksums, deterministic metadata and archive layout. It uses pigz for DEFLATE
-and streams large file ranges via dd. The SDK caps captured stdout at 1 MiB.
-Truncated metadata fails the build.
+with read access, GNU coreutils, jq and Python 3 for the two compatibility
+fixtures. PowerShell 7 opens only the independently pinned bootstrap ZIP
+before the compiler is available. PipeLang.Archives 0.2.0 writes and verifies
+all five release archives. It checks each decompressed file against the
+compiled executable and checks canonical names, modes and metadata. The SDK
+caps captured stdout at 1 MiB. Truncated metadata fails the build.
 
 Supply an exact 40-character source SHA and absolute paths. Work and output
 must be separate, nonexistent directories outside the source tree. Fresh Go

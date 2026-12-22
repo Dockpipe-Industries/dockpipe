@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Native;
+import PipeLang.Packages;
+
+/// <summary>Exercise failure paths only in a new private build before promoting any files.</summary>
+public Class Contracts {
+    private static Result<void,string> Fill(int ticket, CancellationToken token) {
+        var block = ByteBuffer.FromUtf8("0123456789abcdef");
+        for (int i = 0; i < 12; i = i + 1) {
+            var copy = block.Slice(0, block.Length);
+            block.Append(copy);
+        }
+
+        for (int i = 0; i < 33; i = i + 1) {
+            var packet = NativePacket(ticket, block);
+            var written = try ArchiveIO.Require(Native.Call("write_output", packet, 0, token), "fixture_write");
+        }
+
+        return Result<void,string>.Success();
+    }
+
+    private static Result<void,string> Capacity(Display build, string path, CancellationToken token) {
+        string saved = build.work + "/capacity-control";
+        try Move(path, saved, token);
+        var destination = NativePacket(0, ByteBuffer.FromUtf8(path));
+        var created = try ArchiveIO.Require(Native.Call("create_output", destination, 0, token), "fixture_create");
+        var filled = Fill(created.scalar, token);
+        var handle = NativePacket(created.scalar, ByteBuffer.Empty());
+        var closed = Native.Call("finish_output", handle, 0, CancellationToken.None);
+        try filled;
+
+        var synced = try ArchiveIO.Require(closed, "fixture_close");
+        if (try ArchiveIO.Size(path, 2162688, token) != 2162688)
+            return Result<void,string>.Failure("display.invalid_capacity_fixture");
+
+        var rejected = Delivery.CollectMembers(build, token);
+        try Move(path, build.work + "/oversized", CancellationToken.None);
+        try Move(saved, path, CancellationToken.None);
+        if (rejected.IsCancelled)
+            return Result<void,string>.Cancelled("display.cancelled");
+        if (!rejected.IsFailure)
+            return Result<void,string>.Failure("display.accepted_oversized");
+        return Result<void,string>.Success();
+    }
+
+    private static Result<void,string> Compression(string work, CancellationToken token) {
+        string source = work + "/small";
+        try Host.Write(source, "one", token);
+        var files = List<TarFile>.Empty();
+        files.Add(TarFile("sample", source, 3, 420));
+        var writer = new TarGzip();
+        string archive = work + "/sample.gz";
+        try writer.Write(files, archive, token);
+
+        var bytes = try File.ReadBytes(archive, 65536, token);
+        string invalid = work + "/invalid.gz";
+        try File.WriteBytesAtomic(invalid, bytes.Slice(0, bytes.Length - 1), 65536, token);
+
+        var truncated = ArchiveIO.Check(invalid, 10240, token);
+        var oversized = ArchiveIO.Check(archive, 10239, token);
+        var damaged = bytes.Slice(0, bytes.Length - 8);
+        damaged.Add((bytes.At(bytes.Length - 8) + 1u) % 256u);
+        damaged.Append(bytes.Slice(bytes.Length - 7, 7));
+        try File.WriteBytesAtomic(invalid, damaged, 65536, token);
+
+        var checksum = ArchiveIO.Check(invalid, 10240, token);
+        bytes.Add(0u);
+        try File.WriteBytesAtomic(invalid, bytes, 65536, token);
+
+        var trailing = ArchiveIO.Check(invalid, 10240, token);
+        if (truncated.IsCancelled || oversized.IsCancelled || checksum.IsCancelled || trailing.IsCancelled)
+            return Result<void,string>.Cancelled("display.cancelled");
+        if (!truncated.IsFailure || !oversized.IsFailure || !checksum.IsFailure || !trailing.IsFailure)
+            return Result<void,string>.Failure("display.gzip_contract");
+        return Result<void,string>.Success();
+    }
+
+    private static Result<void,string> Move(string fromPath, string toPath, CancellationToken token) {
+        var paths = NativePacket(0, ByteBuffer.FromUtf8(fromPath + "\n" + toPath));
+        var moved = try ArchiveIO.Require(Native.Call("rename_exclusive", paths, 0, token), "fixture_move");
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Record an unmet contract with its case label.</summary>
+    private static Result<void,string> Check(Display build,
+        string identity,
+        string stage,
+        CancellationToken token) {
+        if (try Host.Read(build.work + "/source.sha256", token) != try Source.Identity(build, token))
+            return Result<void,string>.Failure("display.source_changed");
+
+        var candidate = try Qualification.Validate(build, token);
+
+        return Delivery.Verify(build, candidate, identity, stage, token);
+    }
+
+    private static Result<void,string> Reject(Display build,
+        string identity,
+        string stage,
+        string path,
+        string scenario,
+        CancellationToken token) {
+        string original = build.work + "/saved-" + scenario;
+        try Move(path, original, token);
+        if (scenario == "symlink") {
+            string log = try Commands.Run(build.cmake, ["-E", "create_symlink", original, path], build.work, 10000, token);
+        } else if (scenario == "link") {
+            string log = try Commands.Run(build.cmake, ["-E", "create_hardlink", original, path], build.work, 10000, token);
+        } else if (scenario == "machine") {
+            int cpu = 12;
+            if (build.target == "darwin-arm64")
+                cpu = 7;
+            try File.WriteBytesAtomic(path, Mach(cpu), 64, token);
+        } else if (scenario == "archive") {
+            var bytes = try File.ReadBytes(original, 1048576, token);
+            bytes.Add(0u);
+            try File.WriteBytesAtomic(path, bytes, 1048576, token);
+        } else {
+            try Host.Write(path, "changed", token);
+        }
+
+        var result = Check(build, identity, stage, token);
+        string cleanup = try Commands.Run(build.cmake, ["-E", "rm", path], build.work, 10000, CancellationToken.None);
+        try Move(original, path, CancellationToken.None);
+        if (result.IsCancelled)
+            return result;
+        if (!result.IsFailure)
+            return Result<void,string>.Failure("display.accepted_" + scenario);
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Construct a Mach-O test header for the requested CPU.</summary>
+    /// <param name="cpu">CPU type stored in the executable header.</param>
+    public static ByteBuffer Mach(int cpu) {
+        var data = ByteBuffer.Empty();
+        data.Add(207u);
+        data.Add(250u);
+        data.Add(237u);
+        data.Add(254u);
+        data.Add(uint32.FromInt(cpu));
+        data.Add(0u);
+        data.Add(0u);
+        data.Add(1u);
+
+        for (int i = 8; i < 64; i = i + 1)
+            data.Add(0u);
+        return data;
+    }
+
+    private static Result<void,string> Machines() {
+        var unknown = ConsumerMachine.Platform("unknown", "x86_64");
+        var invalid = ConsumerMachine.Identify(ByteBuffer.Empty());
+        var bad = ConsumerMachine.Identify(Mach(1));
+        if (!unknown.IsFailure || !invalid.IsFailure || !bad.IsFailure ||
+            try ConsumerMachine.Identify(Mach(7)) != "darwin-amd64" ||
+            try ConsumerMachine.Identify(Mach(12)) != "darwin-arm64" ||
+            try ConsumerMachine.Platform("Windows", "AMD64") != "windows-amd64" ||
+            try ConsumerMachine.Platform("Linux", "aarch64") != "linux-arm64")
+            return Result<void,string>.Failure("display.machine_contract");
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Run the release contract cases with isolated test inputs.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="identity">Reviewed source identity.</param>
+    /// <param name="stage">Staging directory for the SDK delivery.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Display build,
+        string identity,
+        string stage,
+        CancellationToken token) {
+        try Machines();
+        try Compression(build.work, token);
+        string work = build.work;
+        string binary = work + "/bin/display-sdk-consumer";
+        if (build.target == "windows-amd64")
+            binary = binary + ".exe";
+        try Check(build, identity, stage, token);
+        try Reject(build, identity, stage, work + "/source.sha256", "source", token);
+        try Reject(build, identity, stage, binary, "machine", token);
+        try Reject(build, identity, stage, work + "/consumer/Testing/Temporary/LastTest.log", "ctest", token);
+
+        string license = work + "/relocated/share/DockPipeDisplaySDK/LICENSE";
+        try Capacity(build, license, token);
+        if (build.target != "windows-amd64")
+            try Reject(build, identity, stage, license, "symlink", token);
+        try Reject(build, identity, stage, license, "link", token);
+        try Reject(build, identity, stage, license, "license", token);
+        try Reject(build, identity, stage, stage + "/sdk-files.json", "manifest", token);
+        try Reject(build, identity, stage, stage + "/sdk-release.json", "receipt", token);
+        try Reject(build, identity, stage, stage + "/DockPipeDisplaySDK-1.0.0-" + build.target + ".tar.gz", "archive", token);
+
+        string extra = work + "/relocated/extra.dll";
+        try Host.Write(extra, "unexpected runtime", token);
+
+        var result = Check(build, identity, stage, token);
+        try Move(extra, work + "/rejected", CancellationToken.None);
+        if (result.IsCancelled)
+            return result;
+        if (!result.IsFailure)
+            return Result<void,string>.Failure("display.accepted_extra");
+        return Check(build, identity, stage, token);
+    }
+}

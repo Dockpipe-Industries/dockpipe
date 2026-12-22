@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Qualify the locked compatibility SDK independently of the dispatch revision.</summary>
+public Class GoCases {
+    /// <summary>Check the Go SDK delivery and release contracts.</summary>
+    /// <param name="tests">Shared release contract fixture.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Contracts tests, CancellationToken token) {
+        tests.product = "go-sdk";
+        tests.acceptedEvent = "workflow_dispatch";
+        tests.revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        tests.sdkCommit = Contracts.Revision;
+        tests.output = tests.root + "/go-sdk";
+        try Commands.Execute("mkdir", ["-p", tests.output, tests.root + "/workflows/build/go-sdk/assets"], token);
+
+        string source = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        string version = "0.1.0-source.aaaaaaaaaaaaaaaa";
+        tests.tag = "dockpipe-go-sdk-" + version;
+        try Host.Write(tests.root + "/calls", "", token);
+        try Host.Write(tests.root + "/tag", tests.tag, token);
+
+        string stem = "dockpipe-go-sdk-aaaaaaaaaaaaaaaa";
+        string archive = tests.output + "/" + stem + ".tar.gz";
+        string manifest = tests.output + "/" + stem + ".json";
+        try Host.Write(archive, "data", token);
+
+        string digest = try Host.Digest(archive, token);
+        string identity = "\"source_commit\":\"" + Contracts.Revision + "\",\"source_digest\":\"" + source + "\"";
+        string receipt = "{\"schema\":1,\"module\":\"dockpipe\",\"sdk_version\":\"" + version + "\"," +
+            identity + ",\"artifact\":\"" + stem + ".tar.gz\",\"sha256\":\"" + digest + "\",\"bytes\":4," +
+            "\"targets\":[\"linux/amd64\",\"linux/arm64\",\"windows/amd64\",\"darwin/amd64\",\"darwin/arm64\"]}";
+        string original = tests.root + "/receipt";
+        try Host.Write(original, receipt, token);
+
+        Array<string> mutations = [".source_commit=\"invalid\"", ".targets |= reverse", ".targets |= .[:1]", ".module=\"other\"", "."];
+
+        foreach (string mutation in mutations) {
+            try Host.Write(manifest, try Host.Execute("jq", ["-c", mutation, original], token), token);
+            string pins = "{\"schema\":1,\"version\":\"" + version + "\"," + identity +
+                ",\"archive_bytes\":4,\"archive_asset\":\"" + stem + ".tar.gz\",\"archive_sha256\":\"" + digest +
+                "\",\"manifest_asset\":\"" + stem + ".json\",\"manifest_sha256\":\"" + try Host.Digest(manifest, token) + "\"}";
+            try Host.Write(tests.root + GoDelivery.LockPath, pins, token);
+            if (mutation != ".")
+                try tests.Push(false, token);
+        }
+
+        try Host.Write(archive, "edit", token);
+        try tests.Push(false, token);
+        try Commands.Execute("mv", [archive, tests.root + "/outside"], token);
+        try Host.Write(tests.root + "/outside", "data", token);
+        try Commands.Execute("ln", ["-s", tests.root + "/outside", archive], token);
+        try tests.Push(false, token);
+        try Commands.Execute("unlink", [archive], token);
+        try Commands.Execute("mv", [tests.root + "/outside", archive], token);
+        try Host.Write(tests.output + "/extra", "", token);
+        try tests.Push(false, token);
+        try Commands.Execute("unlink", [tests.output + "/extra"], token);
+
+        string denied = try tests.Publish(Contracts.Destination, History.Repository, "dev", "push", "", false, token);
+        string foreign = try tests.Publish(Contracts.Destination, "ExampleOperator/untrusted", "dev", tests.acceptedEvent, "", false, token);
+        string dispatch = tests.revision;
+        tests.revision = "short";
+        try tests.Push(false, token);
+        tests.revision = dispatch;
+        tests.sdkCommit = tests.revision;
+        try tests.Push(false, token);
+        tests.sdkCommit = Contracts.Revision;
+        tests.tag = "wrong";
+        try tests.Push(false, token);
+        tests.tag = "dockpipe-go-sdk-" + version;
+        try Contracts.Check(try Host.Read(tests.root + "/calls", token) == "",
+            "Go SDK content, aliases, source, targets and dispatch identity before provider access", token);
+        return TransactionCases.Run(tests, token);
+    }
+}

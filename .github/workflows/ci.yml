@@ -186,6 +186,7 @@ jobs:
         if: ${{ steps.scope.outputs.selective != 'true' }}
         with:
           toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
+          contracts: both
 
       - name: Release tooling contracts before builds
         id: release_contracts

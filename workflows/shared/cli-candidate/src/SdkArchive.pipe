@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Native;
+import PipeLang.Archives;
+import PipeLang.Json;
+
+public json(snake_case) Record InstalledFile {
+    public int Bytes;
+    public string Path;
+    public string Sha256;
+}
+
+/// <summary>Serialize a closed install tree as sorted regular members with deterministic PAX paths.</summary>
+public Class SdkArchive {
+    public const string Launcher = "DockPipeLauncherSDK-1.1.0-Linux-amd64";
+
+    /// <summary>Parse a numeric archive field within the permitted limit.</summary>
+    /// <param name="value">Value supplied by the caller.</param>
+    /// <param name="maximum">Inclusive upper bound.</param>
+    public static Result<int,string> Number(string value, int maximum) {
+        int result = 0;
+        if (value == "")
+            return Result<int,string>.Failure("sdk.empty_number");
+
+        for (int i = 0; i < string.Utf8Length(value); i = i + 1) {
+            int digit = string.ByteAtOr(value, i, 0) - 48;
+            if (digit < 0 || digit > 9 || result > (maximum - digit) / 10)
+                return Result<int,string>.Failure("sdk.capacity");
+            result = result * 10 + digit;
+        }
+        if (result > maximum)
+            return Result<int,string>.Failure("sdk.capacity");
+        return Result<int,string>.Success(result);
+    }
+
+    /// <summary>Enumerate the staged SDK names and handle declared aliases.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="aliases">Aliases admitted for the staged members.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<List<string>,string> Names(string root, bool aliases, CancellationToken token) {
+        int policy = 0;
+        if (aliases)
+            policy = 1;
+        var packet = NativePacket(policy, ByteBuffer.FromUtf8(root));
+        var result = try ArchiveIO.Require(Native.Call("physical_files", packet, 1048576, token), "inventory");
+        string listing = result.bytes.DecodeUtf8();
+        if (listing == "")
+            return Result<List<string>,string>.Failure("sdk.empty_payload");
+
+        return Result<List<string>,string>.Success(Format.Fields(Commands.Line(listing), "\n"));
+    }
+
+    /// <summary>Write a sorted, indented SDK document with one terminal newline.</summary>
+    /// <param name="rows">Encoded JSON document.</param>
+    /// <param name="path">Destination file.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> WriteJson(ByteBuffer rows, string path, CancellationToken token) {
+        var reader = Json.CreateReader();
+        try {
+            int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = 1048576 });
+            try {
+                try reader.AppendDocument(document, rows);
+                var value = try reader.CompleteDocument(document, token);
+                var options = new JsonRenderOptions {
+                    maximumBytes = 1048575,
+                    ascii = true,
+                    layout = JsonRenderLayout.Indented
+                };
+                var manifest = try Json.RenderValue(reader, value, options, token);
+                manifest.Add(10u);
+
+                return File.WriteBytesAtomic(path, manifest, 1048576, token);
+            } finally {
+                var closed = reader.CloseDocument(document);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
+        }
+    }
+
+    /// <summary>Resolve the archive member and check the selected source path.</summary>
+    private static Result<TarFile,string> Resolve(string root,
+        string stem,
+        string name,
+        bool windows,
+        int remaining,
+        CancellationToken token) {
+        var paths = NativePacket(0, ByteBuffer.FromUtf8(root + "\n" + root + "/" + name));
+        var resolved = try ArchiveIO.Require(Native.Call("physical_member", paths, 4096, token), "resolve " + name);
+        string source = resolved.bytes.DecodeUtf8();
+        int size = try ArchiveIO.Size(source, remaining, token);
+        int mode = 420;
+        if (windows) {
+            // NTFS has no Unix execute bits. Only the two installed Launcher helpers run on Linux.
+            if (name == "bin/dockpipe-terminal-host" || name == "bin/dockpipe-workspace-reader")
+                mode = 493;
+        } else if (resolved.scalar == 1) {
+            mode = 493;
+        }
+
+        return Result<TarFile,string>.Success(TarFile(stem + "/" + name, source, size, mode));
+    }
+
+    /// <summary>Create the SDK archive and verify the result against the staged members.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="stem">Base name of the archive.</param>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="output">Destination path.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Write(string root,
+        string stem,
+        string work,
+        string output,
+        CancellationToken token) {
+        var host = try ArchiveIO.Require(Native.Call("host_target", NativePacket(0, ByteBuffer.Empty()), 64, token), "host");
+        bool windows = host.bytes.DecodeUtf8() == "windows-x64";
+        var names = try Names(root, true, token);
+        if (names.Count > 4096)
+            return Result<void,string>.Failure("sdk.inventory_count");
+
+        int remaining = 536870912;
+        var members = List<TarFile>.Empty();
+        foreach (string name in names) {
+            var member = try Resolve(root, stem, name, windows, remaining, token);
+            remaining = remaining - member.Size;
+            members.Add(member);
+        }
+
+        var rows = ByteBuffer.FromUtf8("{\"artifact_class\":\"sdk\",\"files\":[");
+        var hashes = List<string>.Empty();
+        for (int index = 0; index < members.Count; index = index + 1) {
+            var member = members.At(index);
+            string digest = try PublicationDriver.Digest(member.Path, token);
+            hashes.Add(digest);
+            var item = InstalledFile(member.Size, names.At(index), digest);
+            if (index > 0)
+                rows.Add(44u);
+            rows.Append(try InstalledFileJsonCodec.EncodeOwned(item, 32768, false, token));
+            if (rows.Length > 1048574)
+                return Result<void,string>.Failure("sdk.manifest_limit");
+        }
+        rows.Append(ByteBuffer.FromUtf8("],\"schema\":1}"));
+
+        var writer = new TarGzip();
+        try writer.Write(members, output + "/" + stem + ".tar.gz", token);
+        var after = try Names(root, true, token);
+        if (after.Count != names.Count)
+            return Result<void,string>.Failure("sdk.changed_inventory");
+
+        for (int index = 0; index < members.Count; index = index + 1) {
+            var before = members.At(index);
+            var current = try Resolve(root, stem, after.At(index), windows, before.Size, token);
+            if (before.Name != current.Name || before.Path != current.Path || before.Mode != current.Mode ||
+                before.Size != current.Size || hashes.At(index) != try PublicationDriver.Digest(current.Path, token))
+                return Result<void,string>.Failure("sdk.changed_member");
+        }
+
+        string raw = work + "/files.json";
+        try File.WriteBytesAtomic(raw, rows, 1048576, token);
+        return WriteJson(rows, output + "/sdk-files.json", token);
+    }
+}
