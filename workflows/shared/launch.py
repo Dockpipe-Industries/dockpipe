@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--validate-only', action='store_true',
+                        help='Check the workflow with the locked CLI without executing its steps')
     parser.add_argument('workflow', type=Path)
     parser.add_argument('arguments', nargs=argparse.REMAINDER)
     options = parser.parse_args()
@@ -33,6 +35,10 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='dockpipe-workflow-bootstrap-') as temporary:
         binary = bootstrap.install(ROOT, Path(temporary), Path(archive) if archive else None, report=False)
+        if options.validate_only:
+            return subprocess.run([str(binary), 'workflow', 'validate', str(workflow)],
+                                  env=environment, check=False).returncode
+
         return subprocess.run([str(binary), '--workflow-file', str(workflow), '--workdir', str(ROOT),
                                '--', *arguments], env=environment, check=False).returncode
 
