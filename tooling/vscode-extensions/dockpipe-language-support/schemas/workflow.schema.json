@@ -749,9 +749,19 @@
         "action": { "type": "string" },
         "capture_stdout": { "type": "string" },
         "manifest": { "type": "string" },
+        "executable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path_env", "sha256_env"],
+          "properties": {
+            "path_env": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$" },
+            "sha256_env": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$" },
+            "args": { "type": "array", "maxItems": 128, "items": { "type": "string", "maxLength": 4096 } }
+          }
+        },
         "host_builtin": {
           "type": "string",
-          "enum": ["package_build_store", "compose_up", "compose_down", "compose_ps"]
+          "enum": ["package_build_store", "compose_up", "compose_down", "compose_ps", "trusted_executable"]
         },
         "is_blocking": {
           "type": "boolean",
@@ -762,6 +772,22 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "required": ["host_builtin"],
+            "properties": { "host_builtin": { "const": "trusted_executable" } }
+          },
+          "then": {
+            "required": ["executable"],
+            "not": { "anyOf": [
+              { "required": ["cmd"] }, { "required": ["command"] },
+              { "required": ["run"] }, { "required": ["pre_script"] },
+              { "required": ["workflow"] }, { "required": ["package"] },
+              { "required": ["act"] }, { "required": ["action"] }
+            ] }
+          },
+          "else": { "not": { "required": ["executable"] } }
+        },
         {
           "if": { "required": ["shell"] },
           "then": {

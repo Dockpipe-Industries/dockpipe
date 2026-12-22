@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+import PipeLang.Native;
+
+public json(snake_case) Record BrowserTarget {
+    public string Platform;
+    public SdkPin Artifact;
+    public SdkPin Metadata;
+    public SdkPin FileManifest;
+    public SdkCompiler Compiler;
+}
+
+public json(snake_case) Record BrowserMatrix {
+    public int Schema;
+    public string Product;
+    public string QtVersion;
+    public string Version;
+    public string SourceRepository;
+    public string SourceSha;
+    public List<BrowserTarget> Targets;
+}
+
+/// <summary>Validate all five Browser SDK pins before comparing the selected Linux ABI.</summary>
+public Class BrowserLock {
+    public const string Candidate = "workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json";
+    public const string DefaultPath = "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json";
+
+    private static Result<int,string> Size(string path, CancellationToken token) {
+        var status = Native.Call("physical_stat", NativePacket(0, ByteBuffer.FromUtf8(path)), 0, token);
+        if (status.IsCancelled)
+            return Result<int,string>.Cancelled("browser.cancelled");
+        if (!status.IsSuccess)
+            return Result<int,string>.Failure("browser.invalid_path " + path);
+        return Result<int,string>.Success(status.Value.scalar);
+    }
+
+    private static bool Pin(SdkPin pin, string name, int maximum) {
+        return pin.Name == name && pin.SizeBytes > 0 && pin.SizeBytes <= maximum && Format.LowerHex(pin.Sha256, 64);
+    }
+
+    private static bool Version(string value) {
+        var parts = Format.Fields(value, ".");
+        if (parts.Count < 2 || parts.Count > 4)
+            return false;
+
+        foreach (string part in parts) {
+            if (part == "")
+                return false;
+
+            for (int i = 0; i < string.Utf8Length(part); i = i + 1) {
+                int code = string.ByteAtOr(part, i, 0);
+                if (code < 48 || code > 57)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Read the supported browser target matrix from the lock.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Matrix(string path, CancellationToken token) {
+        // Streaming paths include an end event for every non-empty object or array.
+        // Check them before a normal object projection can collapse duplicate keys.
+        string unique = "[inputs | if length == 1 then .[0][:-1] else .[0] end] | length == (unique|length)";
+        if (try Host.Execute("jq", ["--stream", "-n", unique, path], token) != "true\n")
+            return Result<void,string>.Failure("browser.duplicate_key");
+
+        string projection = ".targets = [.platforms|to_entries|sort_by(.key)[] | .key as $k | .value | " +
+            "if has(\"platform\") then error(\"unexpected platform\") else .platform=$k end | " +
+            "if $k==\"windows-amd64\" and .msvc_runtime==\"dynamic-release-/MD\" then del(.msvc_runtime) " +
+            "elif $k==\"windows-amd64\" then error(\"runtime\") else . end] | del(.release,.platforms)";
+        string body = try Commands.Run("/usr/bin/jq", ["-c", projection, path], "/", 30000, token);
+        var matrix = try BrowserMatrixJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(body),
+            new JsonReadLimits { inputBytes = 1048576 }, true, token);
+        if (matrix.Schema != 1 || matrix.Product != "SpatialWebBrowserSDK" || matrix.QtVersion != "6.10.3" ||
+            matrix.SourceRepository != "Dockpipe-Industries/Spatial-Web" || !Format.LowerHex(matrix.SourceSha, 40) ||
+            (matrix.Version != "0.1.0" && matrix.Version != "0.2.0") || matrix.Targets.Count != 5)
+            return Result<void,string>.Failure("browser.invalid_identity");
+
+        Array<string> names = ["darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64"];
+        for (int i = 0; i < names.Count; i = i + 1) {
+            var entry = matrix.Targets.At(i);
+            string target = names.At(i);
+            string stem = matrix.Product + "-" + matrix.Version + "-" + target;
+            string compiler = "AppleClang";
+            if (string.StartsWith(target, "linux-"))
+                compiler = "GNU";
+            if (target == "windows-amd64")
+                compiler = "MSVC";
+            if (entry.Platform != target || entry.Compiler.Id != compiler || !Version(entry.Compiler.Version) ||
+                !Pin(entry.Artifact, stem + ".tar.gz", 536870912) ||
+                !Pin(entry.Metadata, stem + ".release.json", 4194304) ||
+                !Pin(entry.FileManifest, stem + ".files.json", 4194304))
+                return Result<void,string>.Failure("browser.invalid_pin " + target);
+        }
+
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Identify the browser dependency source required by the SDK.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Source(CancellationToken token) {
+        string root = try Session.Get("GITHUB_WORKSPACE", token);
+        if (!string.StartsWith(root, "/"))
+            return Result<string,string>.Failure("browser.workspace_required");
+        return Select(root, token);
+    }
+
+    /// <summary>Select the browser dependency for the current target.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Select(string root, CancellationToken token) {
+        string source = root + "/" + Candidate;
+        if (try Size(source, token) == -1)
+            source = root + "/" + DefaultPath;
+        return Result<string,string>.Success(source);
+    }
+
+    /// <summary>Verify the acquired browser files against their metadata.</summary>
+    /// <param name="work">Private workspace for intermediate output.</param>
+    /// <param name="metadata">Reviewed browser dependency metadata.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Verify(string work, string metadata, CancellationToken token) {
+        string source = try Source(token);
+        int size = try Size(source, token);
+        if (size <= 0 || size > 4194304)
+            return Result<void,string>.Failure("browser.lock_size");
+
+        string path = work + "/browser.json";
+        try Commands.Execute("cp", ["--no-dereference", "--", source, path], token);
+        if (try Commands.BoundedSize(path, 4194304, token) != size)
+            return Result<void,string>.Failure("browser.lock_changed");
+        try Matrix(path, token);
+
+        string compare = "$matrix[0] as $m | ($m | del(.platforms) + .platforms[\"linux-amd64\"] + " +
+            "{platform:\"linux-amd64\"}) as $linux | " +
+            "$m.release == {repository:$m.source_repository,tag:(\"browser-sdk-\"+$m.version+\"-staging.\"+$m.source_sha)} " +
+            "and .dependencies == {spatialweb_browser:$linux} and .compiler == $linux.compiler " +
+            "and .abi == {cxx_standard:17,workspace_interface:$workspace,display_interface:$display}";
+        string comparison = try Host.Execute("jq", ["-r", "--slurpfile", "matrix", path,
+            "--arg", "workspace", SdkDelivery.WorkspaceInterface, "--arg", "display", SdkDelivery.DisplayInterface,
+            compare, metadata], token);
+        if (comparison != "true\n")
+            return Result<void,string>.Failure("browser.dependency_or_abi");
+        return Result<void,string>.Success();
+    }
+}

@@ -850,6 +850,12 @@ if(BUILD_TESTING)
     foreach(route sidebar keyboard compact view)
         add_test(NAME package-navigation-${route} COMMAND package-navigation-test --package-route=${route})
         set_tests_properties(package-navigation-${route} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+        if(WIN32)
+            # Each route starts the same GUI executable as both launcher and
+            # catalog responder. Keep other CTest targets parallel.
+            set_property(TEST package-navigation-${route} PROPERTY RESOURCE_LOCK package_navigation_launcher)
+            set_property(TEST package-navigation-${route} APPEND PROPERTY ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+        endif()
     endforeach()
 
     add_executable(package-surface-test tests/PackageSurfaceTest.cpp src/packages/presentation/PackageSurfacePage.cpp)
@@ -898,7 +904,14 @@ if(BUILD_TESTING)
     add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp
         src/shell/presentation/WorkspaceSplitView.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(terminal-widget-test PRIVATE dockpipe-browser Qt6::Test)
-    add_test(NAME terminal-widget COMMAND terminal-widget-test)
+    if(WIN32)
+        # The qualification workflow captures Qt output from GUI processes
+        # through native-*-results.txt even when CTest stops on a failure.
+        add_test(NAME terminal-widget COMMAND terminal-widget-test
+            -o "${CMAKE_CURRENT_BINARY_DIR}/native-terminal-widget-results.txt,txt")
+    else()
+        add_test(NAME terminal-widget COMMAND terminal-widget-test)
+    endif()
     # This test measures UI heartbeat and idle CPU during controlled terminal output.
     set_tests_properties(terminal-widget PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
     if(APPLE)

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Json;
+
+/// <summary>Encode the section table using the audit receipt writer.</summary>
+public Class ElfSectionWriter {
+    private JsonReader reader;
+    private JsonValueOutput output;
+
+    public ElfSectionWriter(JsonReader reader, JsonValueOutput output) {
+        this.reader = reader;
+        this.output = output;
+    }
+
+    // Copy the validated decimal token exactly, including unsigned 64-bit addresses.
+    private Result<void,string> WriteNumber(string decimal, CancellationToken token) {
+        int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = 20, unsignedDecimalIntegers = true });
+        try {
+            try reader.AppendDocument(document, ByteBuffer.FromUtf8(decimal));
+            var number = try reader.CompleteDocument(document, token);
+            return output.WriteValue(number, token);
+        } finally {
+            var closed = reader.CloseDocument(document);
+        }
+    }
+
+    /// <summary>Write each inspected section into the owning audit receipt.</summary>
+    public Result<void,string> Write(ElfSections sections, CancellationToken token) {
+        try output.BeginObject();
+        foreach (ElfSection row in sections.rows) {
+            try output.Name(row.name);
+            try output.BeginObject();
+            try output.Name("type");
+            try output.WriteText(row.kind);
+            try output.Name("address");
+            try WriteNumber(row.address, token);
+            try output.Name("size");
+            try WriteNumber(row.size, token);
+            try output.Name("flags");
+            try output.WriteText(row.flags);
+            try output.Name("sha256");
+            if (row.hash == "")
+                try output.WriteNull();
+            else
+                try output.WriteText(row.hash);
+            try output.EndObject();
+        }
+        return output.EndObject();
+    }
+}

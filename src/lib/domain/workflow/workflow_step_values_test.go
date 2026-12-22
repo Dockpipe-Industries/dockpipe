@@ -144,7 +144,7 @@ func TestWorkflowStepUnknownValidationErrorsRemainCompatible(t *testing.T) {
 		{name: "kind", err: ValidateStepKind(1, Step{Kind: " Future "}), want: "step 2: kind must be host or container"},
 		{name: "cwd", err: ValidateStepCWD(1, Step{CWD: " Future "}), want: "step 2: cwd must be source, repo, or artifacts"},
 		{name: "source scope", err: ValidateStepScopes(1, Step{Scopes: StepScopes{Source: " Future "}}), want: "step 2: scopes.source must be source, repo, or artifacts"},
-		{name: "host builtin", err: ValidateStepHostBuiltin(1, Step{Kind: "host", HostBuiltin: " Future "}), want: "step 2: unknown host_builtin \"Future\" (allowed: package_build_store, compose_up, compose_down, compose_ps)"},
+		{name: "host builtin", err: ValidateStepHostBuiltin(1, Step{Kind: "host", HostBuiltin: " Future "}), want: "step 2: unknown host_builtin \"Future\" (allowed: package_build_store, compose_up, compose_down, compose_ps, trusted_executable)"},
 		{name: "compose requirement", err: ValidateStepComposeBuiltin(1, Step{HostBuiltin: " compose_up "}, nil), want: "step 2: host_builtin \"compose_up\" requires workflow compose.file"},
 	}
 	for _, test := range tests {

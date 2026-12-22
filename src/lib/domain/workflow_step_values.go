@@ -11,6 +11,7 @@ const (
 	StepKindHost                     = workflow.StepKindHost
 	StepPathScopeSource              = workflow.StepPathScopeSource
 	StepPathScopeArtifacts           = workflow.StepPathScopeArtifacts
+	StepHostBuiltinTrustedExecutable = workflow.StepHostBuiltinTrustedExecutable
 	StepHostBuiltinPackageBuildStore = workflow.StepHostBuiltinPackageBuildStore
 	StepHostBuiltinComposeUp         = workflow.StepHostBuiltinComposeUp
 	StepHostBuiltinComposeDown       = workflow.StepHostBuiltinComposeDown

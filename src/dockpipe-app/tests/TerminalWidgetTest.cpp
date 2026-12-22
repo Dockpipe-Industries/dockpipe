@@ -302,6 +302,12 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
 
         return file.readAll();
     };
+#ifdef Q_OS_WIN
+    // ConPTY and the renderer can be ready while PowerShell is still loading.
+    // Confirm that the shell executes commands before timing the PID round trip.
+    QVERIFY(hub.send(id, QStringLiteral("Set-Content -LiteralPath shell-ready.txt -Value ready -Encoding Ascii")));
+    QTRY_COMPARE_WITH_TIMEOUT(readOutput("shell-ready.txt").trimmed(), QByteArray("ready"), 10000);
+#endif
     QVERIFY(hub.send(id, initialize));
     QTRY_VERIFY_WITH_TIMEOUT(readOutput("pid.txt").endsWith('\n'), 5000);
     const QByteArray pid = readOutput("pid.txt").trimmed();

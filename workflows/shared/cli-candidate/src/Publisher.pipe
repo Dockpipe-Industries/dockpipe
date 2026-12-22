@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Validate the complete local candidate before any GitHub request.</summary>
+public Class Publisher {
+    /// <summary>Check the candidate before contacting the release service.</summary>
+    private static Result<void,string> Admit(Inputs input, CancellationToken token) {
+        string event = try Session.Get("GITHUB_EVENT_NAME", token);
+        if (input.product == "go-sdk") {
+            string refName = try Session.Get("GITHUB_REF", token);
+            if (event != "workflow_dispatch" || !string.StartsWith(refName, "refs/heads/") ||
+                refName == "refs/heads/" || try Session.Get("GITHUB_REPOSITORY", token) != History.Repository)
+                return Result<void,string>.Failure("go.dispatch_required");
+            input.revision = try Session.Get("GITHUB_SHA", token);
+
+            return Result<void,string>.Success();
+        }
+
+        bool recovery = input.product == "cli" && event == "workflow_dispatch" &&
+            try Session.Get("DOCKPIPE_CLI_MANUAL_PUBLICATION", token) == "true";
+        if ((event != "push" && !recovery) || try Session.Get("GITHUB_REF", token) != "refs/heads/dev" ||
+            try Session.Get("GITHUB_REPOSITORY", token) != History.Repository)
+            return Result<void,string>.Failure("publisher.accepted_dev_required");
+        input.revision = try Session.Get("GITHUB_SHA", token);
+
+        return Result<void,string>.Success();
+    }
+
+    private static bool Contains(Release release, string name) {
+        foreach (ReleaseFile item in release.Assets) {
+            if (item.Name == name)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Check the remote release against the reviewed candidate.</summary>
+    private static Result<void,string> Verify(Release release, Inventory inventory, bool complete) {
+        if (release.Assets.Count > inventory.files.Count)
+            return Result<void,string>.Failure("publisher.excess_assets");
+        if ((complete || !release.Draft) && release.Assets.Count != inventory.files.Count)
+            return Result<void,string>.Failure("publisher.incomplete");
+
+        foreach (ReleaseFile remote in release.Assets) {
+            int count = 0;
+            foreach (ReleaseFile other in release.Assets) {
+                if (remote.Name == other.Name)
+                    count = count + 1;
+            }
+
+            bool matched = false;
+
+            foreach (ReleaseFile local in inventory.files) {
+                if (remote.Name == local.Name && remote.Size == local.Size && remote.Digest == local.Digest)
+                    matched = true;
+            }
+            if (count != 1 || !matched || remote.UploadState != "uploaded")
+                return Result<void,string>.Failure("publisher.immutable_conflict");
+        }
+
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Compare the existing release with the candidate before making changes.</summary>
+    private static Result<void,string> Reconcile(Inputs input,
+        Inventory inventory,
+        CancellationToken token) {
+        var provider = new GitHub(input, inventory.tag);
+        int id = try provider.Find(token);
+        if (id == 0) {
+            try provider.Reference(true, token);
+            id = try provider.Create(inventory.title, inventory.notes, token);
+        }
+
+        var release = try provider.Read(id, token);
+        try provider.Reference(release.Draft, token);
+        try Verify(release, inventory, false);
+
+        foreach (ReleaseFile asset in inventory.files) {
+            if (!Contains(release, asset.Name)) {
+                if (!release.Draft)
+                    return Result<void,string>.Failure("publisher.already_public");
+
+                string path = input.output + "/" + asset.Name;
+                if (try Commands.BoundedSize(path, inventory.maximum, token) != asset.Size || "sha256:" + try Host.Digest(path, token) != asset.Digest)
+                    return Result<void,string>.Failure("publisher.changed_file");
+
+                try provider.Upload(path, token);
+                release = try provider.Read(id, token);
+                try Verify(release, inventory, false);
+                if (!Contains(release, asset.Name))
+                    return Result<void,string>.Failure("publisher.missing_upload");
+            }
+        }
+
+        try Verify(release, inventory, true);
+        try provider.Reference(release.Draft, token);
+        if (release.Draft)
+            try provider.Publish(token);
+
+        var finalRelease = try provider.Read(id, token);
+        try Verify(finalRelease, inventory, true);
+        if (finalRelease.Draft)
+            return Result<void,string>.Failure("publisher.still_draft");
+
+        try provider.Reference(false, token);
+
+        return Session.Print(finalRelease.HtmlUrl + "\n", token);
+    }
+
+    /// <summary>Run the reviewed publication transaction.</summary>
+    private static Result<void,string> Execute(Inputs input, bool offline, CancellationToken token) {
+        var inventory = new Inventory();
+        if (input.product == "cli")
+            try inventory.Load(input, token);
+        else if (input.product == "go-sdk")
+            try GoDelivery.Load(input, inventory, offline, token);
+        else
+            try SdkDelivery.Load(input, inventory, token);
+        if (offline)
+            return Session.Print("Verified " + inventory.tag + "\n", token);
+        return Reconcile(input, inventory, token);
+    }
+
+    /// <summary>Validate the release inventory and reconcile it with the remote release.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        int start = 0;
+        var input = new Inputs();
+        if (args.Count > 0 && (args.At(0) == "launcher-sdk" || args.At(0) == "display-sdk" || args.At(0) == "go-sdk")) {
+            input.product = args.At(0);
+            start = 1;
+        }
+
+        var options = try Session.Tail(args, start, token);
+        input.repository = try Session.Get("GITHUB_REPOSITORY", token);
+        bool offline = false;
+        if (options.Count % 2 != 0)
+            return Result<void,string>.Failure("publisher.missing_argument");
+
+        for (int i = 0; i < options.Count; i = i + 2) {
+            string key = options.At(i);
+            string value = options.At(i + 1);
+            if (key == "--directory") {
+                input.output = value;
+            } else if (key == "--platform" && input.product == "display-sdk") {
+                input.target = value;
+            } else if (key == "--repository") {
+                input.repository = value;
+            } else if (key == "--verify-only") {
+                offline = true;
+                input.revision = value;
+            } else {
+                return Result<void,string>.Failure("publisher.invalid_option");
+            }
+        }
+        if (!offline)
+            try Admit(input, token);
+        if (!Inputs.ValidRepository(input.repository) || !Format.LowerHex(input.revision, 40) ||
+            !string.StartsWith(input.output, "/") || string.ByteAtOr(input.output, string.Utf8Length(input.output) - 1, 0) == 47)
+            return Result<void,string>.Failure("publisher.invalid_inputs");
+
+        if (input.product == "display-sdk" && !SdkDelivery.Supported(input.target))
+            return Result<void,string>.Failure("publisher.invalid_platform");
+
+        input.source = ".";
+        input.work = Commands.Line(try Host.Execute("mktemp", ["-d", "/tmp/cli-publication.XXXXXXXX"], token));
+        var result = Execute(input, offline, token);
+        var cleanup = Commands.Execute("rm", ["-rf", "--", input.work], token);
+        if (result.IsSuccess)
+            return cleanup;
+        return result;
+    }
+}

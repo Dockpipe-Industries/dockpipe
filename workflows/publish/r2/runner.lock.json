@@ -1,0 +1,8 @@
+{
+  "version": "0.6.50-staging.cli.shaacbc318f822f",
+  "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cli-candidate-0.6.50-staging.acbc318f822f863294b1fbce362a44c18e995f65/dockpipe_0.6.50-staging.cli.shaacbc318f822f_linux_amd64.tar.gz",
+  "size_bytes": 9268705,
+  "sha256": "d188c02ddde9898737141d89b7f36ea5dd3ed8a0bd74a1f6710ede248823bf5e",
+  "executable": "dockpipe",
+  "executable_size_bytes": 24219913
+}

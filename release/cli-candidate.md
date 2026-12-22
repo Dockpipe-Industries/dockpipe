@@ -8,7 +8,7 @@ It does not change a repository pin automatically.
 
 ## Inputs and output
 
-[The producer](../workflows/build/cli-candidate/assets/scripts/build.py) runs on Linux amd64 with the
+[The producer](../workflows/shared/cli-candidate/src/Builder.pipe) runs on Linux amd64 with the
 existing pinned Go **1.26.12** toolchain. It uses a new module cache, the public
 `https://proxy.golang.org` proxy and `sum.golang.org`, disables workspaces and
 private/local proxy overrides, rejects module replacements, downloads/verifies
@@ -32,7 +32,7 @@ cli-candidate-0.6.0-staging.FULL_40_CHARACTER_SOURCE_SHA
 ```
 
 Five `CGO_ENABLED=0` builds produce the same flat executable archive format used
-by the existing catalog `tooling/bootstrap_dockpipe.py` installer:
+by the existing catalog bootstrap installer:
 
 | Target | Archive | Member |
 | --- | --- | --- |
@@ -54,9 +54,10 @@ other four outputs are cross-builds, not native Windows/macOS/arm64 acceptance.
 
 [The workflow](../.github/workflows/cli-candidate.yml) builds pull-request
 artifacts without publication. An accepted `dev` push can attest all six files
-and invoke the publisher. Manual events, other branches/repositories and malformed
-source identities fail before network mutation. Publication uses the existing
-bounded immutable candidate helpers: exact tag target, draft inventory lookup
+and invoke the [PipeLang publisher](../workflows/shared/cli-candidate/src/Publisher.pipe).
+Manual publication requires explicit opt-in on dev. Other branches, forks and malformed
+source identities fail before network mutation. Publication uses the shared
+bounded candidate rules: exact tag target, draft inventory lookup
 by numeric ID, archive/metadata hash and size readback, resumable matching drafts,
 prerelease and `--latest=false`. Conflicting bytes or tags are never replaced,
 deleted or force-updated. No runtime/app release, Qt, stores, installers or
@@ -78,8 +79,11 @@ CLI bootstrap candidate.
 
 ## Validation status
 
+Prepare the trusted builder inputs using [the build workflow guide](../workflows/build/cli-candidate/README.md#building-with-pipelang) before running the contract suite.
+
 ```bash
-python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/cli-candidate/tests
+"$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$PWD" \
+  --workflow-file workflows/publish/cli-candidate/contracts.yml
 ```
 
 Local tests cover deterministic installer formats, version identity, public

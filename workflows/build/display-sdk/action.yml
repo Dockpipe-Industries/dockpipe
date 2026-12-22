@@ -1,0 +1,76 @@
+name: Build and verify the native Display SDK
+description: Keep the install, consumer, archive and receipt verification on one worker.
+inputs:
+  platform:
+    required: true
+    description: Native target label
+  tools-url:
+    required: true
+    description: HTTPS location of the reviewed native tool bundles
+  tools-sha256:
+    required: true
+    description: Independent SHA-256 pin for this target
+runs:
+  using: composite
+  steps:
+    - name: Verify the native bootstrap and its producer sources
+      if: (github.event_name != 'pull_request' && !(github.event_name == 'push' && github.ref == 'refs/heads/dev')) || env.DOCKPIPE_DISPLAY_TOOLS_DIR != ''
+      shell: pwsh
+      env:
+        TARGET: ${{ inputs.platform }}
+        TOOLS_URL: ${{ inputs.tools-url }}
+        TOOLS_SHA256: ${{ inputs.tools-sha256 }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $bundle = Join-Path $env:DOCKPIPE_CI_SCRATCH 'display-tools.zip'
+        $root = Join-Path $env:DOCKPIPE_CI_SCRATCH 'display-tools'
+        if ($env:TARGET -cnotmatch '^(linux-amd64|darwin-arm64|darwin-amd64|windows-amd64)$' -or
+            $env:TOOLS_SHA256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing reviewed Display tool pin' }
+        if ($env:DOCKPIPE_DISPLAY_TOOLS_DIR) {
+          Copy-Item -LiteralPath (Join-Path $env:DOCKPIPE_DISPLAY_TOOLS_DIR "$env:TARGET.zip") -Destination $bundle
+        } else {
+          if ($env:TOOLS_URL -notmatch '^https://') { throw 'HTTPS tool origin required' }
+          curl --proto '=https' --proto-redir '=https' --location --fail --silent --show-error --max-time 120 --max-filesize 40000000 --output $bundle -- "$env:TOOLS_URL/$env:TARGET.zip"
+          if ($LASTEXITCODE) { throw 'Native tool download failed' }
+        }
+        if ((Get-FileHash -LiteralPath $bundle).Hash -ne $env:TOOLS_SHA256) { throw 'Native tool digest mismatch' }
+        Expand-Archive -LiteralPath $bundle -DestinationPath $root
+        $project = Join-Path $env:GITHUB_WORKSPACE 'workflows/build/display-sdk/producer'
+        $pins = Get-Content -Raw -LiteralPath "$root/sources.json" | ConvertFrom-Json -AsHashtable
+        $files = @(Get-ChildItem -File -Force -Recurse -LiteralPath $project)
+        if ($files.Count -ne $pins.Count) { throw 'Producer inventory mismatch' }
+        foreach ($file in $files) {
+          $name = [IO.Path]::GetRelativePath($project, $file.FullName).Replace('\','/')
+          if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $pins[$name]) { throw "Rebuild producer for $name" }
+        }
+        $suffix = if ($IsWindows) { '.exe' } else { '' }
+        $tool = "$root/Display$suffix"
+        $cli = "$root/dockpipe$suffix"
+        if (!$IsWindows) {
+          chmod 700 $tool $cli
+          if ($LASTEXITCODE) { throw 'Cannot prepare verified executables' }
+        }
+        "DISPLAY_PRODUCER_BIN=$tool" >> $env:GITHUB_ENV
+        "DISPLAY_PRODUCER_SHA256=$((Get-FileHash -LiteralPath $tool).Hash.ToLowerInvariant())" >> $env:GITHUB_ENV
+        "DISPLAY_CLI=$cli" >> $env:GITHUB_ENV
+
+    - name: Run native qualification and verify the completed delivery
+      shell: pwsh
+      env:
+        TARGET: ${{ inputs.platform }}
+      run: |
+        $workspace = (Resolve-Path -LiteralPath $env:GITHUB_WORKSPACE).Path.Replace('\','/')
+        $scratch = $env:DOCKPIPE_CI_SCRATCH.Replace('\','/')
+        $arguments = @(
+          '--no-vault', '--no-op-inject', '--no-compile-deps', '--workdir', $workspace,
+          '--workflow-file', 'workflows/build/display-sdk/config.yml', '--',
+          '--source-root', $workspace, '--source-sha', $env:GITHUB_SHA, '--platform', $env:TARGET,
+          '--qt-root', $env:DISPLAY_SDK_QT_ROOT.Replace('\','/'),
+          '--cmake', (Get-Command cmake -CommandType Application | Select-Object -First 1).Source.Replace('\','/'),
+          '--ctest', (Get-Command ctest -CommandType Application | Select-Object -First 1).Source.Replace('\','/'),
+          '--work-directory', "$scratch/display-work", '--output', "$scratch/display-sdk"
+        )
+        & $env:DISPLAY_CLI @arguments --contracts
+        if ($LASTEXITCODE) { throw 'Native build or rejection checks failed' }
+        & $env:DISPLAY_CLI @arguments --verify-only
+        if ($LASTEXITCODE) { throw 'Native delivery verification failed' }

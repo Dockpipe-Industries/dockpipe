@@ -55,7 +55,9 @@ class ForgePipeAttestationWorkflowTests(unittest.TestCase):
 
     def test_audit_still_precedes_pinned_attestation_without_release_publication(self):
         job = workflow('forgepipe-sdk-attestation.yml')['jobs']['attest-forgepipe-sdk']
-        checkout, scratch, audit, attest = job['steps']
+        checkout, scratch, builder, audit, attest = job['steps']
+        self.assertEqual(builder['uses'], './.github/actions/cli-builder')
+        self.assertEqual(builder['with']['contracts'], 'elf')
         self.assertEqual(scratch['uses'], './.github/actions/job-scratch')
         self.assertEqual(scratch['with'], {'cleanup-failure': 'warn'})
         self.assertEqual(checkout['uses'], 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1')

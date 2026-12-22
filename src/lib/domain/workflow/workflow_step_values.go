@@ -72,6 +72,7 @@ func (scope StepPathScope) IsValid() bool {
 type StepHostBuiltin string
 
 const (
+	StepHostBuiltinTrustedExecutable StepHostBuiltin = "trusted_executable"
 	StepHostBuiltinPackageBuildStore StepHostBuiltin = "package_build_store"
 	StepHostBuiltinComposeUp         StepHostBuiltin = "compose_up"
 	StepHostBuiltinComposeDown       StepHostBuiltin = "compose_down"
@@ -87,7 +88,7 @@ func NormalizeStepHostBuiltin(value string) StepHostBuiltin {
 // IsValid reports whether builtin names a supported non-empty host action.
 func (builtin StepHostBuiltin) IsValid() bool {
 	switch builtin {
-	case StepHostBuiltinPackageBuildStore,
+	case StepHostBuiltinTrustedExecutable, StepHostBuiltinPackageBuildStore,
 		StepHostBuiltinComposeUp,
 		StepHostBuiltinComposeDown,
 		StepHostBuiltinComposePS:
