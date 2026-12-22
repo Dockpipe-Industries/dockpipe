@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public Class TransactionCases {
+    /// <summary>Restore the fixture remote before the next transaction case.</summary>
+    private static Result<void,string> Reset(Contracts tests,
+        string data,
+        string scenario,
+        CancellationToken token) {
+        try Host.Write(tests.root + "/calls", "", token);
+        try Host.Write(tests.root + "/scenario", scenario, token);
+        return Host.Write(tests.root + "/release.json", data, token);
+    }
+
+    private static Result<void,string> Trace(Contracts tests,
+        string expected,
+        string label,
+        CancellationToken token) {
+        string actual = try Host.Read(tests.root + "/calls", token);
+        if (actual != expected)
+            return Result<void,string>.Failure("contracts.trace " + label + " expected " + expected + " got " + actual);
+        return Session.Print("PASS " + label + "\n", token);
+    }
+
+    private static Result<void,string> Reject(Contracts tests,
+        string data,
+        string scenario,
+        string expected,
+        CancellationToken token) {
+        try Reset(tests, data, scenario, token);
+        try tests.Push(false, token);
+        return Trace(tests, expected, scenario, token);
+    }
+
+    /// <summary>Rebuild the CLI after the draft was created but its response was lost.</summary>
+    /// <param name="tests">CLI fixture with its original draft and output.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Rebuild(Contracts tests, CancellationToken token) {
+        try Reject(tests, "null", "lose-create", "LTC", token);
+
+        string interrupted = tests.root + "/release.json";
+        string listing = try Host.Execute("jq", ["-c", "[.]", interrupted], token);
+        string rebuilt = try tests.Build("ok", Contracts.Destination, "[\"v0.6.25\"]", listing, "", true, token);
+        try Commands.Execute("diff", ["-qr", tests.output, rebuilt], token);
+        tests.output = rebuilt;
+
+        try Host.Write(tests.root + "/scenario", "retry", token);
+        try tests.Push(true, token);
+        return Trace(tests, "LTCLRTURURURURURURTERT", "rebuild after lost create without duplicate draft", token);
+    }
+
+    /// <summary>Exercise interrupted and repeated publication against the fixture remote.</summary>
+    /// <param name="tests">Shared release contract fixture.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Contracts tests, CancellationToken token) {
+        string draft = "{\"id\":123,\"tag_name\":\"" + tests.tag + "\",\"target_commitish\":\"" +
+            Contracts.Revision + "\",\"draft\":true,\"prerelease\":true," +
+            "\"html_url\":\"https://github.com/example/candidate\",\"assets\":[]}";
+        try Host.Write(tests.root + "/draft", draft, token);
+        // L list, T tag, C create, R numeric read, U upload, E edit.
+        try Reset(tests, "null", "fresh", token);
+        try tests.Push(true, token);
+        try Trace(tests, "LTCRTURURURURURURTERT", "create by ID and read back every upload", token);
+
+        string published = try Host.Read(tests.root + "/release.json", token);
+        string savedPath = tests.root + "/published";
+        try Host.Write(savedPath, published, token);
+        try Reset(tests, published, "large", token);
+        try tests.Push(true, token);
+        try Trace(tests, "LRTTRT", "project multi-megabyte inventory and reuse published bytes", token);
+
+        string full = try Host.Execute("jq", ["-c", ".draft=true", savedPath], token);
+        try Reset(tests, full, "full", token);
+        string url = try tests.Publish(Contracts.Destination, History.Repository, "dev", "workflow_dispatch", "true", true, token);
+        try Trace(tests, "LRTTERT", "complete draft recovery without upload", token);
+
+        string partial = try Host.Execute("jq", ["-c", ".draft=true | .assets |= .[:4]", savedPath], token);
+        try Reset(tests, partial, "partial", token);
+        try tests.Push(true, token);
+        try Trace(tests, "LRTURURTERT", "upload only missing assets", token);
+
+        try Reject(tests, "null", "lose-create", "LTC", token);
+        try Host.Write(tests.root + "/scenario", "retry", token);
+        try tests.Push(true, token);
+        try Trace(tests, "LTCLRTURURURURURURTERT", "resume lost create without duplicate draft", token);
+        try Reject(tests, draft, "lose-upload", "LRTU", token);
+        try Host.Write(tests.root + "/scenario", "retry", token);
+        try tests.Push(true, token);
+        try Trace(tests, "LRTULRTURURURURURTERT", "resume lost upload without replacing bytes", token);
+
+        try Reject(tests, draft, "concurrent", "LRTUR", token);
+        try Reject(tests, "null", "wrong-tag", "LT", token);
+        try Reject(tests, "null", "graphql-error", "LT", token);
+        try Reject(tests, full, "tag-moved", "LRTTERT", token);
+        try Reject(tests, "null", "bad-id", "LTC", token);
+        try Reject(tests, "null", "bad-tag", "LTC", token);
+        try Reject(tests, draft, "changed-id", "LR", token);
+        try Reject(tests, draft, "ambiguous", "L", token);
+        try Reject(tests, draft, "page-limit", "LLLLL", token);
+
+        Array<string> conflicts = [".assets=[]", ".assets[0].digest=\"wrong\"", ".assets[0].name=\"extra\"",
+            ".assets[0].size=0", ".assets[0].state=\"new\"", ".assets[0]=.assets[1]",
+            ".draft=true | .assets[0].digest=\"wrong\""];
+        foreach (string change in conflicts) {
+            string invalid = try Host.Execute("jq", ["-c", change, savedPath], token);
+            try Reject(tests, invalid, change, "LRT", token);
+        }
+
+        return Result<void,string>.Success();
+    }
+}

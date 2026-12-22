@@ -80,7 +80,9 @@ document)
     printf '%s\n' '{"document":{"name":"my-workflow","description":"","steps":[]},"source":"name: my-workflow\ndescription: \"\"\ndocker_preflight: false\nsteps: []\n"}'
     ;;
 validate)
-    printf '%s' "$3" > validation-request-path
+    # The editor test treats the path file's existence as a readiness signal.
+    printf '%s' "$3" > validation-request-path.tmp || exit 1
+    mv validation-request-path.tmp validation-request-path || exit 1
     exec sleep 15
     ;;
 esac

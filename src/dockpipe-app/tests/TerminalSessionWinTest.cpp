@@ -1,4 +1,5 @@
 #include "TerminalSession.h"
+#include "TerminalSessionWin.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -152,6 +153,9 @@ void TerminalSessionWinTest::init()
 
 void TerminalSessionWinTest::cleanup()
 {
+    // stop() and destruction return before ConPTY teardown. Keep the fixture
+    // alive until detached workers finish, including launches still in flight.
+    QTRY_VERIFY_WITH_TIMEOUT(!TerminalSessionWin::hasActiveTransports(), 5000);
     writeDiagnostic(QStringLiteral("END %1 failed=%2 elapsed-ms=%3")
         .arg(QString::fromLatin1(QTest::currentTestFunction()))
         .arg(QTest::currentTestFailed()).arg(m_caseTimer.elapsed()));

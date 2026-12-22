@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Run the actual GitHub query projections over local responses and persist ambiguous writes.</summary>
+public Class FakeRemote {
+    private static bool Has(Array<string> args, string value) {
+        foreach (string arg in args) {
+            if (arg == value)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Emit a fixture response for the requested release operation.</summary>
+    private static Result<void,string> Respond(string json,
+        string query,
+        string root,
+        CancellationToken token) {
+        string path = root + "/response.json";
+        try Fixture.Save(path, json, token);
+        string output = try Commands.Run("/usr/bin/jq", ["-cr", query, path], "/", 30000, token);
+
+        return Session.Print(output, token);
+    }
+
+    /// <summary>Emulate release API requests against local fixture state.</summary>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Handle(string root, Array<string> args, CancellationToken token) {
+        string scenario = try Host.Read(root + "/scenario", token);
+        string log = try Host.Read(root + "/calls", token);
+        string tag = try Host.Read(root + "/tag", token);
+        string revision = try Host.Read(root + "/revision", token);
+        string repo = try Host.Read(root + "/repository", token);
+        string path = root + "/release.json";
+        string data = try Host.Read(path, token);
+        string endpoint = "repos/" + repo + "/releases";
+        string query = args.At(args.Count - 1);
+        string key = "{\"id\":123,\"tag_name\":\"" + tag + "\"}";
+
+        if (args.At(0) == "release") {
+            if (args.At(2) != tag || !Has(args, "github.com/" + repo) || Has(args, "--clobber") ||
+                string.Utf8IndexOf(data, "\"draft\":true", 0) < 0)
+                return Result<void,string>.Failure("fixture.unsafe_write");
+
+            if (args.At(1) == "upload") {
+                string file = args.At(3);
+                var parts = Format.Fields(file, "/");
+                string name = parts.At(parts.Count - 1);
+                if (string.Utf8IndexOf(data, "\"" + name + "\"", 0) >= 0)
+                    return Result<void,string>.Failure("fixture.duplicate_upload");
+
+                string digest = try Host.Digest(file, token);
+                int size = try Commands.Size(file, token);
+                string update = ".assets += [{name:$name,size:$size,digest:$digest,state:\"uploaded\"}]";
+                if (scenario == "concurrent")
+                    update = update + " | .draft=false";
+                string next = try Host.Execute("jq", ["-c", "--arg", "name", name, "--argjson", "size",
+                    string.FromInt(size), "--arg", "digest", "sha256:" + digest, update, path], token);
+                try Host.Write(path, next, token);
+                try Host.Write(root + "/calls", log + "U", token);
+                if (scenario == "lose-upload")
+                    return Result<void,string>.Failure("fixture.lost_upload");
+                return Result<void,string>.Success();
+            }
+
+            if (args.At(1) != "edit" || !Has(args, "--draft=false") || !Has(args, "--latest=false") ||
+                !Has(args, "--prerelease"))
+                return Result<void,string>.Failure("fixture.unsafe_edit");
+
+            string changed = try Host.Execute("jq", ["-c", ".draft=false", path], token);
+            try Host.Write(root + "/calls", log + "E", token);
+
+            return Host.Write(path, changed, token);
+        }
+
+        if (!Has(args, "--jq") || !Has(args, "github.com"))
+            return Result<void,string>.Failure("fixture.missing_projection");
+        if (Has(args, "graphql")) {
+            var parts = Format.Fields(repo, "/");
+            if (!Has(args, "owner=" + parts.At(0)) || !Has(args, "name=" + parts.At(1)) ||
+                !Has(args, "ref=refs/tags/" + tag))
+                return Result<void,string>.Failure("fixture.reference_destination");
+
+            try Host.Write(root + "/calls", log + "T", token);
+            string reference = "null";
+            if (scenario == "graphql-error")
+                return Respond("{\"errors\":[{\"message\":\"unavailable\"}]}", query, root, token);
+            if (string.Utf8IndexOf(data, "\"draft\":false", 0) >= 0 || scenario == "wrong-tag") {
+                if (scenario == "wrong-tag" || scenario == "tag-moved")
+                    revision = "other";
+                reference = "{\"target\":{\"__typename\":\"Tag\",\"target\":{\"__typename\":\"Commit\",\"oid\":\"" +
+                    revision + "\"}}}";
+            }
+
+            return Respond("{\"data\":{\"repository\":{\"ref\":" + reference + "}}}", query, root, token);
+        }
+
+        if (Has(args, "--method")) {
+            if (data != "null" || !Has(args, endpoint) || !Has(args, "POST") || !Has(args, "tag_name=" + tag) ||
+                !Has(args, "target_commitish=" + revision) || !Has(args, "draft=true") ||
+                !Has(args, "prerelease=true") || !Has(args, "make_latest=false"))
+                return Result<void,string>.Failure("fixture.unsafe_create");
+
+            try Host.Write(root + "/calls", log + "C", token);
+            try Host.Write(path, try Host.Read(root + "/draft", token), token);
+            if (scenario == "lose-create")
+                return Result<void,string>.Failure("fixture.lost_create");
+            if (scenario == "bad-id")
+                key = "{\"id\":0,\"tag_name\":\"" + tag + "\"}";
+            if (scenario == "bad-tag")
+                key = "{\"id\":123,\"tag_name\":\"wrong\"}";
+            return Respond(key, query, root, token);
+        }
+
+        if (Has(args, endpoint + "/123")) {
+            try Host.Write(root + "/calls", log + "R", token);
+            if (scenario == "changed-id")
+                data = try Host.Execute("jq", ["-c", ".id=124", path], token);
+            return Respond(data, query, root, token);
+        }
+        if (!string.StartsWith(args.At(3), endpoint + "?per_page=100&page="))
+            return Result<void,string>.Failure("fixture.lookup_destination");
+
+        try Host.Write(root + "/calls", log + "L", token);
+        if (scenario == "page-limit")
+            return Session.Print("{\"count\":100,\"matches\":[]}", token);
+        if (scenario == "ambiguous")
+            return Respond("[" + key + "," + key + "]", query, root, token);
+        if (scenario == "large") {
+            string generate = "[range(99)|{tag_name:\"other\",body:(\"x\"*30000)}] + [.] | " + query;
+            return Respond(key, generate, root, token);
+        }
+        if (data == "null")
+            return Respond("[]", query, root, token);
+        return Respond("[" + data + "]", query, root, token);
+    }
+}

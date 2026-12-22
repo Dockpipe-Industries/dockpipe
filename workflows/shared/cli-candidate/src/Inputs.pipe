@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record Arguments {
+    public List<string> Values;
+}
+
+/// <summary>Resolve explicit paths before creating isolated work and output directories.</summary>
+public Class Inputs {
+    public string source = "";
+    public string revision = "";
+    public string work = "";
+    public string output = "";
+    public string go = "go";
+    public string repository = "";
+
+    /// <summary>Validate the owner and repository path before constructing API requests.</summary>
+    /// <param name="name">Name to look up.</param>
+    /// <returns>True for an admissible repository name.</returns>
+    public static bool ValidRepository(string name) {
+        var parts = Format.Fields(name, "/");
+        if (parts.Count != 2)
+            return false;
+
+        string owner = parts.At(0);
+        string repo = parts.At(1);
+        int length = string.Utf8Length(owner);
+        if (length < 1 || length > 39 || string.Utf8Length(repo) < 1 || string.Utf8Length(repo) > 100 ||
+            repo == "." || repo == ".." || string.StartsWith(owner, "-") || string.ByteAtOr(owner, length - 1, 0) == 45)
+            return false;
+
+        for (int i = 0; i < string.Utf8Length(name); i = i + 1) {
+            int c = string.ByteAtOr(name, i, -1);
+            bool alpha = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+            if (!alpha && (c < 48 || c > 57) && c != 45 && c != 47 && !(i > length && (c == 95 || c == 46)))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Resolve the named input to its required path.</summary>
+    private static Result<string,string> Path(string name, CancellationToken token) {
+        if (!string.StartsWith(name, "/") || string.Utf8IndexOf(name, "\n", 0) >= 0)
+            return Result<string,string>.Failure("candidate.absolute_path_required");
+        return Result<string,string>.Success(Commands.Line(try Host.Execute("realpath", ["-m", "--", name], token)));
+    }
+
+    /// <summary>Validate command arguments before starting release work.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Parse(Array<string> args, CancellationToken token) {
+        bool explicitRepository = false;
+        var options = try Session.Options(args, token);
+        if (options.Count % 2 != 0)
+            return Result<void,string>.Failure("candidate.missing_value");
+
+        for (int i = 0; i < options.Count; i = i + 2) {
+            string key = options.At(i);
+            string value = options.At(i + 1);
+            if (key == "--source-root")
+                source = try Path(value, token);
+            else if (key == "--source-sha")
+                revision = value;
+            else if (key == "--work-directory")
+                work = try Path(value, token);
+            else if (key == "--output")
+                output = try Path(value, token);
+            else if (key == "--repository") {
+                explicitRepository = true;
+                repository = value;
+            } else if (key == "--go")
+                go = value;
+            else
+                return Result<void,string>.Failure("candidate.unknown_argument");
+        }
+        if (repository == "" && !explicitRepository)
+            repository = Commands.Line(try Host.Execute("printenv", ["GITHUB_REPOSITORY"], token));
+        if (!ValidRepository(repository) || !Format.LowerHex(revision, 40))
+            return Result<void,string>.Failure("candidate.invalid_identity");
+        if (source == "" || source == "/" || output == "" || work == "" || go == "" || string.StartsWith(go, "-") ||
+            string.StartsWith(output + "/", source + "/") || string.StartsWith(work + "/", source + "/") ||
+            string.StartsWith(output + "/", work + "/") || string.StartsWith(work + "/", output + "/"))
+            return Result<void,string>.Failure("candidate.separate_paths_required");
+        if (try Host.Execute("uname", ["-sm"], token) != "Linux x86_64\n")
+            return Result<void,string>.Failure("candidate.linux_amd64_required");
+
+        try Commands.Execute("mkdir", ["-m", "700", "--", work], token);
+        try Commands.Execute("mkdir", ["-m", "700", "--", output], token);
+
+        return Result<void,string>.Success();
+    }
+}

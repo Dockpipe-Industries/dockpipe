@@ -1,0 +1,19 @@
+name: test-cli-candidate
+description: Run offline build and release contracts with local process fixtures.
+platforms: [deb]
+docker_preflight: false
+vault: none
+steps:
+  - id: contracts
+    kind: host
+    cwd: repo
+    scopes:
+      source: repo
+      artifacts: artifacts
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_CONTRACTS_BIN
+      sha256_env: CLI_CONTRACTS_SHA256
+      args: []
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

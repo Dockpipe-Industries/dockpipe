@@ -22,6 +22,7 @@ public:
 
     TerminalSessionWin();
     ~TerminalSessionWin();
+    static bool hasActiveTransports() noexcept;
     bool start(const QString &directory, const QString &program, const QStringList &arguments,
         int columns, int rows, const QMap<QString, QString> &environment, QString &error);
     bool startPrepared(const QString &directory, const QString &program, const QStringList &arguments,

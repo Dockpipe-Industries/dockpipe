@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record Allocation {
+    public int Schema;
+    public string SourceSha;
+    public string ReleaseLine;
+    public string AllocatedBase;
+    public string History;
+    public string HistorySha256;
+    public string HistorySource;
+}

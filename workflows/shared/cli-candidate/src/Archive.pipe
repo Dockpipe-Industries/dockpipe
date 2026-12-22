@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Single regular file archives with fixed timestamps, ownership and Unix permissions.</summary>
+public Class Archive {
+    private static ByteBuffer Zeros(int count) {
+        var bytes = ByteBuffer.Empty();
+        for (int i = 0; i < count; i = i + 1)
+            bytes.Add(0u);
+        return bytes;
+    }
+
+    private static ByteBuffer LittleEndian(int value, int width) {
+        var bytes = ByteBuffer.Empty();
+        for (int i = 0; i < width; i = i + 1) {
+            bytes.Add(uint32.FromInt(value % 256));
+            value = value / 256;
+        }
+
+        return bytes;
+    }
+
+    private static ByteBuffer Octal(int value, int width) {
+        string digits = "";
+        for (int i = 0; i < width; i = i + 1) {
+            digits = string.FromInt(value % 8) + digits;
+            value = value / 8;
+        }
+
+        var bytes = ByteBuffer.FromUtf8(digits);
+        bytes.Add(0u);
+
+        return bytes;
+    }
+
+    private static ByteBuffer Header(int size) {
+        var prefix = ByteBuffer.FromUtf8("dockpipe");
+        prefix.Append(Zeros(92));
+        prefix.Append(Octal(493, 7));
+        prefix.Append(Octal(0, 7));
+        prefix.Append(Octal(0, 7));
+        prefix.Append(Octal(size, 11));
+        prefix.Append(Octal(0, 11));
+
+        var tail = ByteBuffer.FromUtf8("0");
+        tail.Append(Zeros(100));
+        tail.Append(ByteBuffer.FromUtf8("ustar"));
+        tail.Add(0u);
+        tail.Append(ByteBuffer.FromUtf8("00"));
+        tail.Append(Zeros(247));
+
+        // POSIX counts the eight checksum bytes as spaces.
+        int sum = 8 * 32;
+        for (int i = 0; i < prefix.Length; i = i + 1)
+            sum = sum + int.FromUInt32(prefix.At(i));
+        for (int i = 0; i < tail.Length; i = i + 1)
+            sum = sum + int.FromUInt32(tail.At(i));
+        prefix.Append(Octal(sum, 6));
+        prefix.Add(32u);
+        prefix.Append(tail);
+
+        return prefix;
+    }
+
+    /// <summary>Stream a bounded byte range without loading a CLI-sized buffer into the model.</summary>
+    private static Result<void,string> Copy(string source,
+        int start,
+        int count,
+        string destination,
+        int offset,
+        CancellationToken token) {
+        return Commands.Execute("dd", ["if=" + source, "of=" + destination, "bs=1048576", "iflag=skip_bytes,count_bytes", "oflag=seek_bytes",
+            "skip=" + string.FromInt(start), "seek=" + string.FromInt(offset),
+            "count=" + string.FromInt(count), "conv=notrunc", "status=none"], token);
+    }
+
+    /// <summary>Feed source blocks to the archive codec and check the final stream.</summary>
+    private static Result<void,string> Compress(string path, string level, CancellationToken token) {
+        // Single-stream zlib. Disable name/time fields and inherited compressor options.
+        return Commands.Execute("env", ["-i", "/usr/bin/pigz", "-p", "1", "-b", "65536", "-n", "-k", level, "--", path], token);
+    }
+
+    /// <summary>Create the tar delivery for the selected executable.</summary>
+    private static Result<void,string> Tar(string binary,
+        int size,
+        string archive,
+        CancellationToken token) {
+        string tar = binary + ".tar";
+        try File.WriteBytesAtomic(tar, Header(size), 512, token);
+        try Copy(binary, 0, size, tar, 512, token);
+
+        int records = (512 + size + 1024 + 10239) / 10240;
+        try Commands.Execute("truncate", ["--size", string.FromInt(records * 10240), "--", tar], token);
+        try Compress(tar, "-9", token);
+
+        // The historical gzip envelope uses OS 255 (unknown) on every build host.
+        string marker = binary + ".os";
+        var unknown = ByteBuffer.Empty();
+        unknown.Add(255u);
+        try File.WriteBytesAtomic(marker, unknown, 1, token);
+        try Copy(marker, 0, 1, tar + ".gz", 9, token);
+        try Commands.Execute("cp", ["--no-clobber", "--", tar + ".gz", archive], token);
+
+        return Commands.Execute("env", ["-i", "/usr/bin/gzip", "-t", "--", archive], token);
+    }
+
+    /// <summary>Create the ZIP delivery for the selected executable.</summary>
+    private static Result<void,string> Zip(string binary,
+        int size,
+        string archive,
+        CancellationToken token) {
+        try Compress(binary, "-6", token);
+        string gzip = binary + ".gz";
+        int total = try Commands.Size(gzip, token);
+        if (total <= 18)
+            return Result<void,string>.Failure("candidate.invalid_gzip");
+
+        int compressed = total - 18;
+        string trailer = binary + ".trailer";
+        try Copy(gzip, total - 8, 8, trailer, 0, token);
+
+        var footer = try File.ReadBytes(trailer, 8, token);
+        if (footer.Length != 8 || footer.Slice(4, 4) != LittleEndian(size, 4))
+            return Result<void,string>.Failure("candidate.gzip_size");
+
+        var name = ByteBuffer.FromUtf8("dockpipe.exe");
+        var fields = LittleEndian(20, 2);
+        fields.Append(Zeros(2));
+        fields.Append(LittleEndian(8, 2));
+        fields.Append(Zeros(2));
+        fields.Append(LittleEndian(33, 2));
+        fields.Append(footer.Slice(0, 4));
+        fields.Append(LittleEndian(compressed, 4));
+        fields.Append(LittleEndian(size, 4));
+        fields.Append(LittleEndian(name.Length, 2));
+        fields.Append(Zeros(2));
+
+        var local = LittleEndian(int.FromUInt32(0x04034b50u), 4);
+        local.Append(fields);
+        local.Append(name);
+        try File.WriteBytesAtomic(archive, local, 1024, token);
+        try Copy(gzip, 10, compressed, archive, local.Length, token);
+
+        var directory = LittleEndian(int.FromUInt32(0x02014b50u), 4);
+        directory.Append(LittleEndian(int.FromUInt32(0x0314u), 2));
+        directory.Append(fields);
+        directory.Append(Zeros(8));
+        directory.Append(LittleEndian(int.FromUInt32(0x81edu), 2));
+        directory.Append(Zeros(4));
+        directory.Append(name);
+        int offset = local.Length + compressed;
+        int directorySize = directory.Length;
+        directory.Append(LittleEndian(int.FromUInt32(0x06054b50u), 4));
+        directory.Append(Zeros(4));
+        directory.Append(LittleEndian(1, 2));
+        directory.Append(LittleEndian(1, 2));
+        directory.Append(LittleEndian(directorySize, 4));
+        directory.Append(LittleEndian(offset, 4));
+        directory.Append(Zeros(2));
+        try File.WriteBytesAtomic(binary + ".directory", directory, 1024, token);
+        try Copy(binary + ".directory", 0, directory.Length, archive, offset, token);
+
+        return Commands.Execute("env", ["-i", "/usr/bin/unzip", "-tqq", archive], token);
+    }
+
+    /// <summary>Package the CLI executable for its target and check the resulting archive.</summary>
+    /// <param name="binary">Path to the compiled executable.</param>
+    /// <param name="archive">Archive path for the selected platform.</param>
+    /// <param name="windows">Whether the target uses Windows archive conventions.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Pack(string binary,
+        string archive,
+        bool windows,
+        CancellationToken token) {
+        int size = try Commands.Size(binary, token);
+        if (windows)
+            return Zip(binary, size, archive, token);
+        return Tar(binary, size, archive, token);
+    }
+}

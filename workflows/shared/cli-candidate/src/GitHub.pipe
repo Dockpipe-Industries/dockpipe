@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record ReleaseIdentity {
+    public int Id;
+    public string TagName;
+}
+
+public json(snake_case) Record Matches {
+    public int Count;
+    public List<ReleaseIdentity> Matches;
+}
+
+public json(snake_case) Record Release {
+    public int Id;
+    public string TagName;
+    public string TargetCommitish;
+    public bool Prerelease;
+    public bool Draft;
+    public string HtmlUrl;
+    public List<ReleaseFile> Assets;
+}
+
+/// <summary>Use numeric release IDs for every read after discovery or creation.</summary>
+public Class GitHub {
+    private string repository;
+    private string tag;
+    private string revision;
+    private string endpoint;
+
+    /// <summary>Bind the release client to its reviewed inputs and release name.</summary>
+    /// <param name="input">Validated release inputs.</param>
+    /// <param name="name">Name to look up.</param>
+    public GitHub(Inputs input, string name) {
+        repository = input.repository;
+        revision = input.revision;
+        tag = name;
+        endpoint = "repos/" + repository + "/releases";
+    }
+
+    /// <summary>Send one release API request and check the command outcome.</summary>
+    private static Result<string,string> Request(Array<string> args, CancellationToken token) {
+        var result = Process.Run("/usr/bin/env", args, "/", 300000, 1048576, 4096, token);
+        if (result.outcome == ProcessOutcome.Cancelled)
+            return Result<string,string>.Cancelled("publisher.cancelled");
+        // Provider diagnostics can contain credentials or untrusted response bodies.
+        if (result.outcome != ProcessOutcome.Exited || result.exitCode != 0 ||
+            result.cleanupError != 0 || result.stdoutTruncated)
+            return Result<string,string>.Failure("publisher.github_failed " + args.At(1) +
+                " exit " + string.FromInt(result.exitCode));
+        return Result<string,string>.Success(result.stdout.DecodeUtf8());
+    }
+
+    /// <summary>Look up the release associated with the selected tag.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<int,string> Find(CancellationToken token) {
+        string select = "{count:length,matches:[.[]|select(.tag_name==\"" + tag + "\")|{id,tag_name}]}";
+        for (int page = 1; page <= 5; page = page + 1) {
+            string url = endpoint + "?per_page=100&page=" + string.FromInt(page);
+            string result = try Request(["gh", "api", "--hostname", "github.com", url, "--jq", select], token);
+            var listing = try MatchesJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(result),
+                new JsonReadLimits { inputBytes = 65536 }, true, token);
+            if (listing.Count < 0 || listing.Count > 100 || listing.Matches.Count > listing.Count ||
+                listing.Matches.Count > 1)
+                return Result<int,string>.Failure("publisher.ambiguous_inventory");
+            if (listing.Matches.Count == 1) {
+                var item = listing.Matches.At(0);
+                if (item.Id <= 0 || item.TagName != tag)
+                    return Result<int,string>.Failure("publisher.lookup_identity");
+                return Result<int,string>.Success(item.Id);
+            }
+            if (listing.Count < 100)
+                return Result<int,string>.Success(0);
+        }
+
+        return Result<int,string>.Failure("publisher.page_limit");
+    }
+
+    /// <summary>Create a draft release for the reviewed candidate.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<int,string> Create(CancellationToken token) {
+        string notes = "Immutable pure-Go CLI for checksum-pinned package producers. " +
+            "No package stores, Qt, installers, application release or production channel update.";
+        string created = try Request(["gh", "api", "--hostname", "github.com", "--method", "POST", endpoint,
+            "-f", "tag_name=" + tag, "-f", "target_commitish=" + revision,
+            "-f", "name=CLI-only bootstrap candidate", "-f", "body=" + notes,
+            "-F", "draft=true", "-F", "prerelease=true", "-f", "make_latest=false",
+            "--jq", "{id,tag_name}"], token);
+        var item = try ReleaseIdentityJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(created),
+            new JsonReadLimits { inputBytes = 4096 }, true, token);
+        if (item.TagName != tag || item.Id <= 0)
+            return Result<int,string>.Failure("publisher.create_identity");
+        return Result<int,string>.Success(item.Id);
+    }
+
+    /// <summary>Fetch the release by its numeric identifier.</summary>
+    /// <param name="id">Identifier of the release to read.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<Release,string> Read(int id, CancellationToken token) {
+        string fields = "{id,tag_name,target_commitish,prerelease,draft,html_url,assets:[.assets[]|{name,size,digest,upload_state:.state}]}";
+        string result = try Request(["gh", "api", "--hostname", "github.com",
+            endpoint + "/" + string.FromInt(id), "--jq", fields], token);
+        var item = try ReleaseJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(result),
+            new JsonReadLimits { inputBytes = 1048576 }, true, token);
+        if (item.Id != id || item.TagName != tag || item.TargetCommitish != revision || !item.Prerelease)
+            return Result<Release,string>.Failure("publisher.release_identity");
+        return Result<Release,string>.Success(item);
+    }
+
+    /// <summary>Resolve the tag reference and distinguish an allowed absence from a failed lookup.</summary>
+    /// <param name="allowMissing">Whether an absent tag is a valid outcome.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Reference(bool allowMissing, CancellationToken token) {
+        var parts = Format.Fields(repository, "/");
+        string query = "query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){" +
+            "ref(qualifiedName:$ref){target{__typename oid ... on Tag {target{__typename oid " +
+            "... on Tag {target{__typename oid}}}}}}}}";
+        string project = "if ((.errors // []) | length) != 0 or (.data.repository | has(\"ref\") | not) " +
+            "then \"invalid\" elif .data.repository.ref == null then \"missing\" else " +
+            ".data.repository.ref.target | if .__typename == \"Tag\" then .target else . end | " +
+            "if .__typename == \"Tag\" then .target else . end | " +
+            "if .__typename == \"Commit\" then .oid else \"invalid\" end end";
+        string response = try Request(["gh", "api", "--hostname", "github.com", "graphql", "-f", "query=" + query,
+            "-f", "owner=" + parts.At(0), "-f", "name=" + parts.At(1), "-f", "ref=refs/tags/" + tag,
+            "--jq", project], token);
+        string target = Commands.Line(response);
+        if (target != revision && !(allowMissing && target == "missing"))
+            return Result<void,string>.Failure("publisher.tag_mismatch");
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Attach one verified artifact to the draft.</summary>
+    /// <param name="path">Filesystem path selected by the caller.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Upload(string path, CancellationToken token) {
+        string status = try Request(["gh", "release", "upload", tag, path, "--repo", "github.com/" + repository], token);
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Publish the draft after checking the uploaded asset inventory.</summary>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public Result<void,string> Publish(CancellationToken token) {
+        string status = try Request(["gh", "release", "edit", tag, "--repo", "github.com/" + repository,
+            "--draft=false", "--prerelease", "--latest=false"], token);
+        return Result<void,string>.Success();
+    }
+}
