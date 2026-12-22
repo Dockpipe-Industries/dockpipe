@@ -78,8 +78,15 @@ jobs:
           set -euo pipefail
           export FLATPAK_USER_DIR="$DOCKPIPE_CI_SCRATCH/dockpipe-flatpak-installation"
           printf 'FLATPAK_USER_DIR=%s\n' "$FLATPAK_USER_DIR" >> "$GITHUB_ENV"
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak python3-pil python3-yaml xvfb xauth
+          # Only Ubuntu provides the dependencies for this job.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then
+            sources=/etc/apt/sources.list
+          fi
+          test -s "$sources"
+          ubuntu=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends flatpak python3-pil python3-yaml xvfb xauth
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive --assumeyes flathub org.kde.Sdk//6.10 org.kde.Platform//6.10 io.qt.qtwebengine.BaseApp//6.10
           python3 -B workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py \

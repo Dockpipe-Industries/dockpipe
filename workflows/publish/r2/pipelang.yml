@@ -1,0 +1,32 @@
+name: publish-runtime-pipelang
+description: Prepare and verify pinned runtime artifacts before committing release metadata.
+platforms: [windows, deb, macos]
+docker_preflight: false
+steps:
+  - id: install-publisher
+    kind: host
+    cwd: repo
+    outputs: bootstrap.env
+    scopes:
+      source: repo
+      artifacts: artifacts
+    host_builtin: trusted_executable
+    executable:
+      path_env: R2BULK_VERIFIER_BIN
+      sha256_env: R2BULK_VERIFIER_SHA256
+      args: [install, runtime]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"
+  - id: publish
+    kind: host
+    cwd: repo
+    scopes:
+      source: repo
+      artifacts: artifacts
+    host_builtin: trusted_executable
+    executable:
+      path_env: R2BULK_VERIFIER_BIN
+      sha256_env: R2BULK_VERIFIER_SHA256
+      args: [publish, runtime]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

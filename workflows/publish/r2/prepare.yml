@@ -1,0 +1,18 @@
+name: prepare-runtime
+description: Verify the signed runtime package and prepare the offline cache.
+platforms: [deb]
+vault: none
+docker_preflight: false
+steps:
+  - id: prepare
+    kind: host
+    cwd: repo
+    outputs: prepared.env
+    scopes: {source: repo, artifacts: artifacts}
+    host_builtin: trusted_executable
+    executable:
+      path_env: R2BULK_VERIFIER_BIN
+      sha256_env: R2BULK_VERIFIER_SHA256
+      args: [prepare, runtime]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

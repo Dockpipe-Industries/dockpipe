@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Native;
+import PipeLang.Packages;
+import PipeLang.Json;
+
+public json(snake_case) Record Candidate {
+    public int Schema;
+    public string Product;
+    public string Version;
+    public string SourceState;
+    public string interface;
+    public string InterfaceSha256;
+    public string NativeLibraryScopeSha256;
+    public string QtVersion;
+    public string CompilerId;
+    public string CompilerVersion;
+    public string System;
+    public string Processor;
+}
+
+public Class Qualification {
+    /// <summary>Configure the SDK consumer in a separate build directory.</summary>
+    private static Result<void,string> Configure(Display build, bool consumer, CancellationToken token) {
+        string project = build.source + "/src/dockpipe-app/display-sdk";
+        string folder = build.work + "/sdk";
+        string prefix = build.qt;
+        string destination = "-DCMAKE_INSTALL_PREFIX=" + build.work + "/installed";
+        if (consumer) {
+            project = project + "/tests/consumer";
+            folder = build.work + "/consumer";
+            prefix = build.work + "/relocated;" + build.qt;
+            destination = "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" + build.work + "/bin";
+        }
+
+        Array<string> options = ["-S", project, "-B", folder, "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_PREFIX_PATH=" + prefix, "-DQt6_DIR=" + build.qt + "/lib/cmake/Qt6", destination];
+        int count = options.Count;
+        if (build.generator != "")
+            count = count + 2;
+        var args = Array<string>.Create(count, "");
+
+        for (int i = 0; i < options.Count; i = i + 1)
+            args.Set(i, options.At(i));
+        if (build.generator != "") {
+            args.Set(count - 2, "-G");
+            args.Set(count - 1, build.generator);
+        }
+
+        string log = try Commands.Run(build.cmake, args, build.work, 300000, token);
+
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Build the consumer used to qualify the staged SDK.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Build(Display build, CancellationToken token) {
+        string work = build.work;
+        if (try ArchiveIO.Size(build.qt + "/lib/cmake/Qt6/Qt6Config.cmake", 1048576, token) == 0)
+            return Result<void,string>.Failure("display.qt_configuration");
+        try Configure(build, false, token);
+
+        string install = try Commands.Run(build.cmake, ["--install", work + "/sdk", "--config", "Release",
+            "--component", "DisplaySDK"], work, 120000, token);
+        string license = build.source + "/LICENSE\n" + work + "/installed/share/DockPipeDisplaySDK/LICENSE";
+        var copy = NativePacket(2097152, ByteBuffer.FromUtf8(license));
+        var copied = try ArchiveIO.Require(Native.Call("copy_exclusive", copy, 0, token), "license");
+        var paths = NativePacket(0, ByteBuffer.FromUtf8(work + "/installed\n" + work + "/relocated"));
+        var moved = try ArchiveIO.Require(Native.Call("rename_exclusive", paths, 0, token), "relocation");
+        try Configure(build, true, token);
+
+        string compile = try Commands.Run(build.cmake, ["--build", work + "/consumer", "--config", "Release",
+            "--parallel", build.jobs], work, 600000, token);
+        string binary = try Machine(build, token);
+        string tests = try Commands.Run(build.ctest, ["--test-dir", work + "/consumer", "-C", "Release",
+            "--output-on-failure", "--no-tests=error", "--timeout", "120"], work, 150000, token);
+        return Result<void,string>.Success();
+    }
+
+    private static Result<string,string> Machine(Display build, CancellationToken token) {
+        string name = "display-sdk-consumer";
+        if (build.target == "windows-amd64")
+            name = name + ".exe";
+        if (try ArchiveIO.Files(build.work + "/bin", token) != name + "\n")
+            return Result<string,string>.Failure("display.unexpected_binary");
+
+        string binary = build.work + "/bin/" + name;
+        if (try ArchiveIO.Size(binary, 8388608, token) < 64)
+            return Result<string,string>.Failure("display.truncated_consumer");
+
+        var header = try ArchiveIO.Read(binary, 0, 1048576, token);
+        if (try ConsumerMachine.Identify(header) != build.target)
+            return Result<string,string>.Failure("display.consumer_mismatch");
+        return Result<string,string>.Success(binary);
+    }
+
+    /// <summary>Validate the compiled consumer and its target machine.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<Candidate,string> Validate(Display build, CancellationToken token) {
+        string binary = try Machine(build, token);
+        string log = try Host.Read(build.work + "/consumer/Testing/Temporary/LastTest.log", token);
+        if (string.Utf8IndexOf(log, "1/1 Test: installed-display-sdk-consumer", 0) < 0 ||
+            string.Utf8IndexOf(log, "Command: \"" + binary + "\"", 0) < 0 ||
+            string.Utf8IndexOf(log, "Test Passed.", 0) < 0 || string.Utf8IndexOf(log, "Test Failed.", 0) >= 0)
+            return Result<Candidate,string>.Failure("display.native_test_required");
+
+        string prefix = build.work + "/relocated";
+        string headers = prefix + "/include/dockpipe-launcher/";
+        string share = prefix + "/share/DockPipeDisplaySDK";
+        var bytes = try File.ReadBytes(share + "/display-sdk-candidate.json", 65536, token);
+        var data = try CandidateJsonCodec.DecodeOwned(bytes, new JsonReadLimits { inputBytes = 65536 }, true, token);
+        if (data.Schema != 1 || data.Product != "DockPipeDisplaySDK" || data.Version != "1.0.0" ||
+            data.SourceState != "development-candidate" || data.QtVersion != "6.10.3" ||
+            data.interface != "com.dockpipe.launcher.DisplayPackage/1.0" ||
+            !Format.Safe(data.CompilerId) || !Format.Safe(data.CompilerVersion) ||
+            try ConsumerMachine.Platform(data.System, data.Processor) != build.target)
+            return Result<Candidate,string>.Failure("display.candidate");
+        if (data.InterfaceSha256 != try PublicationDriver.Digest(build.source + "/" + Source.Contract, token) ||
+            data.InterfaceSha256 != try PublicationDriver.Digest(headers + "LauncherDisplayPackage.h", token) ||
+            data.NativeLibraryScopeSha256 != try PublicationDriver.Digest(build.source + "/" + Source.Scope, token) ||
+            data.NativeLibraryScopeSha256 != try PublicationDriver.Digest(headers + "LauncherNativeLibraryScope.h", token) ||
+            try PublicationDriver.Digest(build.source + "/LICENSE", token) != try PublicationDriver.Digest(share + "/LICENSE", token))
+            return Result<Candidate,string>.Failure("display.source_mismatch");
+        return Result<Candidate,string>.Success(data);
+    }
+}

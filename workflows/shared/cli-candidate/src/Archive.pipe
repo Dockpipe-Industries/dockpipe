@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+
+/// <summary>Keep the installer contract flat and executable on all five targets.</summary>
+public Class Archive {
+    /// <summary>Package the CLI executable for its target and check the resulting archive.</summary>
+    /// <param name="binary">Path to the compiled executable.</param>
+    /// <param name="archive">Archive path for the selected platform.</param>
+    /// <param name="windows">Whether the target uses Windows archive conventions.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Pack(string binary,
+        string archive,
+        bool windows,
+        CancellationToken token) {
+        int size = try ArchiveIO.Size(binary, 67108864, token);
+        if (size == 0)
+            return Result<void,string>.Failure("candidate.empty_executable");
+
+        if (windows)
+            return SingleZip.Write(ZipFile("dockpipe.exe", binary, size, 493), archive, token);
+
+        var files = List<TarFile>.Empty();
+        files.Add(TarFile("dockpipe", binary, size, 493));
+        var writer = new TarGzip();
+
+        return writer.Write(files, archive, token);
+    }
+}

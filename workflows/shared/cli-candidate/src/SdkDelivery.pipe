@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+public json(snake_case) Record SdkPin {
+    public string Name;
+    public int SizeBytes;
+    public string Sha256;
+}
+
+public json(snake_case) Record SdkManifest {
+    public string Name;
+    public string Sha256;
+}
+
+public json(snake_case) Record SdkCompiler {
+    public string Id;
+    public string Version;
+}
+
+public json(snake_case) Record SdkReceipt {
+    public int Schema;
+    public string Product;
+    public string Version;
+    public string Platform;
+    public string QtVersion;
+    public string SourceRepository;
+    public string SourceSha;
+    public string SourceState;
+    public string SourceDigest;
+    public SdkPin Archive;
+    public SdkManifest FileManifest;
+    public SdkCompiler Compiler;
+    public List<string> Checks;
+}
+
+/// <summary>Bind a complete three-file delivery to the SDK's own ABI and qualification rules.</summary>
+public Class SdkDelivery {
+    public const int LauncherArchiveLimit = 536870912;
+    public const string DisplayInterface = "com.dockpipe.launcher.DisplayPackage/1.0";
+    public const string WorkspaceInterface = "com.dockpipe.launcher.WorkspacePackage/2.0";
+
+    private static Result<SdkReceipt,string> ReadReceipt(string path, int size, CancellationToken token) {
+        // Read ordinary receipts directly so the codec sees the original JSON types.
+        // Larger Launcher receipts can carry unrelated qualification evidence.
+        var limits = new JsonReadLimits { inputBytes = 1048576 };
+        if (size <= 1048576) {
+            var bytes = try File.ReadBytes(path, size, token);
+            return SdkReceiptJsonCodec.DecodeOwned(bytes, limits, false, token);
+        }
+
+        string fields = "{schema,product,version,platform,qt_version,source_repository," +
+            "source_sha,source_state,source_digest,archive,file_manifest,compiler,checks}";
+        string compact = try Commands.Run("/usr/bin/jq", ["-c", fields, path], "/", 30000, token);
+
+        return SdkReceiptJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(compact), limits, false, token);
+    }
+
+    /// <summary>Check whether the target is admitted for SDK publication.</summary>
+    /// <param name="target">Selected platform or installation destination.</param>
+    /// <returns>True for a supported SDK target.</returns>
+    public static bool Supported(string target) {
+        return target == "linux-amd64" || target == "windows-amd64" || target == "darwin-arm64";
+    }
+
+    /// <summary>Verify the SDK archive and receipt before releasing the inventory.</summary>
+    private static Result<void,string> Verify(SdkReceipt data,
+        Inputs input,
+        Inventory inventory,
+        string path,
+        CancellationToken token) {
+        if (data.Schema != 1 || data.SourceRepository != History.Repository || data.SourceSha != input.revision ||
+            data.SourceState != "committed-snapshot" || data.QtVersion != "6.10.3" || !Format.LowerHex(data.SourceDigest, 64))
+            return Result<void,string>.Failure("sdk.invalid_source");
+
+        var archive = inventory.files.At(0);
+        if (data.Archive.Name != archive.Name || data.Archive.SizeBytes != archive.Size ||
+            "sha256:" + data.Archive.Sha256 != archive.Digest || data.FileManifest.Name != "sdk-files.json" ||
+            "sha256:" + data.FileManifest.Sha256 != inventory.files.At(1).Digest)
+            return Result<void,string>.Failure("sdk.receipt_mismatch");
+
+        if (!Inventory.Includes(data.Checks, "sdk-component-install") ||
+            !Inventory.Includes(data.Checks, "relocated-external-consumer-compile-link"))
+            return Result<void,string>.Failure("sdk.qualification_required");
+
+        if (input.product == "launcher-sdk") {
+            if (data.Product != "DockPipeLauncherSDK" || data.Version != "1.1.0" || data.Platform != "linux-amd64" ||
+                !Inventory.Includes(data.Checks, "shared-runtime-symbol-cleanup"))
+                return Result<void,string>.Failure("sdk.launcher_identity");
+            return BrowserLock.Verify(input.work, path, token);
+        }
+
+        if (data.Product != "DockPipeDisplaySDK" || data.Version != "1.0.0" || data.Platform != input.target ||
+            !Inventory.Includes(data.Checks, "native-consumer-run"))
+            return Result<void,string>.Failure("sdk.display_identity");
+
+        string contract = try Host.Execute("jq", ["-r", "--arg", "expected", DisplayInterface,
+            ".interface == $expected and ([.compiler.id,.compiler.version] | all(length > 0 and length <= 128))", path], token);
+        if (contract != "true\n")
+            return Result<void,string>.Failure("sdk.display_interface_or_compiler");
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Verify SDK receipts before adding artifacts to the candidate inventory.</summary>
+    /// <param name="input">Validated release inputs.</param>
+    /// <param name="inventory">Verified artifact inventory.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Load(Inputs input, Inventory inventory, CancellationToken token) {
+        string directory = input.output;
+        string archive = "";
+        int metadataLimit = 131072;
+        if (input.product == "launcher-sdk") {
+            archive = "DockPipeLauncherSDK-1.1.0-Linux-amd64.tar.gz";
+            metadataLimit = 2097152;
+            inventory.maximum = LauncherArchiveLimit;
+            inventory.tag = "launcher-sdk-1.1.0-staging." + input.revision;
+            inventory.title = "Launcher SDK 1.1.0 candidate";
+            inventory.notes = "Qualified installed host SDK for SpatialPipe/Cockpit candidate builds. " +
+                "No Dockpipe application release or production channel update.";
+        } else {
+            archive = "DockPipeDisplaySDK-1.0.0-" + input.target + ".tar.gz";
+            inventory.maximum = 4194304;
+            inventory.tag = "display-sdk-1.0.0-" + input.target + "-staging." + input.revision;
+            inventory.title = "Display SDK 1.0.0 " + input.target + " candidate";
+            inventory.notes = "Qualified relocated native QWidget display interface SDK. " +
+                "No Launcher UI runtime, Dockpipe application release or production channel update.";
+        }
+
+        string kind = try Host.Execute("stat", ["--format=%f", "--", directory], token);
+        if (!string.StartsWith(kind, "4"))
+            return Result<void,string>.Failure("sdk.directory");
+
+        string count = try Host.Execute("find", [directory, "-mindepth", "1", "-maxdepth", "1", "-printf", "."], token);
+        if (count != "...")
+            return Result<void,string>.Failure("sdk.unexpected_files");
+
+        Array<string> names = [archive, "sdk-files.json", "sdk-release.json"];
+        var sizes = List<int>.Empty();
+        foreach (string name in names) {
+            int maximum = metadataLimit;
+            if (name == archive)
+                maximum = inventory.maximum;
+            sizes.Add(try Commands.BoundedSize(directory + "/" + name, maximum, token));
+        }
+
+        for (int i = 0; i < names.Count; i = i + 1) {
+            string name = names.At(i);
+            string digest = try Host.Digest(directory + "/" + name, token);
+            inventory.files.Add(ReleaseFile(name, sizes.At(i), "sha256:" + digest, "uploaded"));
+        }
+
+        string path = directory + "/sdk-release.json";
+        var data = try ReadReceipt(path, sizes.At(2), token);
+        try Verify(data, input, inventory, path, token);
+        if ("sha256:" + try Host.Digest(path, token) != inventory.files.At(2).Digest)
+            return Result<void,string>.Failure("sdk.metadata_changed");
+        return Result<void,string>.Success();
+    }
+}

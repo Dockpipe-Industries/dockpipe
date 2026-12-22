@@ -1,11 +1,19 @@
 name: build-launcher-sdk
-description: Build and qualify the launcher host SDK.
+description: Qualify the installed SDK and create a deterministic archive and receipts.
+platforms: [deb]
 docker_preflight: false
+vault: none
 steps:
-  - id: run
+  - id: build
     kind: host
     cwd: repo
     scopes:
       source: repo
       artifacts: artifacts
-    cmd: python3 workflows/shared/run.py python3 workflows/build/launcher-sdk/assets/scripts/build.py
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_SDKBUILDER_BIN
+      sha256_env: CLI_SDKBUILDER_SHA256
+      args: [launcher-sdk]
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

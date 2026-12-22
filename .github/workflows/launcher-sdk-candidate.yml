@@ -7,9 +7,10 @@ on:
       - LICENSE
       - workflows/shared/**
       - workflows/publish/shared/**
+      - .github/actions/cli-builder/**
+      - .github/actions/sdk-tools/**
       - src/dockpipe-app/**
       - src/dockpipe-mobile/resources/inter/**
-      - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
@@ -20,10 +21,8 @@ on:
       - workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py
       - workflows/build/flatpak/tests/test_prepare_flatpak_browser_sdk.py
       - workflows/dependencies/browser-sdk/tests/test_prepare_browser_sdk.py
-      - workflows/build/launcher-sdk/assets/scripts/build.py
-      - workflows/publish/launcher-sdk/assets/scripts/publish.py
-      - workflows/build/launcher-sdk/tests/test_launcher_sdk_producer.py
-      - workflows/publish/launcher-sdk/tests/test_publish_launcher_sdk.py
+      - workflows/build/launcher-sdk/**
+      - workflows/publish/launcher-sdk/**
       - .github/workflows/launcher-sdk-candidate.yml
   push:
     branches: [dev]
@@ -31,9 +30,10 @@ on:
       - LICENSE
       - workflows/shared/**
       - workflows/publish/shared/**
+      - .github/actions/cli-builder/**
+      - .github/actions/sdk-tools/**
       - src/dockpipe-app/**
       - src/dockpipe-mobile/resources/inter/**
-      - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
@@ -44,14 +44,46 @@ on:
       - workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py
       - workflows/build/flatpak/tests/test_prepare_flatpak_browser_sdk.py
       - workflows/dependencies/browser-sdk/tests/test_prepare_browser_sdk.py
-      - workflows/build/launcher-sdk/assets/scripts/build.py
-      - workflows/publish/launcher-sdk/assets/scripts/publish.py
+      - workflows/build/launcher-sdk/**
+      - workflows/publish/launcher-sdk/**
       - .github/workflows/launcher-sdk-candidate.yml
 
 permissions:
   contents: read
 
 jobs:
+  publication-contracts:
+    needs: tree-scope
+    if: ${{ !cancelled() && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 55 || 15 }}
+    outputs:
+      tools: ${{ steps.tools.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/job-scratch
+      - uses: ./.github/actions/cli-builder
+        with:
+          toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
+          contracts: sdk
+      - name: Bind the qualified Linux tools to this run
+        id: tools
+        run: |
+          tools="$DOCKPIPE_CI_SCRATCH/sdk-tools"
+          mkdir -m 700 "$tools"
+          cd "$tools"
+          cp "$(dirname "$CLI_CANDIDATE_RUNNER")"/{dockpipe,SdkBuilder,ArchiveCases,ElfArtifacts} .
+          digest=$(sha256sum dockpipe SdkBuilder ArchiveCases ElfArtifacts | sha256sum | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-tools
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/sdk-tools/
+          if-no-files-found: error
+          retention-days: 1
+
   tree-scope:
     if: ${{ github.event_name == 'pull_request' }}
     uses: ./.github/workflows/ci-tree-scope.yml
@@ -59,8 +91,8 @@ jobs:
       qualification: style-only
 
   build:
-    needs: tree-scope
-    if: ${{ !cancelled() && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
+    needs: publication-contracts
+    if: ${{ !cancelled() && needs.publication-contracts.result == 'success' }}
     permissions:
       contents: read
       attestations: read
@@ -71,36 +103,51 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/job-scratch
+      - uses: ./.github/actions/sdk-tools
+        with:
+          sha256: ${{ needs.publication-contracts.outputs.tools }}
       - name: Install SDK prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build python3-venv libgl1-mesa-dev \
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then
+            sources=/etc/apt/sources.list
+          fi
+          test -s "$sources"
+          ubuntu=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu[@]}" update
+          sudo apt-get "${ubuntu[@]}" install -y --no-install-recommends \
+            build-essential cmake ninja-build jq python3-venv libgl1-mesa-dev \
             libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
             libx11-dev libxcomposite-dev libxrender-dev libxres-dev libxext-dev \
             libxcb1-dev libnss3 libasound2 libopus0 libminizip1
       - name: Install matching Qt SDK
         run: python3 workflows/shared/launch.py workflows/build/desktop/install-linux-qt.yml -- "$DOCKPIPE_CI_SCRATCH/Qt"
-      - name: Qualify SDK archive producer
+      - name: Qualify Browser SDK preparation
         run: |
           python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/dependencies/browser-sdk/tests --pattern test_prepare_browser_sdk.py
           python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/dependencies/browser-sdk/tests --pattern test_browser_runtime.py
-          python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/launcher-sdk/tests --pattern test_launcher_sdk_producer.py
-          python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/publish/launcher-sdk/tests --pattern test_publish_launcher_sdk.py
       - name: Prepare the exact attested Browser SDK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --launcher-sdk \
             --platform linux-amd64 --output "$DOCKPIPE_CI_SCRATCH/browser-sdk"
+      - name: Verify the pinned Browser SDK and producer contracts
+        env:
+          BROWSER_SDK_PREFIX: ${{ env.DOCKPIPE_CI_SCRATCH }}/browser-sdk
+        run: |
+          "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
+            --workflow-file workflows/build/launcher-sdk/contracts.yml
       - name: Build and qualify relocated SDK
         run: |
-          python3 workflows/shared/launch.py workflows/build/launcher-sdk/config.yml -- \
+          "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
+            --workflow-file workflows/build/launcher-sdk/config.yml -- \
             --source-root "$GITHUB_WORKSPACE" --source-sha "$GITHUB_SHA" \
             --qt-root "$DOCKPIPE_CI_SCRATCH/Qt/6.10.3/gcc_64" --browser-sdk "$DOCKPIPE_CI_SCRATCH/browser-sdk" \
             --work-directory "$DOCKPIPE_CI_SCRATCH/launcher-sdk-build" \
             --output "$DOCKPIPE_CI_SCRATCH/launcher-sdk" --jobs 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: launcher-sdk-linux-amd64
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/launcher-sdk/
@@ -109,8 +156,8 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-    needs: build
-    runs-on: ubuntu-22.04
+    needs: [build, publication-contracts]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
@@ -123,6 +170,10 @@ jobs:
       - uses: ./.github/actions/job-scratch
         with:
           cleanup-failure: warn
+      - uses: ./.github/actions/cli-builder
+        with:
+          publisher-only: "true"
+          toolchain-url: ${{ vars.DOCKPIPE_CLI_TOOLCHAIN_URL }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: launcher-sdk-linux-amd64
@@ -137,4 +188,6 @@ jobs:
       - name: Publish immutable SDK candidate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 workflows/shared/launch.py workflows/publish/launcher-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/launcher-sdk"
+        run: |
+          "$CLI_CANDIDATE_RUNNER" --no-vault --no-op-inject --no-compile-deps --workdir "$GITHUB_WORKSPACE" \
+            --workflow-file workflows/publish/launcher-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/launcher-sdk"

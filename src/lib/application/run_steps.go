@@ -3,6 +3,7 @@ package application
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -905,6 +906,14 @@ func runStepHostBuiltin(o *runStepsOpts, step domain.Step) error {
 	}
 	fmt.Fprintf(os.Stderr, "[dockpipe] Host builtin: %s\n", b)
 	switch b {
+	case domain.StepHostBuiltinTrustedExecutable:
+		if err := domain.ValidateStepHostBuiltin(0, step); err != nil {
+			return err
+		}
+		bindings := make(map[string]string, len(o.envMap)+1)
+		maps.Copy(bindings, o.envMap)
+		bindings["DOCKPIPE_STEP_OUTPUTS_FILE"] = stepOutputsAbsPath(o, step, bindings)
+		return infrastructure.RunTrustedExecutable(o.services.admission, *step.Executable, domain.EnvMapToSlice(bindings))
 	case domain.StepHostBuiltinPackageBuildStore:
 		wd := firstNonEmpty(o.envMap["DOCKPIPE_WORKDIR"], o.opts.Workdir)
 		if wd == "" {

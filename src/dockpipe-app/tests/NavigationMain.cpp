@@ -53,8 +53,10 @@ int main(int argc, char **argv)
         return respondToLauncher(argc, argv);
 
     QTemporaryDir project;
-    if (!project.isValid())
+    if (!project.isValid()) {
+        std::fprintf(stderr, "Navigation fixture directory failed: %s\n", qPrintable(project.errorString()));
         return 1;
+    }
     QStandardPaths::setTestModeEnabled(true);
     qputenv("XDG_CONFIG_HOME", project.filePath("settings").toUtf8());
     qputenv("DOCKPIPE_GLOBAL_ROOT", project.filePath("global").toUtf8());
@@ -64,16 +66,20 @@ int main(int argc, char **argv)
     app.setApplicationName(QDir(project.path()).dirName());
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, project.filePath("preferences"));
-    if (!qputenv("DOCKPIPE_BIN", app.applicationFilePath().toUtf8()))
+    if (!qputenv("DOCKPIPE_BIN", app.applicationFilePath().toUtf8())) {
+        std::fputs("Cannot select the navigation fixture executable\n", stderr);
         return 1;
+    }
     applyDockpipeLauncherTheme(app);
 
     LauncherSettings settings;
     settings.projectFolder = project.path();
     settings.uiMode = "advanced";
     settings.thirdPartyDisclaimerDismissed = true;
-    if (!settings.save())
+    if (!settings.save()) {
+        std::fprintf(stderr, "Navigation settings save failed: %s\n", qPrintable(LauncherSettings::filePath()));
         return 1;
+    }
 
     MainWindow window;
     window.resize(1380, 900);

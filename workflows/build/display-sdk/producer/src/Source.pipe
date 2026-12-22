@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Archives;
+import PipeLang.Json;
+import PipeLang.Packages;
+
+/// <summary>Bind both the installed interface inputs and the producer to a canonical path-ordered inventory.</summary>
+public Class Source {
+    public const string Contract = "src/dockpipe-app/src/host-sdk/contracts/LauncherDisplayPackage.h";
+    public const string Scope = "src/dockpipe-app/src/packages/infrastructure/LauncherNativeLibraryScope.h";
+
+    private static Result<List<string>,string> Tree(List<string> names,
+        string root,
+        string folder,
+        CancellationToken token) {
+        string listing = try ArchiveIO.Files(root + "/" + folder, token);
+        foreach (string item in Format.Fields(listing, "\n")) {
+            if (item == "")
+                continue;
+
+            bool include = true;
+
+            foreach (string segment in Format.Fields(item, "/")) {
+                if (!Format.Safe(segment))
+                    return Result<List<string>,string>.Failure("display.source_path");
+                if (segment == "build" || segment == "CMakeFiles" || segment == "__pycache__")
+                    include = false;
+            }
+            if (include && !(string.Utf8Length(item) >= 4 && string.Utf8Slice(item, string.Utf8Length(item) - 4, 4) == ".pyc"))
+                names.Add(folder + "/" + item);
+        }
+
+        return Result<List<string>,string>.Success(names);
+    }
+
+    /// <summary>Compute the Display SDK identity from the selected source tree.</summary>
+    /// <param name="build">Reviewed build configuration.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<string,string> Identity(Display build, CancellationToken token) {
+        var names = List<string>.Empty();
+        names.Add("LICENSE");
+        names = try Tree(names, build.source, "src/dockpipe-app/display-sdk", token);
+        names.Add(Contract);
+        names.Add(Scope);
+        names.Add("workflows/build/display-sdk/action.yml");
+        names.Add("workflows/build/display-sdk/config.yml");
+        names = try Tree(names, build.source, "workflows/build/display-sdk/producer", token);
+        var reader = Json.CreateReader();
+        string body = "";
+        try {
+            var output = Json.CreateValueOutput(reader, 1048576);
+            try {
+                int remaining = 8388608;
+                try output.BeginArray();
+                foreach (string name in names) {
+                    string path = build.source + "/" + name;
+                    remaining = remaining - try ArchiveIO.Size(path, remaining, token);
+
+                    try output.BeginObject();
+                    try output.Name("path");
+                    try output.WriteText(name);
+                    try output.Name("sha256");
+                    try output.WriteText(try PublicationDriver.Digest(path, token));
+                    try output.EndObject();
+                }
+                try output.EndArray();
+                var bytes = try output.Finish(token);
+                body = bytes.DecodeUtf8();
+            } finally {
+                Json.ReleaseValueOutput(output);
+            }
+        } finally {
+            Json.ReleaseReader(reader);
+        }
+
+        string manifest = build.work + "/source.json";
+        if (build.verify) {
+            if (try Host.Read(manifest, token) != body)
+                return Result<string,string>.Failure("display.source_changed");
+            return PublicationDriver.Digest(manifest, token);
+        }
+
+        try Host.Write(manifest, body, token);
+
+        return PublicationDriver.Digest(manifest, token);
+    }
+}
