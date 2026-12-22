@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Describes the runtime capability and its optional image projection field.</summary>
+public json(snake_case) Record CapabilityMetadata {
+    public string Name;
+    public JsonNode? OutputImageField json("output_image_field");
+}
