@@ -1002,8 +1002,8 @@ Restarting the VM does not renew its grant. Check the guest's own Remote
 Desktop permissions separately before attempting interactive tests.
 
 An HTTP error during the machine challenge precedes operation dispatch.
-The worker polling loop retries timeouts (408), overload (429) and server
-errors (5xx). A 401 reports rejected admission. None of these responses
+The [polling loop](#recovery-and-bounds) retries timeouts (408), overload (429)
+and server errors (5xx). A 401 reports rejected admission. None of these responses
 establishes a change of broker identity. If identity verification itself
 fails, verify the intended broker through the pairing process.
 
@@ -1350,8 +1350,13 @@ Cancellation is polled during execution. Explicit cancellation reports `cancelle
 timeout or lost heartbeat stops the process and reports `failure`. A heartbeat can retry transient
 failures within its 20-second deadline. Authentication and protocol failures stop execution
 immediately. The failure receipt includes a diagnostic category or HTTP status.
-Offline polling and result delivery retry transient connection errors, HTTP 408/429, and
-server errors at most five times with backoff.
+
+Offline polling and result delivery use backoff for transient connection errors
+and HTTP 408, 429, or 5xx responses. Each offline polling cycle allows up to
+five attempts. If all five fail with transient errors, the worker waits 30 seconds
+and starts another cycle. This repeats until the worker reconnects or stops.
+For result delivery, the worker makes at most five attempts before exiting.
+
 Authentication, authorization, conflicting state, and malformed responses stop the worker immediately.
 The result journal remains available for recovery; restarting delivery never reruns completed work. Offline workers cannot immediately acknowledge cancellation/revocation.
 Native process groups are terminated. Workflows that detach services or create external resources
