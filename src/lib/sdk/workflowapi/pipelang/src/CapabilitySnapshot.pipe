@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+/// <summary>Holds capabilities borrowed from one document and the results of two optional route probes.</summary>
+public Record CapabilitySnapshot {
+    public List<Capability> Capabilities;
+    /// <summary>Absent when the command route could not be classified.</summary>
+    public bool? Commands;
+    /// <summary>Absent when the environment operation could not be classified.</summary>
+    public bool? EnvironmentApply;
+}

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+module Discovery;
+
+import DockPipe.WorkflowApi;
+import PipeLang.Json;
+
+/// <summary>Exercises the installed SDK against the Go REST artifact wire fixture.</summary>
+public Class ArtifactCases {
+    private JsonReader reader;
+    private WorkflowClient client;
+
+    /// <summary>Uses the fixture-owned JSON services for one exchange.</summary>
+    /// <param name="reader">Reader owning the response document.</param>
+    /// <param name="output">Output service paired with the reader.</param>
+    public ArtifactCases(JsonReader reader, JsonValueOutput output) {
+        this.reader = reader;
+        client = new WorkflowClient(reader, output);
+    }
+
+    /// <summary>Checks full chunks and the operation-specific transport ceilings.</summary>
+    /// <param name="arguments">Loopback origin and fixture scenario.</param>
+    /// <param name="token">Cancels the exchange and decoding.</param>
+    /// <returns>Zero on success, or the failed contract check.</returns>
+    public static async Task<Result<int,string>> Run(Array<string> arguments,
+        CancellationToken token) {
+        if (arguments.Length != 2)
+            return Result<int,string>.Failure("Expected origin and scenario");
+
+        var service = Json.CreateReader();
+        try {
+            var output = Json.CreateValueOutput(service, 4096);
+            try {
+                var fixture = new ArtifactCases(service, output);
+                var result = await fixture.Check(arguments.At(0), arguments.At(1), token);
+                return result;
+            } finally {
+                Json.ReleaseValueOutput(output);
+            }
+        } finally {
+            Json.ReleaseReader(service);
+        }
+    }
+
+    private async Task<Result<int,string>> Check(string origin,
+        string scenario,
+        CancellationToken token) {
+        var input = new WorkflowSubmission {
+            Action = WorkflowAction.ReadArtifact,
+            Resource = "fixture",
+            Path = "payload.bin"
+        };
+        if (scenario == "maximum")
+            input.Limit = 262144;
+        if (scenario == "list")
+            input.Action = WorkflowAction.ListArtifacts;
+
+        // Allow more than the transport budget so the negative tests exercise HTTP.
+        var limits = new JsonReadLimits {
+            inputBytes = 524288,
+            decodedBytes = 524288,
+            retainedBytes = 4194304
+        };
+        int document = try reader.BeginDocument(limits);
+        try {
+            var caller = ByteBuffer.FromUtf8("synthetic-fixture");
+            var result = await client.SubmitAsync(origin, "v1", caller, input, 5000, document, token);
+            if (result.IsCancelled)
+                return Result<int,string>.Cancelled("Artifact fixture cancelled");
+
+            if (scenario == "over" || scenario == "list") {
+                if (result.IsSuccess || result.Error != "workflow.response_limit")
+                    return Result<int,string>.Failure("Expected the operation response limit");
+
+                return Result<int,string>.Success(0);
+            }
+
+            if (!result.IsSuccess)
+                return Result<int,string>.Failure(result.Error);
+
+            var body = result.Value.Reply.Body;
+            if (!body.HasValue)
+                return Result<int,string>.Failure("Missing artifact reply");
+
+            var data = try reader.FindMember(body.Value, "data");
+            if (!data.HasValue || (try reader.ScalarLength(data.Value)) != 349528)
+                return Result<int,string>.Failure("Expected the full base64 chunk");
+
+            return Result<int,string>.Success(0);
+        } finally {
+            var closed = reader.CloseDocument(document);
+            if (!closed.IsSuccess)
+                throw Error(closed.Error);
+        }
+    }
+}

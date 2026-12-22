@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+import PipeServe.Client.Native;
+
+/// <summary>Streams a single response into a caller-owned JSON document without buffering a second copy.</summary>
+public Class CapabilityBody : IHttpBodySink {
+    private JsonReader reader;
+    private int document;
+
+    /// <summary>Targets a fresh document that must outlive the HTTP exchange.</summary>
+    /// <param name="reader">Caller-owned reader that must outlive the response and its borrowed nodes.</param>
+    /// <param name="document">Open document reserved for this response.</param>
+    public CapabilityBody(JsonReader reader, int document) {
+        this.reader = reader;
+        this.document = document;
+    }
+
+    /// <summary>Appends the next ordered chunk or stops the exchange on cancellation or a reader limit.</summary>
+    /// <param name="bytes">Next response fragment in wire order.</param>
+    /// <param name="token">Cancels consumption of the fragment.</param>
+    /// <returns>Append result or cancellation before the reader receives the fragment.</returns>
+    public Result<void,string> Write(ByteBuffer bytes, CancellationToken token) {
+        if (token.IsCancellationRequested)
+            return Result<void,string>.Cancelled("Capability response cancelled");
+
+        return reader.AppendDocument(document, bytes);
+    }
+}

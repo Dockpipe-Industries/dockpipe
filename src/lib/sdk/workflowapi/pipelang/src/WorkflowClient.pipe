@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+import PipeServe.Client;
+import PipeServe.Client.Native;
+
+/// <summary>Discovers capabilities and reads workflow resources on a loopback DockPipe runtime.</summary>
+public Class WorkflowClient {
+    // Match the response ceiling of the Go workflow API client.
+    public const int ResponseBytes = 10485760;
+
+    // REST v1 returns at most 256 KiB of artifact data. Base64 uses four
+    // bytes per three input bytes, rounded up. Reserve the normal JSON
+    // budget for the escaped path, offsets and other response metadata.
+    private const int SubmissionBytes = 65536;
+    private const int ArtifactChunkBytes = 262144;
+
+    private JsonReader reader;
+    private CapabilityList inventory;
+    private WorkflowErrorJsonCodec errors;
+    private CapabilityMetadataJsonCodec descriptors;
+
+    /// <summary>Uses the caller's JSON services for the lifetime of the client.</summary>
+    /// <param name="reader">Caller-owned reader that must outlive the response and its borrowed nodes.</param>
+    /// <param name="output">JSON output service paired with the reader.</param>
+    public WorkflowClient(JsonReader reader, JsonValueOutput output) {
+        this.reader = reader;
+        errors = new WorkflowErrorJsonCodec(reader, output);
+        descriptors = new CapabilityMetadataJsonCodec(reader, output);
+        this.inventory = new CapabilityList(reader, output);
+    }
+
+    /// <summary>Lists REST v1 capabilities. A failed or cancelled exchange never returns a partial inventory.</summary>
+    /// <param name="origin">Canonical HTTP loopback origin with an explicit port.</param>
+    /// <param name="version">Requested REST version, independent of the package version.</param>
+    /// <param name="caller">Bearer credential for this request only.</param>
+    /// <param name="timeoutMilliseconds">Remaining network deadline in milliseconds.</param>
+    /// <param name="document">Fresh document on this reader. Close it after consuming schemas, including on error.</param>
+    /// <param name="token">Cancels transport and decoding.</param>
+    /// <returns>Typed capabilities with schemas borrowed from the supplied document.</returns>
+    public Result<List<Capability>,string> Capabilities(string origin,
+        string version,
+        ByteBuffer caller,
+        int timeoutMilliseconds,
+        int document,
+        CancellationToken token) {
+        var request = try Request(origin, version, caller, timeoutMilliseconds, token);
+        var sink = new CapabilityBody(reader, document);
+        var response = try HttpClient.SendStream(request, ResponseBytes, sink, token);
+        return Decode(response, document, token);
+    }
+
+    /// <summary>Asynchronously lists REST v1 capabilities. A failed or cancelled exchange never returns a partial inventory.</summary>
+    /// <param name="origin">Canonical HTTP loopback origin with an explicit port.</param>
+    /// <param name="version">Requested REST version, independent of the package version.</param>
+    /// <param name="caller">Bearer credential for this request only.</param>
+    /// <param name="timeoutMilliseconds">Remaining network deadline in milliseconds.</param>
+    /// <param name="document">Fresh document on this reader. Close it after consuming schemas, including on error.</param>
+    /// <param name="token">Cancels transport and decoding.</param>
+    /// <returns>Typed capabilities with schemas borrowed from the supplied document.</returns>
+    public async Task<Result<List<Capability>,string>> CapabilitiesAsync(string origin,
+        string version,
+        ByteBuffer caller,
+        int timeoutMilliseconds,
+        int document,
+        CancellationToken token) {
+        var request = try Request(origin, version, caller, timeoutMilliseconds, token);
+        var sink = new CapabilityBody(reader, document);
+        var response = try await HttpClient.SendStreamAsync(request, ResponseBytes, sink, token);
+        return Decode(response, document, token);
+    }
+
+    /// <summary>Streams the registry and probes optional operations for the same caller.</summary>
+    /// <param name="origin">Canonical loopback HTTP origin.</param>
+    /// <param name="version">Requested REST API version.</param>
+    /// <param name="caller">Caller credential scoped to this request.</param>
+    /// <param name="document">An open document that owns both the input bytes and decoded schemas.</param>
+    /// <param name="maximumBytes">Maximum allowed registry size within the SDK response ceiling.</param>
+    /// <param name="token">Cancels all remaining requests and decoding.</param>
+    /// <returns>Capabilities and tri-state route availability. Keep the supplied document open while reading the snapshot.</returns>
+    public async Task<Result<CapabilitySnapshot,string>> SnapshotAsync(string origin,
+        string version,
+        ByteBuffer caller,
+        int document,
+        int maximumBytes,
+        CancellationToken token) {
+        if (maximumBytes < 1 || maximumBytes > ResponseBytes)
+            return Result<CapabilitySnapshot,string>.Failure("workflow.invalid_response_limit");
+
+        var request = try Request(origin, version, caller, 7000, token);
+        request.headers.Add(ClientHeader("Accept", ByteBuffer.FromUtf8("application/json")));
+        var sink = new CapabilityBody(reader, document);
+        var response = try await HttpClient.SendStreamAsync(request, maximumBytes, sink, token);
+        if (response.status == 200 && !HasHeader(response.headers, "content-type", "application/json"))
+            return Result<CapabilitySnapshot,string>.Failure("workflow.invalid_content_type");
+
+        var capabilities = try Decode(response, document, token);
+        var commands = try await Probe(request, "/api/v1/cli/commands", token);
+        var environment = try await Probe(request, "/api/v1/environment-applies", token);
+        return Result<CapabilitySnapshot,string>.Success(CapabilitySnapshot(capabilities, commands, environment));
+    }
+
+    private static bool HasHeader(List<ClientHeader> headers, string name, string expected) {
+        foreach (ClientHeader header in headers) {
+            if (header.name == name)
+                return header.value == ByteBuffer.FromUtf8(expected);
+        }
+
+        return false;
+    }
+
+    // Optional probes must not occupy the listener for the full registry deadline.
+    private static async Task<Result<bool?,string>> Probe(ClientRequest request,
+        string target,
+        CancellationToken token) {
+        request.target = target;
+        request.method = "HEAD";
+        request.timeoutMilliseconds = 100;
+        request.maxResponseBytes = 0;
+
+        var response = await HttpClient.SendAsync(request, token);
+        if (response.IsCancelled)
+            return Result<bool?,string>.Cancelled("Capability probe cancelled");
+
+        if (!response.IsSuccess)
+            return Result<bool?,string>.Success(null);
+
+        var reply = response.Value;
+        if (reply.status == 404)
+            return Result<bool?,string>.Success(false);
+
+        if (target == "/api/v1/cli/commands" && reply.status == 200)
+            return Result<bool?,string>.Success(true);
+
+        if (target == "/api/v1/environment-applies" && reply.status == 405)
+            return Result<bool?,string>.Success(HasHeader(reply.headers, "allow", "POST"));
+
+        return Result<bool?,string>.Success(null);
+    }
+
+    /// <summary>Checks the API version, loopback origin and caller before attaching the bearer header.</summary>
+    private static Result<ClientRequest,string> Request(string origin,
+        string version,
+        ByteBuffer caller,
+        int timeoutMilliseconds,
+        CancellationToken token) {
+        if (token.IsCancellationRequested)
+            return Result<ClientRequest,string>.Cancelled("Capability discovery cancelled");
+
+        if (version != "v1")
+            return Result<ClientRequest,string>.Failure("workflow.unsupported_api_version");
+
+        var origins = new ClientOriginPolicy();
+        if (origins.Classify(origin) != ClientOrigin.Http)
+            return Result<ClientRequest,string>.Failure("workflow.invalid_loopback_origin");
+
+        if (caller.Length == 0 || caller.Length > ClientRequestPolicy.MaximumHeaderBytes)
+            return Result<ClientRequest,string>.Failure("workflow.invalid_credential");
+
+        var request = new ClientRequest {
+            origin = origin,
+            target = "/api/v1/capabilities",
+            timeoutMilliseconds = timeoutMilliseconds
+        };
+        var authorization = ByteBuffer.FromUtf8("Bearer ");
+        authorization.Append(caller);
+        request.headers.Add(ClientHeader("Authorization", authorization));
+
+        return Result<ClientRequest,string>.Success(request);
+    }
+
+    /// <summary>Rejects denied and unsuccessful exchanges before completing the borrowed document.</summary>
+    private Result<List<Capability>,string> Decode(StreamedResponse response,
+        int document,
+        CancellationToken token) {
+        if (response.status == 401 || response.status == 403)
+            return Result<List<Capability>,string>.Failure("workflow.access_denied");
+
+        if (response.status != 200)
+            return Result<List<Capability>,string>.Failure("workflow.discovery_unavailable");
+
+        var root = try reader.CompleteDocument(document, token);
+        return inventory.Decode(root, token);
+    }
+
+    /// <summary>Reads a single workflow resource or collection with the current caller's authorization.</summary>
+    /// <param name="origin">Canonical loopback HTTP origin with an explicit port.</param>
+    /// <param name="version">Requested API version.</param>
+    /// <param name="caller">Credential for this exchange only.</param>
+    /// <param name="operation">Read operation whose result shape must be validated.</param>
+    /// <param name="resource">Run or revision identifier, empty for a collection.</param>
+    /// <param name="after">Event cursor, zero for all other operations.</param>
+    /// <param name="timeoutMilliseconds">Remaining network deadline in milliseconds.</param>
+    /// <param name="document">Fresh response document owned by the caller until the reply is consumed.</param>
+    /// <param name="token">Cancels network I/O and decoding.</param>
+    /// <returns>A verified result or service error, cancellation, or a local contract or transport failure.</returns>
+    public async Task<Result<WorkflowReply,string>> ReadAsync(string origin,
+        string version,
+        ByteBuffer caller,
+        WorkflowRead operation,
+        string resource,
+        int after,
+        int timeoutMilliseconds,
+        int document,
+        CancellationToken token) {
+        var request = try Request(origin, version, caller, timeoutMilliseconds, token);
+        var contract = new WorkflowReadContract(reader);
+        request.target = try contract.Target(operation, resource, after);
+        request.headers.Add(ClientHeader("Accept", ByteBuffer.FromUtf8("application/json")));
+
+        var sink = new CapabilityBody(reader, document);
+        var received = await HttpClient.SendStreamAsync(request, 65536, sink, token);
+        if (received.IsCancelled)
+            return Result<WorkflowReply,string>.Cancelled("Workflow read cancelled");
+        if (!received.IsSuccess) {
+            if (received.Error == "http.response_body_limit" || received.Error == "http.response_header_limit")
+                return Result<WorkflowReply,string>.Failure("workflow.response_limit");
+            if (string.StartsWith(received.Error, "http."))
+                return Result<WorkflowReply,string>.Failure("workflow.transport_unavailable");
+
+            return Result<WorkflowReply,string>.Failure(received.Error);
+        }
+
+        var response = received.Value;
+        if (!HasHeader(response.headers, "content-type", "application/json"))
+            return Result<WorkflowReply,string>.Failure("workflow.invalid_content_type");
+
+        var root = try reader.CompleteDocument(document, token);
+        if (response.status >= 400 && response.status < 600)
+            return ServiceError(root, token);
+
+        if (response.status != 200 || !(try contract.Accepts(root)))
+            return Result<WorkflowReply,string>.Failure("workflow.invalid_response");
+
+        int length = try reader.InputLength(document);
+        var raw = try reader.InputSlice(document, 0, length);
+        return Result<WorkflowReply,string>.Success(WorkflowReply(root, raw.DecodeUtf8()));
+    }
+
+    private Result<WorkflowReply,string> ServiceError(JsonNode root, CancellationToken token) {
+        var error = try errors.DecodeNode(root, true, token);
+        string message = error.Error;
+        if (error.RunId.HasValue) {
+            var node = error.RunId.Value;
+            if (try reader.Kind(node) != JsonKind.String)
+                return Result<WorkflowReply,string>.Failure("workflow.invalid_run_id");
+
+            int length = try reader.ScalarLength(node);
+            var bytes = try reader.ScalarSlice(node, 0, length);
+            string identity = bytes.DecodeUtf8();
+            if (identity == "" || string.Utf8Length(identity) > 128)
+                return Result<WorkflowReply,string>.Failure("workflow.invalid_run_id");
+
+            string recovery = "run ID " + identity;
+            int start = string.Utf8Length(message) - string.Utf8Length(recovery);
+            bool present = start >= 0 && string.ByteAtOr(message, start, -1) == 114
+                && string.Utf8Slice(message, start, string.Utf8Length(recovery)) == recovery;
+            if (!present)
+                message = message + " (" + recovery + ")";
+        }
+
+        return Result<WorkflowReply,string>.Success(WorkflowReply(null, message));
+    }
+
+    /// <summary>Submits one REST v1 operation without replay, including when the reply is lost.</summary>
+    /// <param name="origin">Canonical loopback HTTP origin.</param>
+    /// <param name="version">Requested API version.</param>
+    /// <param name="caller">Verified caller credential for this exchange only.</param>
+    /// <param name="input">Typed action and arguments. DockPipe makes all authorization decisions.</param>
+    /// <param name="timeoutMilliseconds">Network deadline for each required transfer.</param>
+    /// <param name="document">Fresh document the caller must keep open while consuming the response.</param>
+    /// <param name="token">Cancels metadata lookup, transfer and response processing.</param>
+    /// <returns>Borrowed response, cancellation or a failure that must never trigger automatic resubmission.</returns>
+    public async Task<Result<SubmissionResponse,string>> SubmitAsync(string origin,
+        string version,
+        ByteBuffer caller,
+        WorkflowSubmission input,
+        int timeoutMilliseconds,
+        int document,
+        CancellationToken token) {
+        var request = try Request(origin, version, caller, timeoutMilliseconds, token);
+        var contract = new SubmissionContract(reader, input);
+        string target = try contract.Target();
+        request.headers.Add(ClientHeader("Accept", ByteBuffer.FromUtf8("application/json")));
+
+        if (input.Command || input.Action == WorkflowAction.PrepareCommand) {
+            var probe = try Request(origin, version, caller, timeoutMilliseconds, token);
+            var enabled = try await Probe(probe, "/api/v1/cli/commands", token);
+            if (!enabled.HasValue || !enabled.Value)
+                return Result<SubmissionResponse,string>.Failure("workflow.operation_unavailable");
+        }
+
+        request.target = target;
+        string imageField = "";
+        if (input.Action == WorkflowAction.InvokeCapability) {
+            var metadata = await ImageFieldAsync(request, input.Capability, token);
+            if (metadata.IsCancelled)
+                return Result<SubmissionResponse,string>.Cancelled("Capability metadata cancelled");
+            if (!metadata.IsSuccess)
+                return Result<SubmissionResponse,string>.Failure("workflow.operation_unavailable");
+
+            imageField = metadata.Value;
+        }
+
+        var body = contract.Body(token);
+        if (body.IsCancelled)
+            return Result<SubmissionResponse,string>.Cancelled("Submission cancelled");
+        if (!body.IsSuccess)
+            return Result<SubmissionResponse,string>.Failure("workflow.invalid_submission");
+
+        request.method = "POST";
+        request.body = body.Value;
+        if (input.Action != WorkflowAction.CancelRun)
+            request.headers.Add(ClientHeader("Content-Type", ByteBuffer.FromUtf8("application/json")));
+
+        var sink = new CapabilityBody(reader, document);
+        int responseBytes = SubmissionBytes;
+        if (input.Action == WorkflowAction.ReadArtifact)
+            responseBytes = responseBytes + 4 * ((ArtifactChunkBytes + 2) / 3);
+
+        var exchange = await HttpClient.SendStreamAsync(request, responseBytes, sink, token);
+        if (exchange.IsCancelled)
+            return Result<SubmissionResponse,string>.Cancelled("Submission cancelled");
+        if (!exchange.IsSuccess) {
+            if (exchange.Error == "http.response_body_limit" || exchange.Error == "http.response_header_limit")
+                return Result<SubmissionResponse,string>.Failure("workflow.response_limit");
+
+            return Result<SubmissionResponse,string>.Failure("workflow.transport_unavailable");
+        }
+
+        var response = exchange.Value;
+        if (!HasHeader(response.headers, "content-type", "application/json"))
+            return Result<SubmissionResponse,string>.Failure("workflow.invalid_content_type");
+
+        var root = try reader.CompleteDocument(document, token);
+        if (response.status >= 400 && response.status < 600) {
+            var failure = try ServiceError(root, token);
+            return Result<SubmissionResponse,string>.Success(SubmissionResponse(failure, ""));
+        }
+
+        if (!(try contract.Accepts(response.status, root)))
+            return Result<SubmissionResponse,string>.Failure("workflow.invalid_response");
+
+        int length = try reader.InputLength(document);
+        var raw = try reader.InputSlice(document, 0, length);
+        var reply = WorkflowReply(root, raw.DecodeUtf8());
+        return Result<SubmissionResponse,string>.Success(SubmissionResponse(reply, imageField));
+    }
+
+    private async Task<Result<string,string>> ImageFieldAsync(ClientRequest request,
+        string capability,
+        CancellationToken token) {
+        var response = try await HttpClient.SendAsync(request, token);
+        if (response.status != 200 || !HasHeader(response.headers, "content-type", "application/json"))
+            return Result<string,string>.Failure("workflow.metadata_unavailable");
+
+        var limits = new JsonReadLimits {
+            inputBytes = 65536,
+            nodes = 4096,
+            depth = 64,
+            decodedBytes = 65536,
+            nameBytes = 65536,
+            retainedBytes = 1048576
+        };
+        int document = try reader.BeginDocument(limits);
+        try {
+            try reader.AppendDocument(document, response.body);
+            var root = try reader.CompleteDocument(document, token);
+            var metadata = try descriptors.DecodeNode(root, false, token);
+            if (metadata.Name != capability)
+                return Result<string,string>.Failure("workflow.metadata_mismatch");
+            if (!metadata.OutputImageField.HasValue)
+                return Result<string,string>.Success("");
+
+            var field = metadata.OutputImageField.Value;
+            if (try reader.Kind(field) != JsonKind.String)
+                return Result<string,string>.Failure("workflow.invalid_image_field");
+
+            int length = try reader.ScalarLength(field);
+            var bytes = try reader.ScalarSlice(field, 0, length);
+            return Result<string,string>.Success(bytes.DecodeUtf8());
+        } finally {
+            var closed = reader.CloseDocument(document);
+            if (!closed.IsSuccess)
+                throw Error(closed.Error);
+        }
+    }
+}

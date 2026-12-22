@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+/// <summary>Returns the service reply and any verified image field for this capability.</summary>
+public Record SubmissionResponse {
+    public WorkflowReply Reply;
+    public string ImageField;
+}

@@ -1,0 +1,148 @@
+[
+  {
+    "name": "dockpipe.run.artifacts.list",
+    "description": "List the paths, sizes, and SHA-256 digests published by an authorized workflow run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.artifacts.read",
+    "description": "Read up to 256 KiB from an exact published workflow artifact. Continue at next_offset until done.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "DockPipe workflow run ID"
+        },
+        "path": {
+          "type": "string",
+          "description": "Exact path returned by the artifact list"
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Byte offset, starting at zero"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum bytes to return, up to 262144"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.monitor",
+    "description": "Read the broker job and exact worker identity for a DockPipe run. Set summary to omit logs and artifact bytes.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "Exact Dockpipe run ID"
+        },
+        "summary": {
+          "type": "boolean",
+          "description": "Omit terminal logs and artifact bytes while retaining job and result metadata"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.monitor.cancel",
+    "description": "Request cancellation of the broker job for an exact DockPipe run.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "Dockpipe run ID"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.run.monitor.log",
+    "description": "Read bounded live output from the DockPipe run's broker.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "Dockpipe run ID"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.processes.inspect",
+    "description": "Inspect a serving-host process by its exact sampled PID and start token.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "start_token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pid"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.processes.list",
+    "description": "Page through the serving host's process inventory.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "after_pid": {
+          "type": "integer",
+          "description": "Return live processes after this numeric PID"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Page size from 1 to 32; defaults to 32"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "dockpipe.system.snapshot",
+    "description": "Inspect this host's processes and resource usage.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
+  }
+]
