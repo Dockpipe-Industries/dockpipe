@@ -1,6 +1,6 @@
 //go:build windows
 
-package archivecodec
+package regularfile
 
 import (
 	"errors"
@@ -9,7 +9,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func openRegular(path string) (*os.File, error) {
+// Open returns an owned handle to a regular file and rejects a symbolic final component.
+func Open(path string) (*os.File, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
@@ -25,7 +26,7 @@ func openRegular(path string) (*os.File, error) {
 	if kindErr != nil || infoErr != nil || kind != windows.FILE_TYPE_DISK ||
 		info.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DEVICE) != 0 {
 		windows.CloseHandle(handle)
-		return nil, errors.New("archive decoder input must be a regular non-reparse disk file")
+		return nil, errors.New("input must be a regular non-reparse disk file")
 	}
 	return os.NewFile(uintptr(handle), path), nil
 }

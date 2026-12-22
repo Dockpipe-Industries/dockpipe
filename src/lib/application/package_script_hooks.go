@@ -98,7 +98,7 @@ func runPackageScriptTarget(workdir string, target packageScriptTarget, env []st
 	if _, err := os.Stat(target.ScriptAbs); err != nil {
 		return fmt.Errorf("%s %q not found (%s)", missingLabel, target.ScriptRel, target.ScriptAbs)
 	}
-	cmd, bashExe, err := dockpipeScriptCommand(target.ScriptAbs)
+	cmd, bashExe, err := packageHookCommand(workdir, target, missingLabel)
 	if err != nil {
 		return err
 	}
@@ -107,11 +107,13 @@ func runPackageScriptTarget(workdir string, target packageScriptTarget, env []st
 		"DOCKPIPE_PACKAGE_ROOT="+target.PackageDir,
 		"DOCKPIPE_PACKAGE_MANIFEST="+target.Manifest,
 	)
-	sdkPath, err := infrastructure.ShellSDKPath(workdir)
-	if err != nil {
-		return fmt.Errorf("prepare shell SDK: %w", err)
+	if !packageTestWorkflow(target, missingLabel) {
+		sdkPath, err := infrastructure.ShellSDKPath(workdir)
+		if err != nil {
+			return fmt.Errorf("prepare shell SDK: %w", err)
+		}
+		baseEnv = append(baseEnv, "DOCKPIPE_SDK_SH="+sdkPath)
 	}
-	baseEnv = append(baseEnv, "DOCKPIPE_SDK_SH="+sdkPath)
 	if stateDir, err := infrastructure.StateRoot(workdir); err == nil {
 		baseEnv = append(baseEnv, infrastructure.EnvStateDir+"="+stateDir)
 	}
@@ -155,4 +157,23 @@ func upsertEnvLocal(env []string, key, value string) []string {
 
 func dockpipeScriptCommand(scriptAbs string) (*exec.Cmd, string, error) {
 	return packagescript.ScriptCommand(scriptAbs)
+}
+
+func packageTestWorkflow(target packageScriptTarget, label string) bool {
+	extension := filepath.Ext(target.ScriptAbs)
+	return label == "test.script" && (extension == ".yml" || extension == ".yaml")
+}
+
+// A package test can select a DockPipe workflow. Use the executing CLI so
+// package inputs cannot choose the program interpreting that workflow.
+func packageHookCommand(workdir string, target packageScriptTarget, label string) (*exec.Cmd, string, error) {
+	if !packageTestWorkflow(target, label) {
+		return dockpipeScriptCommand(target.ScriptAbs)
+	}
+
+	cli, err := os.Executable()
+	if err != nil {
+		return nil, "", fmt.Errorf("resolve package test runner: %w", err)
+	}
+	return exec.Command(cli, "--workdir", workdir, "--workflow-file", target.ScriptAbs, "--"), "", nil
 }

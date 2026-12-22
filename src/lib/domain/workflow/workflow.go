@@ -423,7 +423,8 @@ func (w *Workflow) NeedsDockerReachable() bool {
 
 // Step is one entry under steps:.
 type Step struct {
-	Control *StepControl `yaml:"control,omitempty"`
+	Executable *TrustedExecutable `yaml:"executable,omitempty"`
+	Control    *StepControl       `yaml:"control,omitempty"`
 	// ID is optional; used in logs (e.g. [merge] lines). If empty, runner uses "step N".
 	ID        string                  `yaml:"id,omitempty"`
 	Kind      string                  `yaml:"kind,omitempty"`
@@ -463,7 +464,6 @@ type Step struct {
 	// Package: namespace for the packaged workflow — must match the nested workflow's namespace: (see ResolvePackagedWorkflowConfigPath).
 	Package string `yaml:"package,omitempty"`
 	// HostBuiltin: optional engine step for kind: host workflows — runs a built-in host action instead of run:/pre_script.
-	// Allowed values: package_build_store (same as dockpipe package build store; uses PACKAGE_STORE_OUT, PACKAGE_STORE_ONLY, PACKAGE_STORE_VERSION from merged env).
 	HostBuiltin string `yaml:"host_builtin,omitempty"`
 }
 
