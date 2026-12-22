@@ -43,3 +43,17 @@ Compile `Discovery.TransportCases.Run` and
 
 Require successful peer exits, no outstanding TCP handles, and bounded
 process deadlines. Keep both positive and negative controls on every run.
+
+## Artifact responses
+
+Build `Discovery.ArtifactCases.Run` from `src/ArtifactCases.pipe` against
+the installed candidate and the same native inputs as the transport cases.
+Set `DOCKPIPE_ARTIFACT_CONSUMER` to the absolute executable path and run
+`go test ./src/lib/sdk/workflowapi -count=1 -run '^TestPipeLangArtifactResponses$' -v`
+from the repository root through DockPipe. Without the external executable
+the ordinary Go suite skips this cross-language test.
+
+The Go fixture uses the REST request and chunk types. It verifies one POST
+per case, the default and explicit 256 KiB reads, an artifact reply one
+byte over budget, and the unchanged 64 KiB limit for artifact listings.
+The JSON reader deliberately allows more bytes than the HTTP ceiling.

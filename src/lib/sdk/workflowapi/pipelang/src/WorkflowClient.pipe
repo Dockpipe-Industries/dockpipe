@@ -10,6 +10,12 @@ public Class WorkflowClient {
     // Match the response ceiling of the Go workflow API client.
     public const int ResponseBytes = 10485760;
 
+    // REST v1 returns at most 256 KiB of artifact data. Base64 uses four
+    // bytes per three input bytes, rounded up. Reserve the normal JSON
+    // budget for the escaped path, offsets and other response metadata.
+    private const int SubmissionBytes = 65536;
+    private const int ArtifactChunkBytes = 262144;
+
     private JsonReader reader;
     private CapabilityList inventory;
     private WorkflowErrorJsonCodec errors;
@@ -309,7 +315,11 @@ public Class WorkflowClient {
             request.headers.Add(ClientHeader("Content-Type", ByteBuffer.FromUtf8("application/json")));
 
         var sink = new CapabilityBody(reader, document);
-        var exchange = await HttpClient.SendStreamAsync(request, 65536, sink, token);
+        int responseBytes = SubmissionBytes;
+        if (input.Action == WorkflowAction.ReadArtifact)
+            responseBytes = responseBytes + 4 * ((ArtifactChunkBytes + 2) / 3);
+
+        var exchange = await HttpClient.SendStreamAsync(request, responseBytes, sink, token);
         if (exchange.IsCancelled)
             return Result<SubmissionResponse,string>.Cancelled("Submission cancelled");
         if (!exchange.IsSuccess) {
