@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -180,8 +181,18 @@ func (c *Client) machineNonce(ctx context.Context) (string, error) {
 		return "", ErrMachineAdmissionRejected
 	}
 
+	if response.StatusCode != http.StatusOK {
+		// No broker proof has been verified. Keep only the status for the
+		// existing retry policy, never the response body or authenticated flag.
+		return "", fmt.Errorf("machine challenge: %w", &HTTPError{StatusCode: response.StatusCode})
+	}
+
 	var challenge machineChallengeResponse
-	if response.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, response.Body, 2048)).Decode(&challenge) != nil || !validMachineNonce(challenge.Nonce) || challenge.RequestNonce != requestNonce ||
+	if json.NewDecoder(http.MaxBytesReader(nil, response.Body, 2048)).Decode(&challenge) != nil {
+		return "", errors.New("invalid broker challenge response")
+	}
+
+	if !validMachineNonce(challenge.Nonce) || challenge.RequestNonce != requestNonce ||
 		!remoteidentity.Verify(c.BrokerKey, machineMessage("challenge", challenge.Nonce, "", 0, []byte(requestNonce)), challenge.Signature) {
 		return "", errors.New("broker machine identity verification failed")
 	}
