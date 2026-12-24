@@ -60,6 +60,8 @@ public Class PolicyCases {
             ".version_allocation.release_line=\"0.7.0\"", ".version_allocation.unexpected=1",
             ".version=\"wrong\"", ".source_sha=\"dev\"", ".tag=\"wrong\"",
             "del(.artifacts[\"windows/amd64\"])", ".checks -= [\"native-python-package-source-hook\"]",
+            "del(.artifacts[\"windows/arm64\"])", ".artifacts[\"windows/arm64\"] = .artifacts[\"windows/amd64\"]",
+            ".checks -= [\"pure-go-six-platform-build\"]",
             ".checks -= [\"native-python-host-step\"]", ".module_files[\"go.mod\"]=\"wrong\"",
             ".artifacts[\"linux/amd64\"].executable_size_bytes=0",
             ".artifacts[\"windows/amd64\"].name=\"unexpected\""];

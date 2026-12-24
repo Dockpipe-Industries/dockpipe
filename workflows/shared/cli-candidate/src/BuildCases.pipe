@@ -30,11 +30,11 @@ public Class BuildCases {
 
         string fixture = tests.tools + "/go";
         int size = try ArchiveIO.Size(fixture, 67108864, token);
-        Array<string> targets = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64"];
+        Array<string> targets = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64", "windows_arm64"];
 
         foreach (string target in targets) {
             string path = tests.output + "/dockpipe_" + version + "_" + target;
-            if (target == "windows_amd64") {
+            if (string.StartsWith(target, "windows_")) {
                 try SingleZip.Verify(ZipFile("dockpipe.exe", fixture, size, 493), path + ".zip", token);
                 var wrong = SingleZip.Verify(ZipFile("dockpipe.exe", fixture, size, 420), path + ".zip", token);
                 try Contracts.Check(wrong.IsFailure, "flat executable bytes and mode " + target, token);

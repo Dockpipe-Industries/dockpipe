@@ -30,7 +30,7 @@ public json(snake_case) Record Receipt {
     public List<Artifact> Archives;
 }
 
-/// <summary>Admit only the exact build receipt and its five regular, checksum-bound archives.</summary>
+/// <summary>Admit only the exact build receipt and its six regular, checksum-bound archives.</summary>
 public Class Inventory {
     public string tag = "";
     public string title = "CLI-only bootstrap candidate";
@@ -84,7 +84,7 @@ public Class Inventory {
         if (data.Pins.Count != 2 || !Format.LowerHex(data.Pins.At(0), 64) || !Format.LowerHex(data.Pins.At(1), 64))
             return Result<void,string>.Failure("publisher.module_pins");
 
-        Array<string> checks = ["public-module-download", "module-integrity", "pure-go-five-platform-build",
+        Array<string> checks = ["public-module-download", "module-integrity", "pure-go-six-platform-build",
             "native-linux-version", "native-python-package-source-hook", "native-python-host-step"];
         foreach (string check in checks) {
             if (!Includes(data.Checks, check))
@@ -116,7 +116,7 @@ public Class Inventory {
         tag = data.Tag;
         files.Add(manifest);
 
-        Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64"];
+        Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"];
         if (data.Targets.Count != targets.Count || data.Archives.Count != targets.Count)
             return Result<void,string>.Failure("publisher.target_count");
 
@@ -125,7 +125,7 @@ public Class Inventory {
             var parts = Format.Fields(target, "/");
             string executable = "dockpipe";
             string extension = ".tar.gz";
-            if (target == "windows/amd64") {
+            if (parts.At(0) == "windows") {
                 executable = "dockpipe.exe";
                 extension = ".zip";
             }
@@ -144,7 +144,7 @@ public Class Inventory {
         }
 
         string count = try Host.Execute("find", [directory, "-mindepth", "1", "-maxdepth", "1", "-printf", "."], token);
-        if (count != "......" || manifest.Digest != "sha256:" + try Host.Digest(path, token))
+        if (count != "......." || manifest.Digest != "sha256:" + try Host.Digest(path, token))
             return Result<void,string>.Failure("publisher.inventory_changed");
         return Result<void,string>.Success();
     }

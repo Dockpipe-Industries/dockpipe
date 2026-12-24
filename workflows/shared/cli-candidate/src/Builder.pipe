@@ -14,7 +14,7 @@ public json(snake_case) Record Artifact {
     public string Sha256;
 }
 
-/// <summary>Produce exactly the five installer archives and their source-bound build receipt.</summary>
+/// <summary>Produce exactly the six installer archives and their source-bound build receipt.</summary>
 public Class Builder {
     private static Result<Artifact,string> Target(Inputs input,
         GoBuild build,
@@ -63,7 +63,7 @@ public Class Builder {
         var build = new GoBuild(input, path);
         try build.Prepare(token);
 
-        Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64"];
+        Array<string> targets = ["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"];
         var artifacts = List<Artifact>.Empty();
 
         foreach (string target in targets)
@@ -74,7 +74,7 @@ public Class Builder {
         var checks = List<string>.Empty();
         checks.Add("public-module-download");
         checks.Add("module-integrity");
-        checks.Add("pure-go-five-platform-build");
+        checks.Add("pure-go-six-platform-build");
         checks.Add("native-linux-version");
         checks.Add("native-python-package-source-hook");
         checks.Add("native-python-host-step");
