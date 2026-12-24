@@ -13,6 +13,7 @@ class ArtifactRetentionTests(unittest.TestCase):
         expected = {
             ('release.yml', 'build-unix'): 3,
             ('release.yml', 'build-msi'): 3,
+            ('release.yml', 'sign-macos'): 3,
             ('release.yml', 'assemble'): 7,
             ('flatpak.yml', 'desktop'): 3,
         }

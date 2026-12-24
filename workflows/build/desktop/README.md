@@ -153,13 +153,36 @@ The native builder supports these references to an already provisioned keychain:
 - `DOCKPIPE_MAC_INSTALLER_IDENTITY`: Developer ID Installer signing identity.
 - `DOCKPIPE_MAC_NOTARY_PROFILE`: saved `notarytool` keychain profile.
 
-When all are supplied, the builder signs the app and installer, notarizes and
-staples the app and installer, then signs, notarizes and staples the DMG. Without
-them it makes an ad-hoc signed app and unsigned installer for development/staging
-qualification. Current hosted jobs do not provision Apple signing credentials;
-those outputs are not Gatekeeper-approved public desktop releases. Signing
-provisioning and native signed-release verification remain release requirements.
-Do not document a quarantine bypass as normal installation.
+The Release workflow builds and smoke-tests ad-hoc packages without credentials.
+Ordinary dry runs stop at that level. For publication and signed staging tests, a separate GitHub-hosted job
+downloads each architecture's unsigned inputs. Only the signed outputs enter
+release assembly, checksums, native worker image records and Homebrew.
+The signer uses a temporary keychain, signs nested code before its parent
+and submits the standalone CLI, app, installer and DMG to Apple. The CLI ships
+as a tarball after acceptance. The app, PKG and DMG carry validated tickets.
+The runner removes the keychain before executing the signed CLI and installer
+smoke tests. Failure on either architecture blocks publication.
+
+Configure the following on both GitHub environments. Restrict
+`macos-signing-staging` to the `staging` branch and `macos-signing-production`
+to `master`. Protect edits to release workflows and signing scripts on both
+branches. Environment access applies to every workflow targeting that environment
+on an allowed branch.
+
+| Environment setting | Value |
+| --- | --- |
+| Variables `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID` | Developer team and App Store Connect team key identifiers |
+| Secrets `APPLE_APPLICATION_P12`, `APPLE_INSTALLER_P12` | Single-line base64 of each password-protected Developer ID export |
+| Secrets `APPLE_APPLICATION_PASSWORD`, `APPLE_INSTALLER_PASSWORD` | Respective raw export passwords |
+| Secret `APPLE_NOTARY_P8` | Single-line base64 of the App Store Connect team private key |
+
+Validate a staging release on Intel and Apple Silicon before promotion. Check
+Apple submission IDs, installed upgrades and the Homebrew smoke results.
+For a nonpublishing Apple test, dispatch Release on the protected `staging`
+branch with `dry_run=true` and `test_macos_signing=true`. Leave diagnostics
+and package display qualification off. This submits real software to Apple and
+uses the staging signing environment. The release, R2 and Homebrew publication
+jobs remain disabled. Ordinary dry runs do not qualify a signed release.
 
 Qt deployment follows [Qt's macOS deployment guide](https://doc.qt.io/qt-6/macos-deployment.html).
 The [Homebrew cask](../../publish/homebrew/README.md) uses an app artifact and formula

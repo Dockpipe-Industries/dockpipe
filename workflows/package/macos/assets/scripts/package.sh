@@ -19,13 +19,19 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-bash "$(dirname "$0")/prepare-app-bundle.sh" "$app"
+scripts="$root/workflows/package/macos/assets/scripts"
+if [[ "${4:-}" == --signed-app ]]; then
+  : "${DOCKPIPE_MAC_NOTARY_KEY:?Missing notary key}"
+  codesign --verify --deep --strict "$app"
+else
+  bash "$scripts/prepare-app-bundle.sh" "$app"
+fi
 identity="${DOCKPIPE_MAC_APP_IDENTITY:--}"
-if [[ -n "${DOCKPIPE_MAC_NOTARY_PROFILE:-}" ]]; then
+if [[ -n "${DOCKPIPE_MAC_NOTARY_PROFILE:-}${DOCKPIPE_MAC_NOTARY_KEY:-}" ]]; then
   [[ "$identity" != - && -n "${DOCKPIPE_MAC_INSTALLER_IDENTITY:-}" ]] || { echo 'Notarization requires both Developer ID identities' >&2; exit 1; }
   ditto -c -k --keepParent "$app" "$work/notarize.zip"
-  xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$DOCKPIPE_MAC_NOTARY_PROFILE" --wait
-  xcrun stapler staple "$app"
+  python3 -I "$scripts/notarize.py" "$work/notarize.zip" "$app"
+  spctl --assess --type execute "$app"
 fi
 # Homebrew owns the app and uses its formula for the terminal command.
 ditto -c -k --keepParent "$app" "$out/dockpipe-desktop_${version}_darwin_${arch}.zip"
@@ -40,19 +46,24 @@ python3 "$root/workflows/package/macos/assets/scripts/configure-components.py" "
 pkg_args=(--root "$work/payload" --component-plist "$work/components.plist" --scripts "$work/scripts"
           --identifier com.dockpipe.desktop --version "$version" --install-location /)
 if [[ -n "${DOCKPIPE_MAC_INSTALLER_IDENTITY:-}" ]]; then
-  pkg_args+=(--sign "$DOCKPIPE_MAC_INSTALLER_IDENTITY")
+  pkg_args+=(--sign "$DOCKPIPE_MAC_INSTALLER_IDENTITY" --timestamp)
 fi
 pkgbuild "${pkg_args[@]}" "$work/dmg/Install Dockpipe.pkg"
-if [[ -n "${DOCKPIPE_MAC_NOTARY_PROFILE:-}" ]]; then
-  xcrun notarytool submit "$work/dmg/Install Dockpipe.pkg" --keychain-profile "$DOCKPIPE_MAC_NOTARY_PROFILE" --wait
-  xcrun stapler staple "$work/dmg/Install Dockpipe.pkg"
+if [[ -n "${DOCKPIPE_MAC_NOTARY_PROFILE:-}${DOCKPIPE_MAC_NOTARY_KEY:-}" ]]; then
+  pkgutil --check-signature "$work/dmg/Install Dockpipe.pkg" > "$work/installer-signature.txt"
+  if [[ "${4:-}" == --signed-app ]]; then
+    grep -F "$DOCKPIPE_MAC_INSTALLER_IDENTITY" "$work/installer-signature.txt"
+  fi
+  python3 -I "$scripts/notarize.py" "$work/dmg/Install Dockpipe.pkg" "$work/dmg/Install Dockpipe.pkg"
+  spctl --assess --type install "$work/dmg/Install Dockpipe.pkg"
 fi
 printf '%s\n' 'Open Install Dockpipe.pkg to install Dockpipe in Applications and the dockpipe terminal command.' \
   'Use one installation method: this installer or Homebrew.' > "$work/dmg/Read Me.txt"
 dmg="$out/dockpipe-desktop_${version}_darwin_${arch}.dmg"
 bash "$root/workflows/package/macos/assets/scripts/create-dmg.sh" "$work/dmg" "$dmg"
-if [[ -n "${DOCKPIPE_MAC_NOTARY_PROFILE:-}" ]]; then
+if [[ -n "${DOCKPIPE_MAC_NOTARY_PROFILE:-}${DOCKPIPE_MAC_NOTARY_KEY:-}" ]]; then
   codesign --sign "$identity" --timestamp "$dmg"
-  xcrun notarytool submit "$dmg" --keychain-profile "$DOCKPIPE_MAC_NOTARY_PROFILE" --wait
-  xcrun stapler staple "$dmg"
+  python3 -I "$scripts/notarize.py" "$dmg" "$dmg"
+  codesign --verify --strict "$dmg"
+  spctl --assess --type open --context context:primary-signature "$dmg"
 fi
