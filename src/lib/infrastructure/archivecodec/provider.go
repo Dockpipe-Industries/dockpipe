@@ -3,6 +3,7 @@ package archivecodec
 import (
 	"context"
 	"crypto/sha256"
+	"dockpipe/src/lib/infrastructure/regularfile"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,7 +35,7 @@ func configuredProvider(ctx context.Context, codec string) (provider, error) {
 	if !filepath.IsAbs(path) {
 		return provider{}, fmt.Errorf("archive codec %q requires an absolute DOCKPIPE_ARCHIVE_DECODERS config path", codec)
 	}
-	file, err := openRegular(path)
+	file, err := regularfile.Open(path)
 	if err != nil {
 		return provider{}, err
 	}
@@ -81,7 +82,7 @@ func copyPinned(ctx context.Context, source, expected, destination string, budge
 	if err != nil || len(want) != sha256.Size {
 		return errors.New("archive decoder file requires a SHA-256 pin")
 	}
-	input, err := openRegular(source)
+	input, err := regularfile.Open(source)
 	if err != nil {
 		return err
 	}

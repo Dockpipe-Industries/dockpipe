@@ -133,8 +133,11 @@ source_dir="$root/src/dockpipe-app"
 # The SDK omits libXres. Bundle it so clients without _NET_WM_PID can be
 # identified by the same X11 ownership protocol as native desktop builds.
 xres_archive="$out/libXres-1.2.3.tar.xz"
-curl --fail --location --retry 3 --connect-timeout 15 --max-time 120 --output "$xres_archive" \
-  https://xorg.freedesktop.org/archive/individual/lib/libXres-1.2.3.tar.xz
+# Split the four attempts between independent hosts. A bad digest is fatal.
+xres_download=(curl --fail --location --proto '=https' --retry 1 --connect-timeout 15 --max-time 120 --output "$xres_archive")
+if ! "${xres_download[@]}" https://xorg.freedesktop.org/archive/individual/lib/libXres-1.2.3.tar.xz; then
+  "${xres_download[@]}" https://sources.buildroot.net/xlib_libXres/libXres-1.2.3.tar.xz
+fi
 printf '%s  %s\n' d2de8f5401d6c86a8992791654547eb8def585dfdc0c08cc16e24ef6aeeb69dc "$xres_archive" | sha256sum --check
 tar -xJf "$xres_archive" -C "$out"
 flatpak build --filesystem="$out" "$app" \

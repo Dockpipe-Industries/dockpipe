@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+module Dockpipe.Candidate;
+
+import PipeLang.Packages;
+import PipeLang.Processes;
+import PipeLang.Json;
+
+/// <summary>Qualify source, dependency and native-machine boundaries independent of archive compression.</summary>
+public Class ProducerCases {
+    /// <summary>Prepare the source tree used by the producer contract tests.</summary>
+    /// <param name="source">Source file or directory.</param>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Sources(string source, string root, CancellationToken token) {
+        string tree = root + "/checkout";
+        try Commands.Execute("mkdir", [tree], token);
+        string command = try Commands.Run("/usr/bin/cp", ["-a", "--parents", "LICENSE", "src/dockpipe-app",
+            "src/dockpipe-mobile/resources/inter",
+            "workflows/shared/cli-candidate",
+            "workflows/build/desktop/assets/licenses", "workflows/dependencies/browser-sdk/assets", tree], source, 60000, token);
+        try Commands.Execute("mkdir", ["-p", tree + "/workflows/build/launcher-sdk/assets"], token);
+
+        string launcher = try SdkSource.Identity(tree, root, token);
+        string app = tree + "/src/dockpipe-app";
+        try Commands.Execute("mkdir", ["-p", app + "/build-fixture"], token);
+        try Host.Write(app + "/build-fixture/generated", "ignored", token);
+        try Contracts.Check(try SdkSource.Identity(tree, root, token) == launcher, "generated files excluded", token);
+
+        Array<string> inputs = [BrowserLock.DefaultPath, "src/dockpipe-mobile/resources/inter/Inter-Medium.otf", "LICENSE",
+            "workflows/shared/cli-candidate/src/ElfArtifacts.pipe", "workflows/shared/cli-candidate/src/ElfSections.pipe"];
+        foreach (string name in inputs) {
+            string path = tree + "/" + name;
+            try Host.Write(path, "altered", token);
+            try Contracts.Check(try SdkSource.Identity(tree, root, token) != launcher, "Launcher binds " + name, token);
+            try Commands.Execute("cp", [source + "/" + name, path], token);
+        }
+
+        try Host.Write(app + "/display-sdk/tests/consumer/main.cpp", "changed", token);
+
+        string changed = try SdkSource.Identity(tree, root, token);
+        try Contracts.Check(changed != launcher, "Launcher binds Display consumer", token);
+
+        string header = app + "/src/host-sdk/contracts/LauncherDisplayPackage.h";
+        try Host.Write(header, "changed", token);
+        try Contracts.Check(try SdkSource.Identity(tree, root, token) != changed, "Launcher binds Display interface bound", token);
+        try Commands.Execute("unlink", [header], token);
+        try Commands.Execute("ln", ["-s", source + "/LICENSE", header], token);
+
+        var alias = SdkSource.Identity(tree, root, token);
+        try Commands.Execute("unlink", [header], token);
+        try Commands.Execute("ln", ["-s", root, app + "/sibling"], token);
+
+        var outside = SdkSource.Identity(tree, root, token);
+        try Contracts.Check(alias.IsFailure && outside.IsFailure, "source links and sibling imports rejected", token);
+
+        try Commands.Execute("mkdir", [root + "/qt"], token);
+        var kit = SdkBuilder.Run(["launcher-sdk", "--browser-sdk", source, "--development-source", "--source-root", source,
+            "--work-directory", root + "/build", "--output", root + "/delivery", "--qt-root", root + "/qt"], token);
+        try Commands.Execute("test", ["!", "-e", root + "/build"], token);
+
+        return Contracts.Check(kit.IsFailure, "empty Qt kit rejected before configuring", token);
+    }
+
+    /// <summary>Exercise browser dependency selection with the fixture tree.</summary>
+    /// <param name="source">Source file or directory.</param>
+    /// <param name="root">Root directory for the selected inputs.</param>
+    /// <param name="browser">Selected browser dependency.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Browser(string source,
+        string root,
+        string browser,
+        CancellationToken token) {
+        string prefix = root + "/browser";
+        try Commands.Execute("cp", ["-a", "--", browser, prefix], token);
+        string original = try BrowserLock.Select(source, token);
+        string selected = try BrowserInstall.Verify(prefix, original, root, token);
+        string injected = prefix + "/injected";
+        try Host.Write(injected, "unreviewed", token);
+
+        var extra = BrowserInstall.Verify(prefix, original, root, token);
+        try Commands.Execute("unlink", [injected], token);
+
+        string path = prefix + "/consumer-receipt.json";
+        string receipt = try Host.Read(path, token);
+        try Host.Write(path, try Host.Execute("jq", ["-c", ".identity.source_sha=\"wrong\"", path], token), token);
+
+        var forged = BrowserInstall.Verify(prefix, original, root, token);
+        try Host.Write(path, receipt, token);
+        try Contracts.Check(extra.IsFailure && forged.IsFailure, "Browser inventory and attested receipt identity", token);
+
+        string candidate = root + "/" + BrowserLock.Candidate;
+        try Commands.Execute("mkdir", ["-p", root + "/workflows/build/launcher-sdk/assets"], token);
+        try Commands.Execute("cp", [original, candidate], token);
+        try Contracts.Check(try BrowserLock.Select(root, token) == candidate &&
+            try BrowserInstall.Verify(prefix, candidate, root, token) == selected, "Launcher-specific browser pin selected", token);
+        try Host.Write(candidate, try Host.Read(candidate, token) + "\n", token);
+
+        var different = BrowserInstall.Verify(prefix, candidate, root, token);
+        try Contracts.Check(different.IsFailure, "Browser lock byte drift rejected", token);
+
+        string compiler = root + "/CMakeFiles/test/CMakeCXXCompiler.cmake";
+        string dependency = root + "/dependency.json";
+        try Commands.Execute("mkdir", ["-p", root + "/CMakeFiles/test"], token);
+        try Host.Write(compiler, "set(CMAKE_CXX_COMPILER_ID \"GNU\")\nset(CMAKE_CXX_COMPILER_VERSION \"11.4.0\")\n", token);
+        try Host.Write(dependency, "{\"compiler\":{\"id\":\"GNU\",\"version\":\"11.4.0\"}}", token);
+        try BrowserInstall.Compiler(root, dependency, token);
+        try Commands.Execute("mkdir", [root + "/CMakeFiles/duplicate"], token);
+
+        string duplicate = root + "/CMakeFiles/duplicate/CMakeCXXCompiler.cmake";
+        try Commands.Execute("cp", [compiler, duplicate], token);
+
+        var ambiguous = BrowserInstall.Compiler(root, dependency, token);
+        try Commands.Execute("unlink", [duplicate], token);
+        try Host.Write(compiler, "set(CMAKE_CXX_COMPILER_ID \"GNU\")\n", token);
+
+        var missing = BrowserInstall.Compiler(root, dependency, token);
+        try Host.Write(compiler, "set(CMAKE_CXX_COMPILER_ID \"GNU\")\nset(CMAKE_CXX_COMPILER_VERSION \"13.0\")\n", token);
+
+        var mismatch = BrowserInstall.Compiler(root, dependency, token);
+
+        return Contracts.Check(missing.IsFailure && ambiguous.IsFailure && mismatch.IsFailure,
+            "missing, ambiguous and incompatible compiler records rejected before packaging", token);
+    }
+}

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+/// <summary>Identifies a REST v1 submission. The runtime retains authorization and execution.</summary>
+public Enum WorkflowAction {
+    Unknown,
+    ValidateWorkflow,
+    PrepareCommand,
+    StartRun,
+    ApplyEnvironment,
+    CancelRun,
+    EditDocument,
+    InvokeCapability,
+    Monitor,
+    MonitorLog,
+    MonitorCancel,
+    ListArtifacts,
+    ReadArtifact
+}

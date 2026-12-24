@@ -108,7 +108,14 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/syntax-licenses"
 
 # External native package builders use the SDK's audited tooling and notices.
 get_filename_component(dockpipe_repository_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-install(FILES "${dockpipe_repository_root}/workflows/shared/lib/elf_artifacts.py"
+if(NOT IS_ABSOLUTE "${DOCKPIPE_ELF_ARTIFACTS}" OR NOT EXISTS "${DOCKPIPE_ELF_ARTIFACTS}")
+    message(FATAL_ERROR "Launcher SDK requires an absolute path to the PipeLang ElfArtifacts executable")
+endif()
+file(SHA256 "${DOCKPIPE_ELF_ARTIFACTS}" elf_artifacts_digest)
+if(NOT elf_artifacts_digest STREQUAL DOCKPIPE_ELF_ARTIFACTS_SHA256)
+    message(FATAL_ERROR "ELF helper digest mismatch")
+endif()
+install(PROGRAMS "${DOCKPIPE_ELF_ARTIFACTS}" RENAME elf-artifacts
     DESTINATION ${sdk_resource_directory}/tools COMPONENT LauncherSDK)
 install(FILES "${dockpipe_repository_root}/LICENSE"
     DESTINATION ${sdk_resource_directory}/licenses RENAME Dockpipe-LICENSE COMPONENT LauncherSDK)

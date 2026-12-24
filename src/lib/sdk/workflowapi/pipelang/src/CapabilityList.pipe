@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Reads the REST v1 capability array without interpreting application-specific schemas.</summary>
+public Class CapabilityList {
+    private JsonReader reader;
+    private CapabilityJsonCodec codec;
+
+    /// <summary>Uses the caller's reader and corresponding output service for generated codecs.</summary>
+    /// <param name="reader">Caller-owned reader that must outlive the response and its borrowed nodes.</param>
+    /// <param name="output">JSON output service paired with the reader.</param>
+    public CapabilityList(JsonReader reader, JsonValueOutput output) {
+        this.reader = reader;
+        this.codec = new CapabilityJsonCodec(reader, output);
+    }
+
+    /// <summary>Returns the entire inventory or propagates cancellation or invalid data. Keep the response document open while accessing schemas.</summary>
+    /// <param name="root">Root array of the REST v1 response.</param>
+    /// <param name="token">Cancels decoding before another capability is added.</param>
+    /// <returns>Typed capabilities borrowing schemas from the response document, cancellation or a decoding error.</returns>
+    public Result<List<Capability>,string> Decode(JsonNode root,
+        CancellationToken token) {
+        if (token.IsCancellationRequested)
+            return Result<List<Capability>,string>.Cancelled("Capability discovery cancelled");
+
+        if (try reader.Kind(root) != JsonKind.Array)
+            return Result<List<Capability>,string>.Failure("Expected an array of capabilities");
+
+        int count = try reader.Count(root);
+        var capabilities = List<Capability>.Empty();
+        int index = 0;
+
+        while (index < count) {
+            var descriptor = try reader.At(root, index);
+            var capability = try codec.DecodeNode(descriptor, false, token);
+
+            if (try reader.Kind(capability.InputSchema) != JsonKind.Object)
+                return Result<List<Capability>,string>.Failure("Expected an object at input_schema");
+
+            capabilities.Add(capability);
+            index = index + 1;
+        }
+
+        return Result<List<Capability>,string>.Success(capabilities);
+    }
+}

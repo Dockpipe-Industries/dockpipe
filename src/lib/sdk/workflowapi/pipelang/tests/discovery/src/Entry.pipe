@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+module Discovery;
+
+import DockPipe.WorkflowApi;
+import PipeLang.Json;
+
+/// <summary>Exercises the installed SDK against an independently supplied REST response.</summary>
+public Class Entry {
+    // Allow for indented JSON while bounding fixture and live response reads.
+    private const int FixtureBytes = 1048576;
+
+    private JsonReader reader;
+
+    private Entry(JsonReader reader) {
+        this.reader = reader;
+    }
+
+    /// <summary>Checks either a bounded fixture or a loopback response. Read live credentials from a private file.</summary>
+    /// <param name="arguments">Fixture path and profile, or origin, profile, credential path and API version.</param>
+    /// <param name="token">Cancels file and runtime reads.</param>
+    /// <returns>Zero on agreement with the selected profile, cancellation or a fixture error.</returns>
+    public static Result<int,string> Run(Array<string> arguments,
+        CancellationToken token) {
+        if (arguments.Length != 2 && arguments.Length != 4)
+            return Result<int,string>.Failure("Expected path and profile, or origin, profile, credential path and API version");
+
+        var service = Json.CreateReader();
+
+        try {
+            var fixture = new Entry(service);
+            return fixture.Verify(arguments, token);
+        } finally {
+            Json.ReleaseReader(service);
+        }
+    }
+
+    private Result<int,string> Verify(Array<string> arguments,
+        CancellationToken token) {
+        int document = try reader.BeginDocument(new JsonReadLimits { inputBytes = FixtureBytes });
+
+        try {
+            var output = Json.CreateValueOutput(reader, FixtureBytes);
+
+            try {
+                if (arguments.Length == 4) {
+                    var caller = try File.ReadBytes(arguments.At(2), 4096, token);
+                    var client = new WorkflowClient(reader, output);
+                    var advertised = try client.Capabilities(arguments.At(0), arguments.At(3), caller, 8000, document, token);
+
+                    return Check(advertised, arguments.At(1));
+                }
+
+                var bytes = try File.ReadBytes(arguments.At(0), FixtureBytes, token);
+                try reader.AppendDocument(document, bytes);
+                var root = try reader.CompleteDocument(document, token);
+                var inventory = new CapabilityList(reader, output);
+                var capabilities = try inventory.Decode(root, token);
+
+                return Check(capabilities, arguments.At(1));
+            } finally {
+                Json.ReleaseValueOutput(output);
+            }
+        } finally {
+            var closed = reader.CloseDocument(document);
+            if (!closed.IsSuccess)
+                throw Error(closed.Error);
+        }
+    }
+
+    private Result<int,string> Check(List<Capability> capabilities,
+        string fixture) {
+        if (fixture == "empty" && capabilities.Count == 0)
+            return Result<int,string>.Success(0);
+
+        if (fixture == "full" && capabilities.Count == 115)
+            return CheckInput(capabilities, "dockpipe.activity.inspect");
+
+        if (fixture == "default" && capabilities.Count == 5)
+            return CheckInput(capabilities, "dockpipe.run.artifacts.list");
+
+        if (fixture == "system" && capabilities.Count == 8) {
+            var systemTool = try Find(capabilities, "dockpipe.system.snapshot");
+            if (systemTool.Description != "Inspect this host's processes and resource usage.")
+                return Result<int,string>.Failure("Unexpected system snapshot description");
+
+            return CheckInput(capabilities, "dockpipe.run.artifacts.list");
+        }
+
+        return Result<int,string>.Failure("Unexpected fixture or capability count");
+    }
+
+    private Result<Capability,string> Find(List<Capability> capabilities,
+        string name) {
+        int index = 0;
+
+        while (index < capabilities.Count) {
+            var capability = capabilities.At(index);
+            if (capability.Name == name)
+                return Result<Capability,string>.Success(capability);
+
+            index = index + 1;
+        }
+
+        return Result<Capability,string>.Failure("Missing capability " + name);
+    }
+
+    private Result<int,string> CheckInput(List<Capability> capabilities,
+        string name) {
+        var capability = try Find(capabilities, name);
+
+        if (name == "dockpipe.run.artifacts.list" &&
+            capability.Description != "List the paths, sizes, and SHA-256 digests published by an authorized workflow run.")
+            return Result<int,string>.Failure(name + ".description changed");
+
+        var required = try Member(capability.InputSchema, "required");
+        if (try reader.Kind(required) != JsonKind.Array || try reader.Count(required) != 1)
+            return Result<int,string>.Failure(name + ".input_schema.required expected one item");
+
+        if (try Text(try reader.At(required, 0)) != "id")
+            return Result<int,string>.Failure(name + ".input_schema.required[0] expected id");
+
+        var properties = try Member(capability.InputSchema, "properties");
+        var id = try Member(properties, "id");
+        var fieldType = try Member(id, "type");
+
+        if (try Text(fieldType) != "string")
+            return Result<int,string>.Failure(name + ".input_schema.properties.id.type expected string");
+
+        return Result<int,string>.Success(0);
+    }
+
+    private Result<JsonNode,string> Member(JsonNode node,
+        string name) {
+        var field = try reader.FindMember(node, name);
+        if (!field.HasValue)
+            return Result<JsonNode,string>.Failure("Missing schema member " + name);
+
+        return Result<JsonNode,string>.Success(field.Value);
+    }
+
+    private Result<string,string> Text(JsonNode node) {
+        if (try reader.Kind(node) != JsonKind.String)
+            return Result<string,string>.Failure("Expected a string in the input schema");
+
+        var bytes = try reader.ScalarSlice(node, 0, try reader.ScalarLength(node));
+        return Result<string,string>.Success(bytes.DecodeUtf8());
+    }
+}

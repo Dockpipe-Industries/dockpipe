@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Describes a failed API operation and an optional run that may need recovery.</summary>
+public json(snake_case) Record WorkflowError {
+    public string Error;
+    public JsonNode? RunId json("run_id");
+}

@@ -180,6 +180,13 @@ upgrade/default callbacks retain it. Simulated destructive-boundary checks cover
 symlink isolation, idempotence and retaining data when the service port is live.
 DSM-managed orphan project recovery and on-NAS uninstall cleanup remain unproven.
 
+For [#500](https://github.com/Dockpipe-Industries/dockpipe/issues/500), the
+combined SPK's Openbox session now resumes the default paired desktop worker
+through the existing CLI supervisor. Local session tests cover window reopen,
+session restart, removal and malformed entries. DSM restart, reboot and
+broker reconnection still need hardware qualification. Native DSM worker
+service management remains separate.
+
 ### Prebuilt Synology image follow-up
 
 The operator selected CI-prebuilt x64/arm64 images, standard digest-pinned SPKs

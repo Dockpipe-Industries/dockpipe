@@ -1,0 +1,18 @@
+name: test-sdk-archives
+description: Verify Launcher SDK archive contracts in disposable directories.
+platforms: [deb]
+docker_preflight: false
+vault: none
+steps:
+  - id: contracts
+    kind: host
+    cwd: repo
+    scopes:
+      source: repo
+      artifacts: artifacts
+    host_builtin: trusted_executable
+    executable:
+      path_env: CLI_ARCHIVECASES_BIN
+      sha256_env: CLI_ARCHIVECASES_SHA256
+    vars:
+      PIPELANG_APPLICATION_STEPS: "33554432"

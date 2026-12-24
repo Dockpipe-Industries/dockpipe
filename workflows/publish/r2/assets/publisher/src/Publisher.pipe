@@ -1,0 +1,284 @@
+module DockPipe.Runtime;
+
+import PipeLang.Packages;
+import PipeLang.Json;
+
+public json(snake_case) Record RuntimeCatalog {
+    public string ArtifactClass;
+    public string? Candidate;
+    public string? Channel;
+    public string? Version;
+    public string? SourceSha;
+}
+
+public json(snake_case) Record RuntimePointer {
+    public string ArtifactClass;
+    public string Version;
+    public string Manifest;
+    public string? Channel;
+    public string? Candidate;
+}
+
+public Class Publisher : IPublicationPlan {
+    /// <summary>Plan immutable payloads followed by signed APT metadata, catalog and pointer.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    public static Result<void,string> Run(Array<string> args, CancellationToken token) {
+        if (args.Count > 0 && args.At(0) == "release")
+            return PublicationDriver.Publish(args, 18, new Publisher(), token);
+        if (args.Count > 0 && args.At(0) == "prepare")
+            return Prepare(args, token);
+        if (args.Count == 5 && args.At(0) == "verify")
+            return Publication.Verify(args.At(1), args.At(2), args.At(3), args.At(4), token);
+        if (args.Count == 8 && args.At(0) == "upload") {
+            string destination = "s3://" + args.At(2) + "/" + args.At(4);
+            Array<string> upload = ["s3", "cp", args.At(5), destination, "--endpoint-url", args.At(3),
+                "--region", "auto", "--only-show-errors", "--content-type", args.At(6),
+                "--cache-control", CacheControl(args.At(7))];
+            return Publication.Command(args.At(1), upload, token);
+        }
+        if (args.Count == 5 && args.At(0) == "check-catalog") {
+            Array<string> check = ["s3api", "head-object", "--bucket", args.At(2), "--key", args.At(4),
+                "--endpoint-url", args.At(3), "--region", "auto"];
+            return Publication.Command(args.At(1), check, token);
+        }
+        if (args.Count == 5 && args.At(0) == "read-pointer") {
+            string source = "s3://" + args.At(2) + "/" + args.At(4);
+            Array<string> read = ["s3", "cp", source, "-", "--endpoint-url", args.At(3),
+                "--region", "auto", "--only-show-errors"];
+            return Publication.Command(args.At(1), read, token);
+        }
+        if (args.Count == 3 && args.At(0) == "advance")
+            return Advance(args.At(1), args.At(2));
+        if (args.Count == 10 && args.At(0) == "validate")
+            return Validate(args);
+        if (args.Count < 6 || args.At(0) != "plan")
+            return Result<void,string>.Failure("runtime.invalid_request");
+
+        string prefix = args.At(2);
+        string candidate = args.At(4);
+        string root = Publication.Key(prefix, "releases/" + args.At(3));
+        if (candidate != "")
+            root = Publication.Key(prefix, "candidates/" + candidate);
+        var objects = List<PublicationObject>.Empty();
+
+        for (int index = 6; index < args.Count; index = index + 1) {
+            string path = args.At(index);
+            var parts = Format.Fields(path, "/");
+            string name = parts.At(parts.Count - 1);
+            string cache = CacheControl(name);
+            if (args.At(5) == "apt" || args.At(5) == "permanent") {
+                int phase = AptPhase(path, name);
+                if (candidate != "" && args.At(5) == "apt") {
+                    objects.Add(PublicationObject(index - 6, root + "/apt/" + path, phase, "", cache));
+                    continue;
+                }
+                if (candidate != "" && phase > 0)
+                    phase = phase + 5;
+                objects.Add(PublicationObject(index - 6, "apt/" + path, phase, "", cache));
+            } else if (args.At(5) == "artifacts") {
+                int phase = 0;
+                if (path == "release-manifest.json")
+                    phase = 5;
+                objects.Add(PublicationObject(index - 6, root + "/" + path, phase, "", cache));
+            } else if (args.At(5) == "pointer") {
+                string key = Publication.Key(prefix, "runtime/latest.json");
+                objects.Add(PublicationObject(index - 6, key, 10, "", cache));
+            } else {
+                return Result<void,string>.Failure("runtime.unknown_artifact");
+            }
+        }
+
+        return Publication.Write(args.At(1), objects, token);
+    }
+
+    private static string Text(string? value) {
+        if (value.HasValue)
+            return value.Value;
+        return "";
+    }
+
+    /// <summary>Verify pinned inputs before planning, even for provider-free dry runs.</summary>
+    /// <param name="args">Ordered command arguments.</param>
+    /// <param name="prefix">Storage prefix for published object keys.</param>
+    /// <param name="plan">Output path for the reviewed publication plan.</param>
+    /// <param name="mode">Mode selected by the workflow.</param>
+    /// <param name="token">Cancellation requested by the caller.</param>
+    /// <returns>Whether to proceed with the reviewed plan.</returns>
+    public Result<bool,string> Plan(Array<string> args,
+        string prefix,
+        string plan,
+        string mode,
+        CancellationToken token) {
+        Array<string> prepare = ["prepare", args.At(1), args.At(13), args.At(14), prefix,
+            args.At(15), args.At(16), args.At(17), args.At(5) + "/latest.json", plan, args.At(11), args.At(12), mode];
+        try Prepare(prepare, token);
+
+        return Result<bool,string>.Success(true);
+    }
+
+    /// <summary>Bind the signed APT tree, catalog and last-written pointer to one plan.</summary>
+    private static Result<void,string> Prepare(Array<string> args, CancellationToken token) {
+        if (args.Count != 13 || (args.At(12) != "dry-run" && args.At(12) != "publish"))
+            return Result<void,string>.Failure("runtime.invalid_prepare");
+
+        var planner = new PublicationPlanner(args.At(1));
+        string prefix = args.At(4);
+        string version = args.At(5);
+        string candidate = args.At(6);
+        string suite = "stable";
+        string root = Publication.Key(prefix, "releases/" + version);
+        string? channel = null;
+        string? selected = null;
+        if (candidate != "") {
+            root = Publication.Key(prefix, "candidates/" + candidate);
+            suite = "staging";
+            channel = suite;
+            selected = candidate;
+        }
+
+        string catalogKey = root + "/release-manifest.json";
+        var artifacts = try planner.Inventory(args.At(2), true, token);
+        bool found = false;
+
+        foreach (PublicationSource file in artifacts.Files) {
+            string name = file.Relative;
+            int phase = 0;
+            if (name == "release-manifest.json") {
+                var bytes = try File.ReadBytes(file.Source, 1048576, token);
+                var limits = new JsonReadLimits { inputBytes = 1048576 };
+                var catalog = try RuntimeCatalogJsonCodec.DecodeOwned(bytes, limits, false, token);
+                Array<string> values = ["validate", version, candidate, args.At(7), prefix, catalog.ArtifactClass,
+                    Text(catalog.Candidate), Text(catalog.Channel), Text(catalog.Version), Text(catalog.SourceSha)];
+                try Validate(values);
+                phase = 5;
+                found = true;
+            }
+
+            try planner.Add(file, PublicationObject(0, root + "/" + name, phase, ContentType(name), CacheControl(name)));
+        }
+        if (!found)
+            return Result<void,string>.Failure("Release catalog is missing");
+
+        var apt = try planner.Inventory(args.At(3), true, token);
+        bool hasSignature = false;
+        foreach (PublicationSource file in apt.Files) {
+            string path = file.Relative;
+            var parts = Format.Fields(path, "/");
+            string name = parts.At(parts.Count - 1);
+            if (path == "dists/" + suite + "/InRelease" && file.Size > 0)
+                hasSignature = true;
+            int phase = AptPhase(path, name);
+            if (candidate != "") {
+                try planner.Add(file, PublicationObject(0, root + "/apt/" + path, phase, ContentType(name), CacheControl(name)));
+                if (phase > 0)
+                    phase = phase + 5;
+            }
+
+            try planner.Add(file, PublicationObject(0, "apt/" + path, phase, ContentType(name), CacheControl(name)));
+        }
+        if (!hasSignature)
+            return Result<void,string>.Failure("Signed APT repository is missing");
+
+        var pointer = RuntimePointer("runtime", version, catalogKey, channel, selected);
+        var body = try RuntimePointerJsonCodec.EncodeOwned(pointer, 65536, false, token);
+        try File.WriteBytesAtomic(args.At(8), body, 65536, token);
+
+        var source = try planner.Inspect(args.At(8), token);
+        string key = Publication.Key(prefix, "runtime/latest.json");
+        try planner.Add(source, PublicationObject(0, key, 10, "application/json", "no-cache"));
+
+        return planner.Save(args.At(9), args.At(10), args.At(11), args.At(12) == "dry-run", token);
+    }
+
+    private static string ContentType(string path) {
+        if (Publication.EndsWith(path, ".json"))
+            return "application/json";
+        if (Publication.EndsWith(path, ".deb"))
+            return "application/vnd.debian.binary-package";
+        if (Publication.EndsWith(path, ".gz"))
+            return "application/gzip";
+        if (Publication.EndsWith(path, ".zip"))
+            return "application/zip";
+        return "application/octet-stream";
+    }
+
+    private static int AptPhase(string path, string name) {
+        if (string.StartsWith(path, "pool/") || string.Utf8IndexOf("/" + path, "/by-hash/", 0) >= 0)
+            return 0;
+        if (name == "Release")
+            return 2;
+        if (name == "Release.gpg")
+            return 3;
+        if (name == "InRelease")
+            return 4;
+        return 1;
+    }
+
+    private static string CacheControl(string name) {
+        if (name == "InRelease" || name == "Release" || name == "Packages" || name == "Packages.gz" ||
+            name == "latest.json" || Publication.EndsWith(name, ".sh") ||
+            Publication.EndsWith(name, ".ps1") || Publication.EndsWith(name, ".gpg"))
+            return "no-cache";
+        return "public, max-age=31536000, immutable";
+    }
+
+    private static bool Decimal(string value) {
+        for (int index = 0; index < string.Utf8Length(value); index = index + 1) {
+            int digit = string.ByteAtOr(value, index, -1);
+            if (digit < 48 || digit > 57)
+                return false;
+        }
+
+        return value != "";
+    }
+
+    private static bool Version(string value) {
+        var parts = Format.Fields(value, ".");
+        return parts.Count == 3 && Decimal(parts.At(0)) && Decimal(parts.At(1)) && Decimal(parts.At(2));
+    }
+
+    private static Result<void,string> Validate(Array<string> args) {
+        string version = args.At(1);
+        string candidate = args.At(2);
+        if (!Version(version) || args.At(5) != "runtime")
+            return Result<void,string>.Failure("Invalid runtime version or catalog");
+        if (candidate == "" && args.At(3) == "stable") {
+            string channel = args.At(7);
+            if (args.At(6) != "" || (channel != "" && channel != "stable") || args.At(8) != version)
+                return Result<void,string>.Failure("Stable catalog does not match the release");
+
+            return Result<void,string>.Success();
+        }
+
+        string sha = args.At(9);
+        var fields = Format.Fields(candidate, ".");
+        if (args.At(3) != "staging" || args.At(4) != "packages" ||
+            !string.StartsWith(candidate, version + "-staging.") || fields.Count != 6 ||
+            !Decimal(fields.At(3)) || !Decimal(fields.At(4)) || !Format.LowerHex(sha, 40) ||
+            fields.At(5) != string.Utf8Slice(sha, 0, 12) ||
+            args.At(6) != candidate || args.At(7) != "staging" || args.At(8) != version)
+            return Result<void,string>.Failure("Staging catalog does not match the candidate");
+        return Result<void,string>.Success();
+    }
+
+    /// <summary>Advance the publication phase after verifying the previous writes.</summary>
+    private static Result<void,string> Advance(string version, string current) {
+        if (!Version(version) || !Version(current))
+            return Result<void,string>.Failure("Invalid runtime release version");
+
+        var next = Format.Fields(version, ".");
+        var previous = Format.Fields(current, ".");
+
+        for (int index = 0; index < 3; index = index + 1) {
+            int newer = try Storage.Number(next.At(index));
+            int older = try Storage.Number(previous.At(index));
+            if (newer > older)
+                return Result<void,string>.Success();
+            if (newer < older)
+                return Result<void,string>.Failure("Native release version must advance");
+        }
+
+        return Result<void,string>.Failure("Native release version must advance");
+    }
+}

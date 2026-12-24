@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+/// <summary>Identifies a read-only REST v1 operation with a defined response shape.</summary>
+public Enum WorkflowRead {
+    ListRuns,
+    ReadRun,
+    ReadRunEvents,
+    ListCommands,
+    ReadRevision,
+    PlanWorkflow,
+    ReadApproval
+}

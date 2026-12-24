@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+module DockPipe.WorkflowApi;
+
+import PipeLang.Json;
+
+/// <summary>Encodes the fields selected by the REST operation. Omitted optional fields are absent on the wire.</summary>
+public json(snake_case) Record ActionBody {
+    public string? RevisionId json("revision_id");
+    public string? Target;
+    public string? ApprovalId json("approval_id");
+    public string? IdempotencyKey json("idempotency_key");
+    public string? Yaml;
+    public List<string>? Artifacts;
+    public List<string>? Arguments;
+    public string? RunId json("run_id");
+    public bool? Summary;
+    public string? Id;
+    public string? Path;
+    public int? Offset;
+    public int? Limit;
+}
