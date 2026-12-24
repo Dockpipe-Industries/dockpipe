@@ -195,9 +195,9 @@ jobs:
           elif [[ "$dry_run" == false ]]; then
             sign_macos=true
           fi
-          # Qualify the first signing rollout without publishing a staging prerelease.
+          # Qualify the corrected signing command without publishing a staging prerelease.
           # Reruns retain the same push base. Subsequent staging pushes use normal publication.
-          if [[ "${INPUT_STAGING:-false}" == true && "${PUSH_BASE:-}" == e7ef8ba91624003c07438cccf6310a79dbd66f9e ]]; then
+          if [[ "${INPUT_STAGING:-false}" == true && "${PUSH_BASE:-}" == c39a098a76ac8f9d5af04005e4d214b20b51a20a ]]; then
             dry_run=true
             build_msi=false
             candidate=""
