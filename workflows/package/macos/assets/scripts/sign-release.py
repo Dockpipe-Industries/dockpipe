@@ -88,9 +88,10 @@ def sign(path, identity, *options):
 
 def sign_app(app, identity):
     # Visit real paths only. Framework aliases must stay inside the app.
+    bundle_root = app.resolve(strict=True)
     for path in app.rglob("*"):
         if path.is_symlink():
-            path.resolve(strict=True).relative_to(app)
+            path.resolve(strict=True).relative_to(bundle_root)
 
     identifiers = dict(line.split(" ", 1) for line in evaluate("helpers"))
     for directory, _, names in os.walk(app, topdown=False):

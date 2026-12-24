@@ -101,6 +101,27 @@ class SigningTests(unittest.TestCase):
                     signing.unpack_cli(archive, destination)
                     self.assertEqual(destination.read_bytes(), b"cli")
 
+    def test_framework_alias_under_symlinked_temp_parent_stays_inside_bundle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            physical = root / "private" / "var"
+            physical.mkdir(parents=True)
+            (root / "var").symlink_to(physical, target_is_directory=True)
+            app = root / "var" / "DockPipe.app"
+            versions = app / "Contents/Frameworks/Example.framework/Versions"
+            (versions / "A").mkdir(parents=True)
+            (versions / "Current").symlink_to("A", target_is_directory=True)
+
+            with patch.object(signing, "evaluate", return_value=[]), patch.object(signing, "run") as run:
+                signing.sign_app(app, "test")
+                run.assert_called()
+
+                run.reset_mock()
+                (versions / "escape").symlink_to(root, target_is_directory=True)
+                with self.assertRaises(ValueError):
+                    signing.sign_app(app, "test")
+                run.assert_not_called()
+
     def test_nested_code_signed_before_parent_with_helper_entitlements(self):
         with tempfile.TemporaryDirectory() as directory:
             app = Path(directory) / "DockPipe.app"
