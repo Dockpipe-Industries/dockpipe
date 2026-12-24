@@ -22,15 +22,17 @@ type workflowIntent struct {
 }
 
 type workflowResult struct {
-	Challenge   []byte                   `json:"challenge,omitempty"`
-	ExpectedKey string                   `json:"expected_key,omitempty"`
-	Review      *remote.BindingReview    `json:"review,omitempty"`
-	Digest      string                   `json:"digest,omitempty"`
-	Device      string                   `json:"device,omitempty"`
-	Choices     []network.WorkflowChoice `json:"choices"`
-	History     []network.WorkflowRun    `json:"history"`
-	Run         network.RunDetails       `json:"run"`
-	Message     string                   `json:"message"`
+	EnrollmentAvailable bool                     `json:"enrollmentAvailable,omitempty"`
+	ComparisonCode      string                   `json:"comparisonCode,omitempty"`
+	Challenge           []byte                   `json:"challenge,omitempty"`
+	ExpectedKey         string                   `json:"expected_key,omitempty"`
+	Review              *remote.BindingReview    `json:"review,omitempty"`
+	Digest              string                   `json:"digest,omitempty"`
+	Device              string                   `json:"device,omitempty"`
+	Choices             []network.WorkflowChoice `json:"choices"`
+	History             []network.WorkflowRun    `json:"history"`
+	Run                 network.RunDetails       `json:"run"`
+	Message             string                   `json:"message"`
 }
 
 //export DockpipeMobileWorkflow
@@ -60,6 +62,15 @@ func workflowOperation(request workflowIntent) workflowResult {
 	var result workflowResult
 	var err error
 	switch request.Action {
+	case "enrollment-available":
+		result.EnrollmentAvailable = session.EnrollmentAvailable(ctx)
+	case "enrollment-begin":
+		result.Challenge, err = session.BeginEnrollment(ctx, request.Proof)
+		if err == nil {
+			result.ComparisonCode = remote.BindingComparisonCode(result.Challenge)
+		}
+	case "enrollment-finish":
+		err = session.FinishEnrollment(ctx, request.Proof)
 	case "binding-review":
 		result.Device = session.BindingReviewerFingerprint()
 		result.Review, err = session.BindingReview(ctx)

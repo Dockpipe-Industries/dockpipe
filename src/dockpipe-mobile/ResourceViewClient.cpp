@@ -65,7 +65,8 @@ QVariantMap biometricWorkflowRequest(QByteArray request)
                                                      : ResourceViewClient::tr("Cancelled or signature rejected.")}};
     }
 #endif
-    if (action != QStringLiteral("binding-review") && action != QStringLiteral("binding-approve"))
+    const bool enrollment = action == QStringLiteral("enroll-approver");
+    if (!enrollment && action != QStringLiteral("binding-review") && action != QStringLiteral("binding-approve"))
         return invokeTransport(request, DockpipeMobileWorkflow);
 
     const auto publicKey = bindingPublicKey();
@@ -81,27 +82,37 @@ QVariantMap biometricWorkflowRequest(QByteArray request)
 
     // Obtain the exact challenge from the authenticated session again. Never
     // use bytes or a signature passed from the presentation layer.
+    if (fingerprint.isEmpty())
+        return {{QStringLiteral("message"), ResourceViewClient::tr("A hardware biometric key is unavailable.")}};
+
+    QJsonObject proof{{QStringLiteral("public_key"), QString::fromLatin1(publicKey.toBase64())}};
     intent.remove(QStringLiteral("proof"));
-    intent.insert(QStringLiteral("action"), QStringLiteral("binding-challenge"));
+    if (enrollment) {
+        intent.insert(QStringLiteral("action"), QStringLiteral("enrollment-begin"));
+        intent.insert(QStringLiteral("proof"), proof);
+    } else {
+        intent.insert(QStringLiteral("action"), QStringLiteral("binding-challenge"));
+    }
     const auto challengeReply = invokeTransport(QJsonDocument(intent).toJson(QJsonDocument::Compact),
                                                 DockpipeMobileWorkflow);
     const auto challenge = QByteArray::fromBase64(challengeReply.value(QStringLiteral("challenge")).toByteArray());
-    if (challenge.isEmpty() || fingerprint.isEmpty()
-        || fingerprint != challengeReply.value(QStringLiteral("expected_key")).toString()) {
+    if (challenge.isEmpty() || (!enrollment && fingerprint != challengeReply.value(QStringLiteral("expected_key")).toString())) {
         return {{QStringLiteral("message"), ResourceViewClient::tr("Review the current request on the enrolled device.")}};
     }
 
-    const auto signature = signBindingApproval(challenge);
+    const auto signature = signBindingApproval(challenge, enrollment);
     if (signature.isEmpty())
         return {{QStringLiteral("message"), ResourceViewClient::tr("Biometric approval did not complete.")}};
 
-    const QJsonObject proof{
-        {QStringLiteral("public_key"), QString::fromLatin1(publicKey.toBase64())},
-        {QStringLiteral("signature"), QString::fromLatin1(signature.toBase64())}
-    };
-    intent.insert(QStringLiteral("action"), QStringLiteral("binding-approve"));
+    proof.insert(QStringLiteral("signature"), QString::fromLatin1(signature.toBase64()));
+    intent.insert(QStringLiteral("action"), enrollment ? QStringLiteral("enrollment-finish")
+                                                      : QStringLiteral("binding-approve"));
     intent.insert(QStringLiteral("proof"), proof);
-    return invokeTransport(QJsonDocument(intent).toJson(QJsonDocument::Compact), DockpipeMobileWorkflow);
+    auto result = invokeTransport(QJsonDocument(intent).toJson(QJsonDocument::Compact), DockpipeMobileWorkflow);
+    if (enrollment && result.value(QStringLiteral("message")).toString().isEmpty())
+        result.insert(QStringLiteral("comparisonCode"), challengeReply.value(QStringLiteral("comparisonCode")));
+
+    return result;
 }
 #endif
 

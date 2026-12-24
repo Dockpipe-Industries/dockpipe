@@ -11,6 +11,7 @@ import (
 // Review checks local configuration without running a provider. Its result
 // stays inside the broker and runs only after fresh OS authentication.
 type DesktopForwarding struct {
+	Enroll       bool
 	BiometricKey string
 	Local        bool
 	Approver     string
@@ -25,19 +26,25 @@ func (a *SecurityAuthority) EnableDesktopForwarding(policy DesktopForwarding) er
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 
-	if (policy.StepUp != nil || policy.BiometricKey != "") && policy.Approver == "" {
+	if !policy.Enroll && (policy.StepUp != nil || policy.BiometricKey != "") && policy.Approver == "" {
 		return errBindingDenied
 	}
 	if policy.BiometricKey != "" && !validMachineNonce(policy.BiometricKey) {
 		return errBindingDenied
 	}
-	if policy.Approver != "" && a.checkReviewer == nil {
+	if (policy.Enroll || policy.Approver != "") && a.checkReviewer == nil {
 		return errBindingDenied
 	}
 	if policy.Review == nil || policy.Scope == "" || a.desktopForward.Review != nil {
 		return errBindingDenied
 	}
 
+	if policy.Enroll {
+		if policy.Approver != "" || policy.BiometricKey != "" || !validMachineNonce(policy.Scope) {
+			return errBindingDenied
+		}
+		a.enrollmentReady = make(chan struct{}, 1)
+	}
 	a.desktopForward = policy
 	return nil
 }
@@ -64,7 +71,7 @@ func (a *SecurityAuthority) forwardFromDesktop(ctx context.Context, pid int, req
 	policy := a.desktopForward
 	a.mutex.Unlock()
 
-	if policy.Review == nil || policy.Scope != request.Scope || request.Broker != a.audience ||
+	if policy.Enroll || policy.Review == nil || policy.Scope != request.Scope || request.Broker != a.audience ||
 		request.Values != nil || request.Ticket != "" || request.Reuse || request.Seconds != 0 ||
 		request.Job.Root != "" || request.Job.Validate() != nil || request.Job.BindingGrant == "" ||
 		request.Job.BindingGrant != BindingGrant(request.Job, request.Selection) {

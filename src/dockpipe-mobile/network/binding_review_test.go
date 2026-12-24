@@ -20,6 +20,17 @@ func TestBindingReviewExpiredSession(t *testing.T) {
 	}
 
 	session.expiresAt = time.Now().Add(-time.Second)
+	if session.EnrollmentAvailable(t.Context()) {
+		t.Fatal("offered enrollment to expired session")
+	}
+	proof := &remote.BindingProof{PublicKey: make([]byte, 65)}
+	if _, err := session.BeginEnrollment(t.Context(), proof); err == nil {
+		t.Fatal("issued enrollment to expired session")
+	}
+	if session.FinishEnrollment(t.Context(), proof) == nil {
+		t.Fatal("enrolled expired session")
+	}
+
 	if session.BindingReviewerFingerprint() != "" {
 		t.Fatal("retained expired reviewer")
 	}

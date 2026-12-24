@@ -58,6 +58,14 @@ TestCase {
         tryVerify(function() { return !dialog.visible })
     }
 
+    function test_verificationDetailsAreOptional() {
+        verify(!dialog.detailsVisible)
+        dialog.detailsVisible = true
+        verify(dialog.canApprove)
+        dialog.detailsVisible = false
+        compare(decisions.count, 0)
+    }
+
     function test_oneDecision() {
         dialog.decide("binding-approve")
         dialog.decide("binding-approve")

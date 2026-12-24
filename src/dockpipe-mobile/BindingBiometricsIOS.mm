@@ -73,13 +73,14 @@ QByteArray bindingPublicKey()
     }
 }
 
-QByteArray signBindingApproval(const QByteArray &challenge)
+QByteArray signBindingApproval(const QByteArray &challenge, bool enrollment)
 {
     @autoreleasepool {
         LAContext *context = [[LAContext alloc] init];
         context.localizedFallbackTitle = @"";
         context.touchIDAuthenticationAllowableReuseDuration = 0;
-        context.localizedReason = @"Approve this Dockpipe workflow once";
+        context.localizedReason = enrollment ? @"Enroll this device for Dockpipe workflow approvals"
+                                             : @"Approve this Dockpipe workflow once";
         if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:nullptr])
             return {};
 

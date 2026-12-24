@@ -75,7 +75,7 @@ qt_add_qml_module(dockpipe-mobile
     URI Dockpipe.Mobile
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    QML_FILES Main.qml RemoteAppsPage.qml RemoteResourcesPage.qml RemoteWorkflowsPage.qml BindingReviewDialog.qml
+    QML_FILES Main.qml RemoteAppsPage.qml RemoteResourcesPage.qml RemoteWorkflowsPage.qml BindingReviewDialog.qml BindingEnrollmentDialog.qml
               RemoteBrowserPage.qml RenderedBrowserPane.qml MobileDesktopPane.qml MobileTerminalPane.qml DockpipeActionButton.qml
               DockpipeTargetPicker.qml RemoteContainersPage.qml RemoteSystemMetrics.qml MobileNavigationGlyph.qml
               DockpipeSectionTab.qml MobileGitDiff.qml MobileGitChanges.qml MobileGitHistory.qml MobileSubnav.qml MobileWorkspaceHeading.qml
@@ -218,6 +218,18 @@ if(ANDROID)
     qt_add_android_permission(dockpipe-mobile NAME android.permission.USE_BIOMETRIC)
     if(NOT DOCKPIPE_BIOMETRIC_CHECK)
         qt_add_android_permission(dockpipe-mobile NAME android.permission.INTERNET)
+        target_sources(dockpipe-mobile PRIVATE PairingScannerAndroid.cpp)
+        target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_ANDROID_SCANNER)
+        set(scanner_path "src/com/dockpipe/mobile/PairingScanner.java")
+        configure_file("android/${scanner_path}" "${android_package_source}/${scanner_path}" COPYONLY)
+        file(READ "${QT6_INSTALL_PREFIX}/src/android/templates/build.gradle" android_gradle)
+        string(APPEND android_gradle [=[
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
+]=])
+        file(WRITE "${android_package_source}/build.gradle" "${android_gradle}")
     endif()
 endif()
 qt_finalize_executable(dockpipe-mobile)

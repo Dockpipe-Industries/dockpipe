@@ -16,7 +16,9 @@ See the [foreground broker contract](../../../runtime/remote-nodes.md#desktop-br
 share the same pending handoff. Verify native multi-account isolation, device
 enrollment and provider UI on each target before marking qualification complete.
 For #528, verify [per-use signing](../../../../src/dockpipe-mobile/README.md#offline-biometric-check)
-on physical devices before recording a paired approval.
+on physical devices before recording a paired approval. Exercise QR sign-in,
+desktop code confirmation and a separate workflow request with the
+[interactive broker](../../../runtime/remote-nodes.md#require-a-decision-from-another-device).
 The mobile workflow page polls only on explicit review. Shared inbox and
 notification delivery remain tracked in #477 and #478.
 

@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <utility>
 
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(DOCKPIPE_ANDROID_SCANNER)
 void scanDockpipePairingCode(std::function<void(QString, QString)> completion);
 #endif
 
@@ -437,7 +437,7 @@ void NetworkClient::connectPairingLink(const QString &link)
         const QString brokerKey = query.queryItemValue(QStringLiteral("key"), QUrl::FullyDecoded);
         const int fields = node.isEmpty() ? 2 : 3;
 
-        if (savedNetworksSupported() && address.isValid() && !address.hasFragment()
+        if ((savedNetworksSupported() || pairingScannerAvailable()) && address.isValid() && !address.hasFragment()
             && query.queryItems().size() == fields && !origin.isEmpty() && !brokerKey.isEmpty()
             && !origin.contains(QChar(u'\0')) && !node.contains(QChar(u'\0')) && !brokerKey.contains(QChar(u'\0'))
             && origin.size() <= 250 && node.size() <= 64 && brokerKey.size() <= 128) {
@@ -571,7 +571,7 @@ QString NetworkClient::canonicalDeviceOrigin(const QString &origin) const
 
 void NetworkClient::startDevicePairing(const QString &origin, const QString &node, const QString &brokerKey)
 {
-    if (!savedNetworksSupported() || m_busy || m_signedIn || m_scanningPairingCode)
+    if ((!savedNetworksSupported() && !pairingScannerAvailable()) || m_busy || m_signedIn || m_scanningPairingCode)
         return;
 
     const QString address = canonicalDeviceOrigin(origin);
@@ -665,6 +665,13 @@ void NetworkClient::usePendingDevice(const QString &origin, bool activate)
         if (!credential)
             return result;
 
+        if (!SavedNetworkStore::supported()) {
+            // The Android session already owns its credential. Keep no saved copy.
+            DockpipeMobileFreeEnrollment(credential, size);
+            SavedNetworkStore::remove(origin, SavedNetworkStore::Record::PendingDevice);
+            return result;
+        }
+
         return finishEnrollment(std::move(result), origin, credential, size);
     });
 }
@@ -687,7 +694,7 @@ void NetworkClient::pastePairingLink()
 
 bool NetworkClient::pairingScannerAvailable() const
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(DOCKPIPE_ANDROID_SCANNER)
     return true;
 #else
     return false;
@@ -696,7 +703,7 @@ bool NetworkClient::pairingScannerAvailable() const
 
 void NetworkClient::scanPairingCode()
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(DOCKPIPE_ANDROID_SCANNER)
     if (m_busy || m_signedIn || m_scanningPairingCode)
         return;
 

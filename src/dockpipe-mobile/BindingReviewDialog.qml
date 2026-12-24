@@ -7,9 +7,11 @@ Dialog {
 
     required property var theme
     required property bool available
+    signal enrollRequested()
     signal decided(string action, string digest)
 
     property var review: null
+    property bool detailsVisible: false
     property string digest
     property string device
     property string signingKey
@@ -43,6 +45,7 @@ Dialog {
 
     onOpened: {
         now = Date.now()
+        detailsVisible = false
         reviewScroll.contentItem.contentY = 0
     }
     onClosed: {
@@ -68,6 +71,15 @@ Dialog {
             width: reviewScroll.availableWidth
             spacing: bindingDialog.theme.pageSpacing
 
+            Button {
+                visible: !bindingDialog.review && bindingDialog.available
+                text: qsTr("Set up biometric approvals")
+                onClicked: {
+                    bindingDialog.close()
+                    bindingDialog.enrollRequested()
+                }
+            }
+
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -76,22 +88,15 @@ Dialog {
                 text: {
                     const entry = bindingDialog.review
                     if (!entry)
-                        return qsTr("No pending request available. Verify this device fingerprint on the desktop.") + "\n" + bindingDialog.device + "\n\n" + bindingDialog.keyDescription
+                        return qsTr("No pending request. Open this screen again when a workflow needs approval.")
 
                     return [
-                        qsTr("Run %1 on %2 once").arg(entry.job.id).arg(entry.job.node),
+                        qsTr("Run job %1 on %2 once?").arg(entry.job.id).arg(entry.job.node),
                         entry.local ? qsTr("Local isolated worker") : qsTr("Paired worker"),
-                        qsTr("The workflow and worker can read these values."),
-                        entry.selection.environment + "\n" + entry.selection.bindings.join(", "),
+                        qsTr("The workflow and worker can read %1 from %2.").arg(entry.selection.bindings.join(", ")).arg(entry.selection.environment),
                         qsTr("Expires %1").arg(new Date(entry.expires_at).toLocaleString()),
                         entry.require_pam ? qsTr("The host also requires PAM approval.") : "",
-                        qsTr("Worker fingerprint") + "\n" + entry.job.target.fingerprint,
-                        qsTr("Generation") + "\n" + entry.job.target.generation,
-                        qsTr("Workflow digest") + "\n" + entry.job.bundle_hash,
-                        qsTr("Reviewed scope") + "\n" + entry.sender_scope,
-                        qsTr("Broker") + "\n" + entry.broker_fingerprint,
-                        qsTr("This device") + "\n" + bindingDialog.device,
-                        bindingDialog.keyDescription,
+                        bindingDialog.signingKey ? "" : bindingDialog.keyDescription,
                         bindingDialog.signingKey && entry.biometric_key !== bindingDialog.signingKey
                             ? qsTr("The desktop must enroll this signing key before approval.") : ""
                     ].filter(Boolean).join("\n\n")
@@ -114,6 +119,35 @@ Dialog {
                 enabled: bindingDialog.current
                 text: qsTr("Deny")
                 onClicked: bindingDialog.decide("binding-deny")
+            }
+
+            Button {
+                Layout.fillWidth: true
+                text: bindingDialog.detailsVisible ? qsTr("Hide verification details") : qsTr("Show verification details")
+                onClicked: bindingDialog.detailsVisible = !bindingDialog.detailsVisible
+            }
+
+            Label {
+                visible: bindingDialog.detailsVisible
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: bindingDialog.theme.textColor
+                text: {
+                    const entry = bindingDialog.review
+                    const details = [
+                        qsTr("This device") + "\n" + bindingDialog.device,
+                        bindingDialog.keyDescription
+                    ]
+                    if (entry) {
+                        details.push(qsTr("Worker fingerprint") + "\n" + entry.job.target.fingerprint,
+                                     qsTr("Generation") + "\n" + entry.job.target.generation,
+                                     qsTr("Workflow digest") + "\n" + entry.job.bundle_hash,
+                                     qsTr("Reviewed scope") + "\n" + entry.sender_scope,
+                                     qsTr("Broker") + "\n" + entry.broker_fingerprint)
+                    }
+                    return details.join("\n\n")
+                }
             }
 
             DockpipeActionButton {

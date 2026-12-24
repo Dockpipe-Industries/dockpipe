@@ -1272,9 +1272,30 @@ and any independent service grants remain outside this workflow grant.
 
 #### Require a decision from another device
 
-On an enrolled, signed-in scoped client run `dockpipe remote forward-identity`
-or open **Workflows → Review secret access** on mobile. Verify the scoped
-client fingerprint directly on that device. The desktop owner explicitly
+For a phone, start the broker in an interactive terminal with enrollment
+enabled for the reviewed scope.
+
+```bash
+dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE" \
+  --forward-enroll
+```
+
+Unlock the broker, then scan its existing pairing QR in the mobile app and
+complete normal sign-in. Choose **Set up with biometrics**. On an already
+paired phone, use **Workflows → Review secret access → Set up biometric
+approvals**. Compare both groups of digits with the foreground terminal.
+Confirm with `y` only when they match the phone you are holding. Decline
+unexpected prompts. A rejected or expired confirmation stops this foreground
+broker. Restart it to try again.
+
+The broker verifies the biometric signature in the signed session and pins
+both public identities for this process. Forwarding stays blocked until
+confirmation succeeds. Enrollment does not authorize a workflow. Restarting
+the broker requires a fresh enrollment or explicit pins. The code is valid
+for at most two minutes and cannot be used to sign in.
+
+For a desktop approver, run `dockpipe remote forward-identity` on an enrolled,
+signed-in scoped client and verify its fingerprint directly on that device. The desktop owner explicitly
 selects that key as an additional approver for one reviewed scope.
 
 ```bash
@@ -1303,8 +1324,8 @@ decision receipt confirms only the decision. Locking, cancellation, expiry,
 restart, sign-out, denial or loss of the required decision prevents release.
 Reconnecting cannot restore a consumed decision.
 
-The desktop client asks for native OS authentication on approval. For a
-phone, verify **both** full fingerprints directly in **Workflows → Review
+The desktop client asks for native OS authentication on approval. If using
+explicit pins instead of interactive phone enrollment, verify **both** full fingerprints directly in **Workflows → Review
 secret access**. Pin the biometric key alongside the scoped client key.
 
 ```bash
@@ -1321,7 +1342,7 @@ The broker verifies the pinned signature and relies on the operator to enroll
 a trusted device. It does not perform remote hardware attestation. The provider
 retains its own authentication requirements.
 
-On Linux, add `--forward-pam` alongside `--forward-approver` to also require a
+On Linux, add `--forward-pam` alongside `--forward-enroll` or `--forward-approver` to also require a
 host administrator's dedicated `/etc/pam.d/dockpipe-forward` service. The
 broker requires a root-owned, non-writable-by-others service and executable
 `/usr/bin/pamtester`. It requests authentication and account validation for the

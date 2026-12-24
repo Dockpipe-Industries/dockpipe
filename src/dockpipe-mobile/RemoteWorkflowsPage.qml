@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: page
 
+    signal enrollRequested()
+
     required property var theme
     required property bool active
     required property bool signedIn
@@ -519,6 +521,8 @@ Item {
 
     BindingReviewDialog {
         id: bindingDialog
+
+        onEnrollRequested: page.enrollRequested()
 
         theme: page.theme
         available: page.active && page.signedIn && page.refreshAvailable

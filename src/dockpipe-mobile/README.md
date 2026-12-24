@@ -140,7 +140,8 @@ GOWORK=off go run ./src/dockpipe-mobile/testnet \
 
 For a phone test, use a reachable test origin and pass its interface and port
 with `--listen`. Render the private `pairing-qr.txt` as a QR code and choose
-**Scan pairing code** on iOS. On a device without the in-app scanner, copy the
+**Scan pairing code** on iOS or Android. Android uses Google Code Scanner
+through Google Play services. If the scanner is unavailable, copy the
 link and choose **Paste pairing link**. The code expires after 15 minutes and
 can be redeemed once. The test link pins the server certificate for its HTTPS
 origin. iOS remembers the validated enrollment in Keychain after a successful
@@ -225,6 +226,14 @@ The script builds a Go transport shared library and a debug APK for each chosen
 ABI in a separate build directory. Install the APK with `adb install`.
 
 ## Signed workflow decisions
+
+When a foreground broker has `--forward-enroll` enabled, signing in after
+QR pairing offers **Set up with biometrics**. The phone signs an enrollment
+challenge with its hardware key. Compare the two groups of digits on both
+devices, then confirm on the desktop only if they match. Never send the QR
+or enter a fingerprint. Each workflow still needs a separate approval.
+Android keeps a single pending owner pairing in memory until connection,
+discard or process exit. A new session needs pairing again after sign-out.
 
 **Workflows → Review secret access** shows the signed-in scoped client
 fingerprint and requests the current broker review. The owner must pin

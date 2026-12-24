@@ -124,6 +124,12 @@ ApplicationWindow {
     palette.highlight: accentColor
     palette.highlightedText: accentTextColor
 
+    BindingEnrollmentDialog {
+        id: enrollmentDialog
+
+        signedIn: client.signedIn
+    }
+
     NetworkClient {
         id: client
 
@@ -1506,6 +1512,7 @@ ApplicationWindow {
                     }
 
                     RemoteWorkflowsPage {
+                        onEnrollRequested: enrollmentDialog.checkAvailability(true)
                         id: workflowPage
 
                         objectName: "workflowsPage"

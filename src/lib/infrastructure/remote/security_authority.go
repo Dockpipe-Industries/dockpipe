@@ -72,6 +72,8 @@ type SecurityAuthority struct {
 	checkLocalBinding       func(contract.Submission) bool
 	checkReviewer           func(*bindingReviewState) bool
 	desktopForward          DesktopForwarding
+	enrollment              *bindingEnrollment
+	enrollmentReady         chan struct{}
 	forwardRevision         uint64
 	forward                 *bindingLease
 	checkTarget             func(contract.Submission) bool

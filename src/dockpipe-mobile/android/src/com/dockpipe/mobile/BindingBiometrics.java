@@ -83,7 +83,7 @@ public final class BindingBiometrics {
         }
     }
 
-    public static String sign(Context context, String challenge) {
+    public static String sign(Context context, String challenge, boolean enrollment) {
         if (Build.VERSION.SDK_INT < 30 || !(context instanceof Activity)
                 || Looper.myLooper() == Looper.getMainLooper())
             return "";
@@ -105,7 +105,8 @@ public final class BindingBiometrics {
 
                 try {
                     BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
-                        .setTitle("Approve Dockpipe workflow once")
+                        .setTitle(enrollment ? "Enroll this device for workflow approvals"
+                                             : "Approve Dockpipe workflow once")
                         .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                         .setConfirmationRequired(true)
                         .setNegativeButton("Cancel", activity.getMainExecutor(), (dialog, which) -> done.countDown())

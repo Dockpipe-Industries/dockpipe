@@ -1,13 +1,18 @@
 package remotecmd
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"golang.org/x/term"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/osauth"
@@ -91,6 +96,9 @@ func serveBroker(ctx context.Context, root string, ready func(), desktop *remote
 	defer closeSecurity()
 
 	if desktop != nil {
+		if desktop.Enroll && (!term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd()))) {
+			return errors.New("--forward-enroll requires an interactive foreground terminal")
+		}
 		if err := broker.OperatorAuthority().EnableDesktopForwarding(*desktop); err != nil {
 			return err
 		}
@@ -111,6 +119,16 @@ func serveBroker(ctx context.Context, root string, ready func(), desktop *remote
 		edgeFailures = failures
 	}
 	ready()
+	if desktop != nil && desktop.Enroll {
+		fmt.Fprintln(os.Stderr, "Unlock the broker, then pair your phone or open Workflows → Review secret access → Set up biometric approvals.")
+		go func() {
+			if err := broker.ConfirmBindingEnrollment(ctx, confirmPhoneCode); err != nil {
+				failures <- errors.New("phone enrollment declined or expired")
+				return
+			}
+			fmt.Fprintln(os.Stderr, "Phone enrolled for this broker process. Each workflow requires fresh approval.")
+		}()
+	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -118,5 +136,20 @@ func serveBroker(ctx context.Context, root string, ready func(), desktop *remote
 		return err
 	case err := <-failures:
 		return err
+	}
+}
+
+func confirmPhoneCode(ctx context.Context, code string) bool {
+	fmt.Fprintf(os.Stderr, "Compare %s with the phone you just paired. Enroll only if both match [y/N] ", code)
+	answer := make(chan bool, 1)
+	go func() {
+		line, err := bufio.NewReaderSize(os.Stdin, 64).ReadSlice('\n')
+		answer <- err == nil && strings.EqualFold(strings.TrimSpace(string(line)), "y")
+	}()
+	select {
+	case ok := <-answer:
+		return ok
+	case <-ctx.Done():
+		return false
 	}
 }
