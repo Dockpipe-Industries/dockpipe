@@ -1352,6 +1352,105 @@ password. Missing dependencies, a changed service file, or a denied check
 fail closed. No PAM configuration is installed or changed by Dockpipe.
 macOS and Windows retain native authentication and reject the Linux-only flag.
 
+#### Network approval notifications
+
+The broker supports one current request per authority. An unlocked, signed-in
+scoped desktop checks the notification bell every ten seconds. On a signed-in
+phone, tap the access request banner from any page. The CLI equivalent is
+`dockpipe remote approval-inbox` followed by `dockpipe remote forward-review`.
+A hint contains only a per-device digest and expiration. The CLI exits nonzero
+when no current review is available. Use `forward-approve` or `forward-deny`
+with `--review-digest` from the fresh review. The first accepted decision closes
+the request. A decision alone does not establish execution success.
+
+The default QR policy still requires the enrolled phone. To offer an alternative
+on another machine, add `--allow-network-approvals` to `--forward-enroll`.
+Use `--forward-approver network` for network delegates alone. Use the **Approvals** tab in the access policy rule editor to configure a
+scoped client for the exact source and destination.
+The following grant fragments belong inside the rule's `grants` array.
+Replace the placeholder with a reviewed bundle digest before applying.
+
+```json
+[
+  {"feature":"approvals.bindings","bundles":["<bundle SHA-256>"]},
+  {"feature":"approvals.host","profiles":["pam","polkit"]}
+]
+```
+
+Grant only the operations needed. Workflow execution and terminal grants carry
+no approval rights. A delegate cannot review its own target machine. Eligibility
+depends on the current signed session, group permissions, user binding and
+enrollment. A pinned phone is a separate explicit owner grant. The phone still
+requires biometric proof for positive decisions. The desktop CLI asks for local
+OS verification. A network grant trusts the signed client itself, so assign
+it only to trusted devices. The broker cannot attest that a custom client
+displayed an OS dialog. Leave network alternatives off for phone-only policy.
+
+#### Host permission checks
+
+A foreground host broker can instead run in standalone approval mode. The
+operator maps this machine to its own existing network node. The broker pins
+that enrollment. Check this mapping at startup, since it is operator supplied.
+For example, on Linux with the dedicated PAM service already installed, run
+
+```bash
+dockpipe remote serve --approval-host "$LOCAL_NODE" --forward-enroll \
+  --allow-network-approvals --forward-pam
+```
+
+Unlock and enroll as above. A same-user local client can then request
+`dockpipe remote request-approval --permission pam`. The local IPC process name and PID,
+host, operation and expiry appear in the review. A positive decision starts
+the fixed PAM check. A nonzero result, cancellation or timeout is not an
+approval. Host checks expire after 90 seconds. No application password, command,
+custom prompt text or PAM service name is accepted. An IPC process ID identifies
+the immediate client only. It cannot establish which application initiated a
+system dialog elsewhere.
+
+| Platform | Permission IDs | What happens |
+| --- | --- | --- |
+| Linux | `pam`, `polkit` | Complete the dedicated PAM check or Dockpipe OS authentication on the host. Only PAM requires `--forward-pam`. |
+| macOS | `macos-auth` | Complete Dockpipe authentication on the Mac. |
+| Windows | `windows-hello` | Complete Windows Hello on the PC. |
+| macOS | `macos-accessibility`, `macos-automation`, `macos-screen`, `macos-files` | Review app-specific setup in Privacy & Security and retry the original operation. |
+| Windows | `windows-uac` | Check the publisher and respond to each UAC prompt on the PC. |
+
+The last two rows show instructions only. Dismissal does not grant permission
+or report success. The requesting application must check the actual OS state.
+Only explicit Dockpipe requests are routed. There is no global monitoring of
+other applications' PAM calls or system prompts.
+
+#### Optional push delivery
+
+Add `--approval-push /absolute/private/providers.json` to an approval-enabled
+foreground broker. An example configuration using external file references is
+
+```json
+{
+  "apns_topic": "org.example.app",
+  "apns_sandbox": true,
+  "apns_bearer_file": "/private/path/apple-token",
+  "fcm_project": "example-project",
+  "fcm_bearer_file": "/private/path/google-token"
+}
+```
+
+Omit unused providers. Use private regular files outside the checkout. Supply
+a current APNs provider JWT or Firebase HTTP v1 OAuth access token in the
+corresponding file. The operator's credential manager must refresh it. The
+broker rereads the file for each delivery. Never include a token in command
+arguments or project configuration. Match the APNs topic and environment to
+the signed app. See the [mobile build guide](../../src/dockpipe-mobile/README.md#background-approval-notifications).
+
+Enable approval notifications in the phone menu after sign-in. A signed session
+registers a device routing token in broker memory for that session. Sign-out
+invalidates the route. Provider delivery is best effort, one attempt per
+registration and request. The payload carries a generic alert and an opaque
+reference. A tap fetches the signed details and compares the reference.
+Denial of push permission, stale references and provider errors grant nothing.
+The in-app banner and bell work independently. The phone needs connectivity
+to the paired broker to review and decide, even if a push already arrived.
+
 #### Optional workstation lease
 
 By default each submission resolves once. A named project environment may set

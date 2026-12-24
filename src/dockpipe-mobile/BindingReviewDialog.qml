@@ -15,7 +15,9 @@ Dialog {
     property string digest
     property string device
     property string signingKey
-    readonly property bool canApprove: current && signingKey.length === 64
+    readonly property var hostRequest: review && review.host_request ? review.host_request : null
+    readonly property bool localOnly: Boolean(hostRequest && hostRequest.local_only)
+    readonly property bool canApprove: current && !localOnly && signingKey.length === 64
         && review.biometric_key === signingKey
     readonly property string keyDescription: signingKey
         ? qsTr("Biometric key fingerprint") + "\n" + signingKey
@@ -41,7 +43,7 @@ Dialog {
     width: Math.min(480, parent.width - 2 * bindingDialog.theme.gutter)
     height: Math.min(650, parent.height - 2 * bindingDialog.theme.gutter)
     modal: true
-    title: qsTr("Workflow secret access")
+    title: hostRequest ? qsTr("Host permission") : qsTr("Workflow secret access")
 
     onOpened: {
         now = Date.now()
@@ -90,6 +92,16 @@ Dialog {
                     if (!entry)
                         return qsTr("No pending request. Open this screen again when a workflow needs approval.")
 
+                    if (bindingDialog.hostRequest) {
+                        const request = bindingDialog.hostRequest
+                        return [
+                            qsTr("%1 (PID %2) on %3").arg(request.requester).arg(request.pid).arg(request.host.node),
+                            request.permission,
+                            request.instructions,
+                            qsTr("Expires %1").arg(new Date(entry.expires_at).toLocaleString())
+                        ].join("\n\n")
+                    }
+
                     return [
                         qsTr("Run job %1 on %2 once?").arg(entry.job.id).arg(entry.job.node),
                         entry.local ? qsTr("Local isolated worker") : qsTr("Paired worker"),
@@ -106,7 +118,7 @@ Dialog {
             DockpipeActionButton {
                 theme: bindingDialog.theme
                 Layout.fillWidth: true
-                visible: Boolean(bindingDialog.review)
+                visible: Boolean(bindingDialog.review) && !bindingDialog.localOnly
                 enabled: bindingDialog.canApprove
                 text: qsTr("Approve once with biometrics")
                 onClicked: bindingDialog.decide("binding-approve")
@@ -117,7 +129,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: Boolean(bindingDialog.review)
                 enabled: bindingDialog.current
-                text: qsTr("Deny")
+                text: bindingDialog.localOnly ? qsTr("Dismiss instructions") : qsTr("Deny")
                 onClicked: bindingDialog.decide("binding-deny")
             }
 
@@ -139,7 +151,9 @@ Dialog {
                         qsTr("This device") + "\n" + bindingDialog.device,
                         bindingDialog.keyDescription
                     ]
-                    if (entry) {
+                    if (bindingDialog.hostRequest) {
+                        details.push(bindingDialog.hostRequest.host.fingerprint, entry.broker_fingerprint)
+                    } else if (entry) {
                         details.push(qsTr("Worker fingerprint") + "\n" + entry.job.target.fingerprint,
                                      qsTr("Generation") + "\n" + entry.job.target.generation,
                                      qsTr("Workflow digest") + "\n" + entry.job.bundle_hash,

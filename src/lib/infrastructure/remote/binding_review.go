@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"runtime"
+	"slices"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -12,6 +13,7 @@ import (
 )
 
 const (
+	ApprovalInboxPath   = "/v1/approval-inbox"
 	BindingReviewPath   = "/v1/binding-review"
 	BindingDecisionPath = "/v1/binding-decision"
 )
@@ -19,6 +21,7 @@ const (
 // BindingReview is the complete public description. The desktop project,
 // provider parameters, IPC ticket and resolved values stay on the host.
 type BindingReview struct {
+	Host           *HostApproval       `json:"host_request,omitempty"`
 	BiometricKey   string              `json:"biometric_key,omitempty"`
 	BrokerPlatform string              `json:"broker_platform,omitempty"`
 	Local          bool                `json:"local"`
@@ -47,12 +50,15 @@ type BindingDecision struct {
 // Lives with the one-use lease. Only a signed, currently enrolled session
 // can read the challenge or decide it. Neither operation extends its expiry.
 type bindingReviewState struct {
-	biometric *contract.PendingMobileApproval
-	review    BindingReview
-	session   string
-	approved  bool
-	finished  bool
-	done      chan struct{}
+	biometric    *contract.PendingMobileApproval
+	review       BindingReview
+	session      string
+	readers      map[string]bool
+	delegated    bool
+	allowNetwork bool
+	approved     bool
+	finished     bool
+	done         chan struct{}
 }
 
 func (state *bindingReviewState) finish(approved bool) {
@@ -87,7 +93,10 @@ func (a *SecurityAuthority) startBindingReview(request bindingRequest, policy De
 			RequirePAM: policy.StepUp != nil,
 			Risk:       "One execution. The selected worker and workflow can read the selected values.",
 		},
-		done: make(chan struct{}),
+		delegated:    policy.Approver == "network",
+		allowNetwork: policy.AllowNetwork,
+		readers:      make(map[string]bool),
+		done:         make(chan struct{}),
 	}
 	if policy.BiometricKey != "" {
 		state.review.BiometricKey = policy.BiometricKey
@@ -108,6 +117,35 @@ func (a *SecurityAuthority) liveDesktopTicket(request bindingRequest) bool {
 		a.checkLocked() == nil && a.snapshot.LockKnown && !a.snapshot.Locked
 }
 
+// A scoped session alone never grants review authority. Match one complete
+// network rule, including the exact captured destination and workflow.
+func (b *Broker) mayReviewBinding(record scopedSessionRecord, review BindingReview) bool {
+	source := record.source
+	target := review.Job.Target
+	if review.Host != nil {
+		target.Node = review.Host.Host.Node
+		target.Fingerprint = review.Host.Host.Fingerprint
+	}
+	if b.state.AccessPolicy == nil || source.Node == target.Node ||
+		source.Fingerprint == target.Fingerprint || source.Fingerprint == review.Broker ||
+		remoteidentity.Fingerprint(record.key) == review.Broker {
+		return false
+	}
+
+	for _, grant := range b.accessGrants(record.key, target.Node, target.Fingerprint) {
+		if review.Host != nil {
+			if grant.Feature == "approvals.host" && slices.Contains(grant.Profiles, review.Host.Permission) {
+				return true
+			}
+			continue
+		}
+		if grant.Feature == "approvals.bindings" && slices.Contains(grant.Bundles, review.Job.BundleHash) {
+			return true
+		}
+	}
+	return false
+}
+
 // Called under the broker mutex by signed scoped session admission.
 func (b *Broker) bindingDecision(session, key, path string, raw []byte) (any, error) {
 	a := b.security
@@ -118,34 +156,80 @@ func (b *Broker) bindingDecision(session, key, path string, raw []byte) (any, er
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	a.expireBindings()
-	if a.forward == nil || a.forward.review == nil || a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
+	if a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
 		return nil, errAccessDenied
 	}
 
-	state := a.forward.review
-	if state.finished || state.review.Device != remoteidentity.Fingerprint(key) || session == "" ||
-		state.session != "" && state.session != session {
+	state := a.hostReview
+	if state == nil && a.forward != nil {
+		state = a.forward.review
+	}
+	if state == nil || !a.now().Before(state.review.Expires) || state.finished || session == "" {
 		return nil, errAccessDenied
+	}
+
+	review := state.review
+	fingerprint := remoteidentity.Fingerprint(key)
+	record := b.scopedSessions[session]
+	if review.Host != nil && (!b.accessEnrollment(review.Host.Host) ||
+		record.source.Node == review.Host.Host.Node || record.source.Fingerprint == review.Host.Host.Fingerprint) {
+		return nil, errAccessDenied
+	}
+	delegated := state.delegated || state.allowNetwork && review.Device != fingerprint
+	if delegated {
+		if record.key != key || !b.mayReviewBinding(record, review) {
+			return nil, errAccessDenied
+		}
+		review.Device = fingerprint
+		review.BiometricKey = ""
+	} else if review.Device != fingerprint || state.session != "" && state.session != session {
+		return nil, errAccessDenied
+	}
+
+	if path == ApprovalInboxPath {
+		if Decode(raw, &struct{}{}) != nil {
+			return nil, errAccessDenied
+		}
+		return ApprovalHint{Digest: review.Digest(), Expires: review.Expires}, nil
 	}
 
 	if path == BindingReviewPath {
 		if Decode(raw, &struct{}{}) != nil {
 			return nil, errAccessDenied
 		}
-		state.session = session
-		return state.review, nil
+		if !delegated {
+			state.session = session
+		}
+		for reader := range state.readers {
+			if _, active := b.scopedSessions[reader]; !active {
+				delete(state.readers, reader)
+			}
+		}
+		state.readers[session] = true
+		return review, nil
 	}
 
 	var decision BindingDecision
-	if path != BindingDecisionPath || state.session != session || Decode(raw, &decision) != nil ||
-		decision.Digest != state.review.Digest() || decision.Decision != "approve" && decision.Decision != "deny" {
+	if path != BindingDecisionPath || !state.readers[session] || Decode(raw, &decision) != nil ||
+		decision.Digest != review.Digest() || decision.Decision != "approve" && decision.Decision != "deny" {
 		return nil, errAccessDenied
 	}
 
-	if !state.acceptBiometric(a.now(), decision) {
+	if review.Host != nil && review.Host.LocalOnly && decision.Decision == "approve" {
 		return nil, errAccessDenied
 	}
+	if delegated && decision.Proof != nil || !delegated && !state.acceptBiometric(a.now(), decision) {
+		return nil, errAccessDenied
+	}
+	state.session = session
+	state.delegated = delegated
+	state.review.Device = review.Device
 	state.finish(decision.Decision == "approve")
+	if state.approved {
+		a.audit("remote.approval", "One request approved. Host checks remain required.", "")
+	} else {
+		a.audit("remote.approval", "Request dismissed or denied.", "not approved")
+	}
 	return struct{}{}, nil
 }
 
@@ -156,7 +240,8 @@ func (b *Broker) bindingReviewerCurrent(state *bindingReviewState) bool {
 	}
 
 	record, ok := b.scopedSessions[state.session]
-	return ok && state.approved && remoteidentity.Fingerprint(record.key) == state.review.Device && b.scopedSessionCurrent(record)
+	return ok && (state.review.Host == nil || b.accessEnrollment(state.review.Host.Host)) && state.approved && remoteidentity.Fingerprint(record.key) == state.review.Device && b.scopedSessionCurrent(record) &&
+		(!state.delegated || b.mayReviewBinding(record, state.review))
 }
 
 func (a *SecurityAuthority) awaitBindingDecision(ctx context.Context, request bindingRequest, policy DesktopForwarding) error {
@@ -192,6 +277,34 @@ func (a *SecurityAuthority) awaitBindingDecision(ctx context.Context, request bi
 	return nil
 }
 
+// ApprovalHint never claims the request or returns display data.
+type ApprovalHint struct {
+	Digest  string    `json:"digest"`
+	Expires time.Time `json:"expires_at"`
+}
+
+func (client *Client) ApprovalInbox(ctx context.Context) (ApprovalHint, error) {
+	var hint ApprovalHint
+	if client.Identity == nil || client.BrokerKey == "" ||
+		client.Call(ctx, ApprovalInboxPath, struct{}{}, &hint) != nil ||
+		!validMachineNonce(hint.Digest) || !time.Now().Before(hint.Expires) {
+		return ApprovalHint{}, errBindingDenied
+	}
+	return hint, nil
+}
+
+func (review BindingReview) validOperation() bool {
+	if host := review.Host; host != nil {
+		instructions, local := hostInstructions(review.BrokerPlatform, host.Permission)
+		return instructions != "" && host.Instructions == instructions && host.LocalOnly == local &&
+			host.PID > 0 && contract.ValidID(host.Requester) && contract.ValidID(host.Host.Node) && validMachineNonce(host.Host.Fingerprint) &&
+			review.Job == (contract.Submission{}) && review.Selection.Environment == "" && len(review.Selection.Bindings) == 0
+	}
+
+	return review.Job.Validate() == nil && review.Job.Root == "" && review.Job.BindingGrant != "" &&
+		review.Job.BindingGrant == BindingGrant(review.Job, review.Selection)
+}
+
 // ReadBindingReview verifies the description before the UI can display or
 // decide it. Signing and anti-replay are owned by the scoped transport.
 func (client *Client) ReadBindingReview(ctx context.Context) (BindingReview, error) {
@@ -206,8 +319,7 @@ func (client *Client) ReadBindingReview(ctx context.Context) (BindingReview, err
 	now := time.Now()
 	if review.Broker != remoteidentity.Fingerprint(client.BrokerKey) ||
 		review.Device != remoteidentity.Fingerprint(client.Identity.PublicKey) ||
-		review.Job.Validate() != nil || review.Job.Root != "" || review.Job.BindingGrant == "" ||
-		review.Job.BindingGrant != BindingGrant(review.Job, review.Selection) ||
+		!review.validOperation() ||
 		!validMachineNonce(review.Nonce) || !validMachineNonce(review.Scope) ||
 		!now.Before(review.Expires) || review.Expires.After(now.Add(2*time.Minute)) {
 		return BindingReview{}, errBindingDenied

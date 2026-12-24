@@ -23,13 +23,18 @@ import (
 
 func (f *bindingFixture) reviewClient(t *testing.T) *Client {
 	t.Helper()
+	return f.namedReviewClient(t, "review-device")
+}
+
+func (f *bindingFixture) namedReviewClient(t *testing.T, node string) *Client {
+	t.Helper()
 	device := remoteidentityMustNew(t)
 	client := remoteidentityMustNew(t)
 	token, err := Secret()
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := contract.ConnectionMember{Node: "review-device", Fingerprint: remoteidentity.Fingerprint(device.PublicKey)}
+	source := contract.ConnectionMember{Node: node, Fingerprint: remoteidentity.Fingerprint(device.PublicKey)}
 	rule := contract.AccessRule{
 		ClientKey: client.PublicKey, ClientTokenHash: Hash(token), Source: source,
 		Destination: contract.ConnectionMember{Node: f.job.Node, Fingerprint: f.job.Target.Fingerprint},
@@ -42,7 +47,11 @@ func (f *bindingFixture) reviewClient(t *testing.T) *Client {
 
 	f.broker.mutex.Lock()
 	f.broker.state.Nodes[source.Node] = Enrollment{TokenHash: Hash("fixture"), MachineKey: device.PublicKey}
-	f.broker.state.AccessPolicy = &policy
+	if f.broker.state.AccessPolicy == nil {
+		f.broker.state.AccessPolicy = &policy
+	} else {
+		f.broker.state.AccessPolicy.Rules = append(f.broker.state.AccessPolicy.Rules, rule)
+	}
 	f.broker.mutex.Unlock()
 
 	reviewer, err := NewWorkerClient(contract.WorkerConfig{
@@ -63,7 +72,7 @@ func (f *bindingFixture) reviewClient(t *testing.T) *Client {
 }
 
 func TestBindingDeviceReview(t *testing.T) {
-	for _, scenario := range []string{"approve", "deny", "biometric", "biometric deny", "step-up denied", "sign out", "lock", "expired", "offline"} {
+	for _, scenario := range []string{"approve", "network", "revoked", "deny", "biometric", "biometric deny", "step-up denied", "sign out", "lock", "expired", "offline"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := desktopBindingFixture(t)
 			device := f.reviewClient(t)
@@ -89,6 +98,18 @@ func TestBindingDeviceReview(t *testing.T) {
 					}, nil
 				},
 			}
+			if scenario == "network" || scenario == "revoked" {
+				policy.Approver = "network"
+				f.broker.mutex.Lock()
+				rule := &f.broker.state.AccessPolicy.Rules[0]
+				rule.Grants = []contract.AccessGrant{{Feature: "approvals.bindings", Bundles: []string{f.job.BundleHash}}}
+				err := f.broker.state.AccessPolicy.Validate()
+				f.broker.mutex.Unlock()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
 			var signingKey *ecdsa.PrivateKey
 			if scenario == "biometric" || scenario == "biometric deny" {
 				key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -128,6 +149,10 @@ func TestBindingDeviceReview(t *testing.T) {
 					t.Fatal("missing review")
 				case <-time.After(10 * time.Millisecond):
 				}
+			}
+			hint, err := device.ApprovalInbox(ctx)
+			if err != nil || hint.Digest != review.Digest() {
+				t.Fatal("missing or mismatched approval hint")
 			}
 			if review.Job != f.job || review.Scope != scope || !review.RequirePAM || resolved.Load() {
 				t.Fatal("review did not precede resolution")
@@ -173,6 +198,10 @@ func TestBindingDeviceReview(t *testing.T) {
 				decision.Proof = signFixtureReview(t, signingKey, review)
 			case "deny", "biometric deny":
 				decision.Decision = "deny"
+			case "revoked":
+				f.broker.mutex.Lock()
+				f.broker.state.AccessPolicy.Rules[0].Grants[0].Bundles = []string{Hash("different")}
+				f.broker.mutex.Unlock()
 			case "lock":
 				authority.Lock()
 			case "expired":
@@ -180,8 +209,8 @@ func TestBindingDeviceReview(t *testing.T) {
 				authority.forward.deadline = authority.now().Add(-time.Minute)
 				authority.mutex.Unlock()
 			}
-			err := device.Call(ctx, BindingDecisionPath, decision, nil)
-			invalidated := scenario == "lock" || scenario == "expired"
+			err = device.Call(ctx, BindingDecisionPath, decision, nil)
+			invalidated := scenario == "revoked" || scenario == "lock" || scenario == "expired"
 			if (err != nil) != invalidated {
 				t.Fatal("unexpected decision outcome", err)
 			}
@@ -189,7 +218,10 @@ func TestBindingDeviceReview(t *testing.T) {
 				t.Fatal("decision replay accepted")
 			}
 
-			wantResolution := scenario == "approve" || scenario == "sign out" || scenario == "biometric"
+			if scenario == "revoked" {
+				cancel()
+			}
+			wantResolution := scenario == "network" || scenario == "approve" || scenario == "sign out" || scenario == "biometric"
 			if err := <-done; (err == nil) != wantResolution || resolved.Load() != wantResolution || stepped.Load() != (wantResolution || scenario == "step-up denied") {
 				t.Fatal("incorrect authorization outcome", err)
 			}

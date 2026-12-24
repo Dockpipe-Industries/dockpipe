@@ -15,6 +15,25 @@ func (session *Session) BindingReviewerFingerprint() string {
 	return remoteidentity.Fingerprint(session.client.Identity.PublicKey)
 }
 
+func (session *Session) RegisterApprovalPush(ctx context.Context, registration remote.PushRegistration) error {
+	if session.expired() || session.client.Call(ctx, remote.ApprovalPushPath, registration, nil) != nil || session.expired() {
+		return errors.New("notification registration unavailable on this network")
+	}
+	return nil
+}
+
+func (session *Session) PendingApproval(ctx context.Context) string {
+	if session.expired() {
+		return ""
+	}
+
+	hint, err := session.client.ApprovalInbox(ctx)
+	if err != nil || session.expired() {
+		return ""
+	}
+	return hint.Digest
+}
+
 func (session *Session) BindingReview(ctx context.Context) (*remote.BindingReview, error) {
 	if session.expired() {
 		return nil, ErrSessionExpired

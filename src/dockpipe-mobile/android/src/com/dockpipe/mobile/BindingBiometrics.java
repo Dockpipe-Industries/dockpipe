@@ -105,8 +105,8 @@ public final class BindingBiometrics {
 
                 try {
                     BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
-                        .setTitle(enrollment ? "Enroll this device for workflow approvals"
-                                             : "Approve Dockpipe workflow once")
+                        .setTitle(enrollment ? "Enroll this device for access approvals"
+                                             : "Approve Dockpipe request once")
                         .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                         .setConfirmationRequired(true)
                         .setNegativeButton("Cancel", activity.getMainExecutor(), (dialog, which) -> done.countDown())

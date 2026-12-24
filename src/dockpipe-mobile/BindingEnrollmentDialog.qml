@@ -15,7 +15,7 @@ Dialog {
     anchors.centerIn: parent
     modal: true
     width: Math.min(390, parent.width - 32)
-    title: qsTr("Workflow approvals")
+    title: qsTr("Access approvals")
     closePolicy: transport.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     function checkAvailability(explicit) {
@@ -72,8 +72,8 @@ Dialog {
                 if (dialog.problem)
                     return dialog.problem
                 if (dialog.comparison)
-                    return qsTr("Confirm on the desktop only if both codes match. This does not approve a workflow.")
-                return qsTr("Use biometrics to register this phone with the paired desktop? Each workflow will still ask for approval.")
+                    return qsTr("Confirm on the desktop only if both codes match. This only sets up your device.")
+                return qsTr("Use biometrics to register this phone with the paired desktop? Each request still needs approval.")
             }
         }
 

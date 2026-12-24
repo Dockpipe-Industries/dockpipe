@@ -58,6 +58,20 @@ TestCase {
         tryVerify(function() { return !dialog.visible })
     }
 
+    function test_localPermissionNeverApproves() {
+        dialog.review = Object.assign({}, dialog.review, {
+            host_request: {
+                host: { node: "office", fingerprint: digest },
+                requester: "dockpipe", pid: 123, permission: "windows-uac", instructions: "Review on the PC.", local_only: true
+            }
+        })
+        verify(!dialog.canApprove)
+        dialog.decide("binding-approve")
+        compare(decisions.count, 0)
+        dialog.decide("binding-deny")
+        compare(decisions.count, 1)
+    }
+
     function test_verificationDetailsAreOptional() {
         verify(!dialog.detailsVisible)
         dialog.detailsVisible = true

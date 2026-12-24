@@ -79,8 +79,8 @@ QByteArray signBindingApproval(const QByteArray &challenge, bool enrollment)
         LAContext *context = [[LAContext alloc] init];
         context.localizedFallbackTitle = @"";
         context.touchIDAuthenticationAllowableReuseDuration = 0;
-        context.localizedReason = enrollment ? @"Enroll this device for Dockpipe workflow approvals"
-                                             : @"Approve this Dockpipe workflow once";
+        context.localizedReason = enrollment ? @"Enroll this device for Dockpipe access approvals"
+                                             : @"Approve this Dockpipe request once";
         if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:nullptr])
             return {};
 

@@ -33,6 +33,8 @@ func (session ScopedSession) CurrentAt(now time.Time) bool {
 }
 
 type scopedSessionRecord struct {
+	push      PushRegistration
+	lastPush  string
 	key       string
 	tokenHash string
 	source    contract.ConnectionMember

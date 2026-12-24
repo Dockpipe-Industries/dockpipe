@@ -24,8 +24,9 @@ func TestBindingEnrollment(t *testing.T) {
 			authority := f.broker.security
 			scope := Hash("reviewed project")
 			policy := DesktopForwarding{
-				Enroll: true,
-				Scope:  scope,
+				Enroll:       true,
+				AllowNetwork: scenario == "confirm",
+				Scope:        scope,
 				Review: func(contract.Submission, secretenv.Selection) (DesktopResolution, error) {
 					t.Error("enrollment must not resolve bindings")
 					return nil, errBindingDenied
@@ -125,9 +126,52 @@ func TestBindingEnrollment(t *testing.T) {
 			if err != nil || stored.Enroll || stored.Approver != remoteidentity.Fingerprint(phone.Identity.PublicKey) || stored.BiometricKey != Hash(string(public)) {
 				t.Fatal("missing approved pins", err)
 			}
+			if scenario == "confirm" {
+				f.checkAlternativeDesktop(t, phone, stored)
+			}
 			if _, err := call("begin", &BindingProof{PublicKey: public}); err == nil {
 				t.Fatal("silent re-enrollment")
 			}
 		})
+	}
+}
+
+func (f *bindingFixture) checkAlternativeDesktop(t *testing.T, phone *Client, policy DesktopForwarding) {
+	t.Helper()
+	desktop := f.namedReviewClient(t, "desktop")
+	broker := f.broker
+	broker.mutex.Lock()
+	broker.state.AccessPolicy.Rules[1].Grants = []contract.AccessGrant{{Feature: "approvals.bindings", Bundles: []string{f.job.BundleHash}}}
+	broker.mutex.Unlock()
+
+	authority := broker.security
+	request := bindingRequest{Ticket: Hash("ticket"), Job: f.job, Selection: f.selection, Scope: policy.Scope}
+	authority.mutex.Lock()
+	authority.forward = &bindingLease{ticket: request.Ticket, pending: f.job, deadline: authority.now().Add(2 * time.Minute)}
+	authority.mutex.Unlock()
+	state, err := authority.startBindingReview(request, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := t.Context()
+	mobile, err := phone.ReadBindingReview(ctx)
+	if err != nil || mobile.BiometricKey == "" {
+		t.Fatal("missing mobile biometric policy", err)
+	}
+	other, err := desktop.ReadBindingReview(ctx)
+	if err != nil || other.BiometricKey != "" || other.Nonce != mobile.Nonce {
+		t.Fatal("desktop did not receive the same request", err)
+	}
+	decision := BindingDecision{Digest: mobile.Digest(), Decision: "approve"}
+	if phone.Call(ctx, BindingDecisionPath, decision, nil) == nil {
+		t.Fatal("phone skipped biometric proof")
+	}
+	decision.Digest = other.Digest()
+	if err := desktop.Call(ctx, BindingDecisionPath, decision, nil); err != nil || !authority.checkReviewer(state) {
+		t.Fatal("desktop decision unavailable", err)
+	}
+	if _, err := phone.ApprovalInbox(ctx); err == nil {
+		t.Fatal("stale mobile notification")
 	}
 }

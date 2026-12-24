@@ -11,6 +11,9 @@ import (
 // Review checks local configuration without running a provider. Its result
 // stays inside the broker and runs only after fresh OS authentication.
 type DesktopForwarding struct {
+	PushConfig   string
+	AllowNetwork bool
+	ApprovalHost string
 	Enroll       bool
 	BiometricKey string
 	Local        bool
@@ -26,16 +29,19 @@ func (a *SecurityAuthority) EnableDesktopForwarding(policy DesktopForwarding) er
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 
+	if policy.AllowNetwork && !policy.Enroll {
+		return errBindingDenied
+	}
 	if !policy.Enroll && (policy.StepUp != nil || policy.BiometricKey != "") && policy.Approver == "" {
 		return errBindingDenied
 	}
-	if policy.BiometricKey != "" && !validMachineNonce(policy.BiometricKey) {
+	if policy.BiometricKey != "" && (policy.Approver == "network" || !validMachineNonce(policy.BiometricKey)) {
 		return errBindingDenied
 	}
 	if (policy.Enroll || policy.Approver != "") && a.checkReviewer == nil {
 		return errBindingDenied
 	}
-	if policy.Review == nil || policy.Scope == "" || a.desktopForward.Review != nil {
+	if a.approvalHost.Node != "" || policy.Review == nil || policy.Scope == "" || a.desktopForward.Review != nil {
 		return errBindingDenied
 	}
 

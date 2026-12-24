@@ -127,6 +127,10 @@ func (grant AccessGrant) valid() bool {
 		return len(grant.Addresses) > 0 && len(grant.Roots)+len(grant.Bundles)+len(grant.Profiles) == 0
 	case "terminal.container":
 		return len(grant.Containers) > 0 && len(grant.Roots)+len(grant.Bundles)+len(grant.Profiles) == 0
+	case "approvals.host":
+		return grant.Scope == "" && len(grant.Profiles) > 0 && len(grant.Roots)+len(grant.Bundles) == 0
+	case "approvals.bindings":
+		return grant.Scope == "" && len(grant.Bundles) > 0 && len(grant.Roots)+len(grant.Profiles) == 0
 	case "workflows.run":
 		return len(grant.Bundles)+len(grant.Profiles) > 0
 	default:

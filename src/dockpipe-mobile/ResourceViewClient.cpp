@@ -1,5 +1,6 @@
 #include "ResourceViewClient.h"
 
+#include "ApprovalAlerts.h"
 #include "BindingBiometrics.h"
 
 #include <QCryptographicHash>
@@ -194,6 +195,51 @@ void ResourceViewClient::requestApp(const QVariantMap &intent)
 {
     if (!m_busy)
         start(sessionBoundIntent(intent), DockpipeMobileApp);
+}
+
+bool ResourceViewClient::alertsSupported() const
+{
+#ifdef DOCKPIPE_APPROVAL_ALERTS
+    return true;
+#else
+    return false;
+#endif
+}
+
+void ResourceViewClient::enableAlerts()
+{
+#ifdef DOCKPIPE_APPROVAL_ALERTS
+    ApprovalAlerts::enable();
+#endif
+}
+
+QString ResourceViewClient::takeAlert()
+{
+#ifdef DOCKPIPE_APPROVAL_ALERTS
+    return ApprovalAlerts::takeReference();
+#else
+    return {};
+#endif
+}
+
+bool ResourceViewClient::registerAlerts()
+{
+#ifdef DOCKPIPE_APPROVAL_ALERTS
+    const auto token = ApprovalAlerts::token();
+    if (m_busy || token.isEmpty())
+        return false;
+
+#ifdef Q_OS_IOS
+    const auto provider = QStringLiteral("apns");
+#else
+    const auto provider = QStringLiteral("fcm");
+#endif
+    const QVariantMap registration{{"provider", provider}, {"token", token}};
+    requestWorkflow({{"action", "approval-push"}, {"push", registration}});
+    return true;
+#else
+    return false;
+#endif
 }
 
 void ResourceViewClient::requestWorkflow(const QVariantMap &intent)

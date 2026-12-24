@@ -16,12 +16,18 @@ type BindingProof struct {
 }
 
 func (review BindingReview) biometricRequest() contract.MobileApprovalRequest {
+	host := review.Job.Target.Fingerprint
+	operation := "workflow-bindings"
+	if review.Host != nil {
+		host = review.Host.Host.Fingerprint
+		operation = review.Host.Permission
+	}
 	return contract.MobileApprovalRequest{
 		BrokerFingerprint: review.Broker,
-		HostFingerprint:   review.Job.Target.Fingerprint,
+		HostFingerprint:   host,
 		HostPlatform:      review.BrokerPlatform,
 		DeviceFingerprint: review.BiometricKey,
-		Operation:         "workflow-bindings",
+		Operation:         operation,
 		OperationDigest:   review.Digest(),
 		PolicyRevision:    review.Scope,
 		Nonce:             review.Nonce,

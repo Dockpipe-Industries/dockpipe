@@ -325,14 +325,26 @@ policies, and the macOS and Windows authorization integrations remain open.
 
 ## Background approval notifications
 
-On iOS, use Apple Push Notification service (APNs) for requests delivered
-while the app is in the background. The app needs a provisioning profile
-with the Push Notifications capability. The broker needs delivery credentials
-and a device token tied to the signed-in device. Keep the alert generic
-and include only an opaque pending-request reference. Opening it should
-retrieve the request through the authenticated broker session and display the
-exact host and operation before asking for Face ID. Delivery itself confers
-no authorization.
+Foreground review uses the signed network session on every build. For native
+alerts, see [operator configuration](../../docs/runtime/remote-nodes.md#optional-push-delivery).
+Choose **Enable approval notifications** in the signed-in phone menu. This
+registers the route for this session. Sign out to stop broker delivery.
+
+- **iOS** — For a dedicated signed build, set `DOCKPIPE_APNS_ENTITLEMENTS` to
+  an absolute external entitlements file with the correct `aps-environment`.
+  Use a matching App ID and provisioning profile with Push Notifications.
+- **Android** — Set `DOCKPIPE_FIREBASE_RESOURCES` to an external Firebase
+  Android string resources XML for the application ID, including
+  `google_app_id`, `google_api_key`, `gcm_defaultSenderId` and `project_id`.
+  Use client resources only. Provider credentials belong on the broker.
+
+The build scripts pass these settings through to CMake. Use a fresh build
+directory when switching projects or disabling push. The offline biometric
+diagnostic excludes registration. Qualify a real device with the app in the
+foreground, background and terminated. Test notification denial, expiry, a
+different account and a desktop decision before tapping. Only a fresh matching
+request may display action buttons. Verify biometric cancellation and OS
+denial separately from provider delivery.
 
 ## Native macOS approval preview
 

@@ -124,6 +124,128 @@ ApplicationWindow {
     palette.highlight: accentColor
     palette.highlightedText: accentTextColor
 
+    ResourceViewClient {
+        id: approvals
+
+        property string pending: ""
+        property string opening: ""
+        property string action: ""
+        property string feedback: ""
+        property int registrationAttempts: 0
+        property bool registered: false
+
+        function receiveAlert() {
+            if (!client.signedIn || busy || approvalDialog.visible || enrollmentDialog.visible)
+                return
+
+            const hint = takeAlert()
+            if (/^[0-9a-f]{64}$/.test(hint)) {
+                feedback = ""
+                opening = hint
+                request("binding-review", hint)
+                return
+            }
+
+            if (registrationAttempts > 0) {
+                action = "approval-push"
+                if (registerAlerts()) {
+                    registrationAttempts = 0
+                } else if (--registrationAttempts === 0) {
+                    feedback = qsTr("Push unavailable. Check notification permissions. In-app requests still work.")
+                }
+            }
+        }
+
+        function request(operation, digest) {
+            if (!client.signedIn || busy)
+                return
+
+            action = operation
+            requestWorkflow({ action: operation, id: digest || "" })
+        }
+
+        function check() {
+            if (Qt.application.state === Qt.ApplicationActive && !enrollmentDialog.visible)
+                request("approval-inbox", "")
+        }
+
+        onCompleted: {
+            if (!client.signedIn)
+                return
+
+            if (action === "approval-push") {
+                registered = !result.message
+                feedback = result.message || qsTr("Approval notifications enabled for this session.")
+                return
+            }
+            if (action === "approval-inbox") {
+                if (result.digest && pending !== result.digest)
+                    feedback = ""
+                pending = result.digest || ""
+                if (approvalDialog.visible && approvalDialog.digest !== pending)
+                    approvalDialog.close()
+                return
+            }
+
+            pending = ""
+            if (action === "binding-review") {
+                if (!result.review || result.digest !== opening) {
+                    feedback = qsTr("This request changed or is no longer available.")
+                    return
+                }
+
+                approvalDialog.review = result.review
+                approvalDialog.device = result.device
+                approvalDialog.signingKey = result.signingKey || ""
+                approvalDialog.digest = result.digest
+                approvalDialog.open()
+                return
+            }
+
+            feedback = result.message || qsTr("Decision recorded. Execution is still subject to host checks.")
+        }
+
+        readonly property string sessionOrigin: client.signedIn ? client.networkOrigin : ""
+        onSessionOriginChanged: {
+            approvals.reset()
+            approvals.pending = ""
+            approvals.registrationAttempts = 0
+            approvals.registered = false
+            approvals.opening = ""
+            approvals.feedback = ""
+            if (approvalDialog)
+                approvalDialog.close()
+            if (client.signedIn)
+                Qt.callLater(approvals.check)
+        }
+    }
+
+    Timer {
+        running: client.signedIn && Qt.application.state === Qt.ApplicationActive
+        interval: 10000
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: approvals.check()
+    }
+
+    Timer {
+        running: approvals.alertsSupported() && client.signedIn && Qt.application.state === Qt.ApplicationActive
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: approvals.receiveAlert()
+    }
+
+    BindingReviewDialog {
+        id: approvalDialog
+        theme: app
+        available: client.signedIn && !approvals.busy
+        onEnrollRequested: enrollmentDialog.checkAvailability(true)
+        onDecided: function(action, digest) {
+            approvals.request(action, digest)
+        }
+    }
+
     BindingEnrollmentDialog {
         id: enrollmentDialog
 
@@ -504,6 +626,22 @@ ApplicationWindow {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        Button {
+            objectName: "approvalNotification"
+            visible: client.signedIn && (approvals.pending !== "" || approvals.feedback !== "")
+            Layout.fillWidth: true
+            enabled: !approvals.busy
+            text: approvals.feedback || qsTr("Access request • Tap to review")
+            onClicked: {
+                if (approvals.feedback) {
+                    approvals.feedback = ""
+                    return
+                }
+                approvals.opening = approvals.pending
+                approvals.request("binding-review", approvals.opening)
+            }
+        }
 
         ToolBar {
             visible: !app.desktopFullScreen
@@ -1707,6 +1845,19 @@ ApplicationWindow {
                 onClicked: {
                     navigationDrawer.close()
                     machineDialog.open()
+                }
+            }
+
+            ActionButton {
+                objectName: "enableApprovalAlerts"
+                visible: approvals.alertsSupported() && client.signedIn
+                enabled: !approvals.busy && !approvals.registered && approvals.registrationAttempts === 0
+                Layout.fillWidth: true
+                text: approvals.registered ? qsTr("Approval notifications enabled") : qsTr("Enable approval notifications")
+                onClicked: {
+                    navigationDrawer.close()
+                    approvals.registrationAttempts = 45
+                    approvals.enableAlerts()
                 }
             }
 

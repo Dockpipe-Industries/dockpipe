@@ -40,6 +40,7 @@ type BrokerState struct {
 }
 
 type Broker struct {
+	push                 *approvalPushConfig
 	oidc                 *NetworkOIDC
 	builtinOIDC          atomic.Pointer[BuiltinOIDC]
 	builtinConnector     *NetworkOIDC
@@ -226,7 +227,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = MaxMonitoringBytes
 	}
 	switch r.URL.Path {
-	case BindingEnrollmentPath, BindingReviewPath, BindingDecisionPath, contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCRedeemPath:
+	case ApprovalPushPath, BindingEnrollmentPath, ApprovalInboxPath, BindingReviewPath, BindingDecisionPath, contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCRedeemPath:
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
@@ -312,9 +313,11 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if record, ok := b.scopedSessions[session]; ok && b.scopedSessionCurrent(record) {
 			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, true, func() (any, error) {
 				switch r.URL.Path {
+				case ApprovalPushPath:
+					return b.registerPush(session, body)
 				case BindingEnrollmentPath:
 					return b.bindingEnrollment(session, record.key, body)
-				case BindingReviewPath, BindingDecisionPath:
+				case ApprovalInboxPath, BindingReviewPath, BindingDecisionPath:
 					return b.bindingDecision(session, record.key, r.URL.Path, body)
 				case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath:
 					if b.mobileApprovals == nil {

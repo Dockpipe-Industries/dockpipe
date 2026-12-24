@@ -37,8 +37,11 @@ const usage = `dockpipe remote <command> [options]
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
           [--forward-project <absolute-directory> --forward-scope <sender-scope>]
-          [--forward-local] [--forward-enroll | --forward-approver <scoped-client-fingerprint> [--forward-biometric <key-fingerprint>]] [--forward-pam]
+          [--forward-local] [--forward-enroll | --forward-approver network | --forward-approver <scoped-client-fingerprint> [--forward-biometric <key-fingerprint>]] [--forward-pam] [--allow-network-approvals]
   forward-identity                               Show the scoped client fingerprint
+  serve --approval-host <registered-node> (--forward-enroll | --forward-approver network) [--forward-pam]
+  request-approval --permission <operation>      Request a local host check through the foreground broker
+  approval-inbox                                 Check for a pending decision without opening it
   forward-review                                 Inspect a pending workflow decision from the enrolled device
   forward-approve | forward-deny --review-digest <digest>
   backup --output <new-file> [--state <directory>]  Export encrypted local broker state while stopped
@@ -232,7 +235,11 @@ func Run(args []string, checkDependencies func(string) error) error {
 	forwardLocal := flags.Bool("forward-local", false, "require a dedicated local worker under another OS account")
 	forwardEnroll := flags.Bool("forward-enroll", false, "confirm a paired biometric approver on this foreground terminal")
 	forwardBiometric := flags.String("forward-biometric", "", "require the enrolled per-use biometric signing key fingerprint")
-	forwardApprover := flags.String("forward-approver", "", "require a signed decision from this scoped client fingerprint")
+	pushConfig := flags.String("approval-push", "", "absolute path to private provider configuration")
+	allowNetwork := flags.Bool("allow-network-approvals", false, "also allow explicitly granted network clients alongside QR enrollment")
+	approvalHost := flags.String("approval-host", "", "registered host for local permission checks")
+	permission := flags.String("permission", "", "host permission operation")
+	forwardApprover := flags.String("forward-approver", "", "require a signed decision from a scoped client fingerprint or network approval delegates")
 	requireForwardPAM := flags.Bool("forward-pam", false, "also require the Linux dockpipe-forward PAM service")
 	reviewDigest := flags.String("review-digest", "", "exact reviewed device decision digest")
 	forwardProject := flags.String("forward-project", "", "trusted desktop project directory for one reviewed workflow")
@@ -357,10 +364,27 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if enrollmentRequested && (!*forwardEnroll || *forwardApprover != "" || biometricRequested) {
 		return errors.New("--forward-enroll requires interactive enrollment without existing pins")
 	}
-	if approverRequested && !*forwardEnroll && !validForwardingDigest(*forwardApprover) {
+	if *pushConfig != "" && (command != "serve" || !filepath.IsAbs(*pushConfig) || !*forwardEnroll && *forwardApprover == "") {
+		return errors.New("--approval-push requires foreground serve with an approver and an absolute configuration path")
+	}
+	if *allowNetwork && !*forwardEnroll {
+		return errors.New("--allow-network-approvals requires --forward-enroll")
+	}
+	if *forwardApprover == "network" && biometricRequested {
+		return errors.New("network delegation cannot replace a pinned biometric approver")
+	}
+	if approverRequested && !*forwardEnroll && *forwardApprover != "network" && !validForwardingDigest(*forwardApprover) {
 		return errors.New("--forward-approver requires the enrolled scoped client fingerprint")
 	}
-	if desktopRequested && (command != "serve" || !filepath.IsAbs(*forwardProject) || !validForwardingDigest(*forwardScope) || forwardingDisabled(false)) {
+	if (command == "request-approval") != (*permission != "") {
+		return errors.New("request-approval requires --permission")
+	}
+	if *approvalHost != "" {
+		if command != "serve" || !contract.ValidID(*approvalHost) || *forwardProject != "" || *forwardScope != "" ||
+			*forwardLocal || !*forwardEnroll && *forwardApprover == "" {
+			return errors.New("--approval-host requires a standalone foreground serve with an approval policy")
+		}
+	} else if desktopRequested && (command != "serve" || !filepath.IsAbs(*forwardProject) || !validForwardingDigest(*forwardScope) || forwardingDisabled(false)) {
 		return errors.New("desktop forwarding requires remote serve with --forward-project (absolute), --forward-scope (sender_scope) and enabled vault injection")
 	}
 	if brokerRequested && (*workflow == "" || forwarding.brokerScope == "") {
@@ -537,7 +561,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
 		switch command {
-		case "forward-identity", "forward-review", "forward-approve", "forward-deny":
+		case "request-approval":
+			_, err := remoteio.CallSecurity(ctx, remoteio.SecurityRequest{Action: "host-approval", Permission: *permission})
+			return err
+		case "approval-inbox", "forward-identity", "forward-review", "forward-approve", "forward-deny":
 			return bindingReviewCommand(ctx, root, command, *reviewDigest)
 		case "guest-status":
 			return guestStatus(ctx, root, *node)
@@ -631,12 +658,18 @@ func Run(args []string, checkDependencies func(string) error) error {
 			return setup(ctx, root, *listen, *resolver, *hostname, *workdir, checkDependencies)
 		case "serve":
 			if desktopRequested {
-				policy, err := desktopForwardingPolicy(*forwardProject, *forwardScope)
-				if err != nil {
-					return err
+				policy := remoteio.DesktopForwarding{ApprovalHost: *approvalHost}
+				var err error
+				if *approvalHost == "" {
+					policy, err = desktopForwardingPolicy(*forwardProject, *forwardScope)
+					if err != nil {
+						return err
+					}
 				}
 
 				policy.Local = *forwardLocal
+				policy.PushConfig = *pushConfig
+				policy.AllowNetwork = *allowNetwork
 				policy.Enroll = *forwardEnroll
 				policy.Approver = *forwardApprover
 				policy.BiometricKey = *forwardBiometric

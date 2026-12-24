@@ -23,12 +23,13 @@ func (broker *Broker) OperatorAuthority() *SecurityAuthority {
 }
 
 type SecurityRequest struct {
-	Forward  *bindingRequest                `json:"forward,omitempty"`
-	Action   string                         `json:"action"`
-	Audience string                         `json:"audience,omitempty"`
-	Path     string                         `json:"path,omitempty"`
-	Digest   string                         `json:"digest,omitempty"`
-	Policy   *contract.RemoteSecurityPolicy `json:"policy,omitempty"`
+	Permission string                         `json:"permission,omitempty"`
+	Forward    *bindingRequest                `json:"forward,omitempty"`
+	Action     string                         `json:"action"`
+	Audience   string                         `json:"audience,omitempty"`
+	Path       string                         `json:"path,omitempty"`
+	Digest     string                         `json:"digest,omitempty"`
+	Policy     *contract.RemoteSecurityPolicy `json:"policy,omitempty"`
 }
 
 type SecurityResponse struct {
@@ -187,7 +188,9 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		ctx = bindConsolePrompt(ctx, connection, peerPID)
 	}
 	response := SecurityResponse{}
-	if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
+	if (request.Action == "host-approval") != (request.Permission != "") {
+		err = errAccessDenied
+	} else if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
 		err = errors.New("unexpected fields in remote security request")
 	} else if (request.Action == "forward" || request.Action == "forward-desktop") != (request.Forward != nil) {
 		err = errors.New("unexpected binding request")
@@ -195,6 +198,8 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		err = errors.New("unexpected security policy")
 	} else {
 		switch request.Action {
+		case "host-approval":
+			err = authority.requestHostApproval(ctx, peerPID, request.Permission)
 		case "forward":
 			response.Ticket, err = authority.prepareBindings(ctx, peerPID, *request.Forward)
 		case "forward-desktop":

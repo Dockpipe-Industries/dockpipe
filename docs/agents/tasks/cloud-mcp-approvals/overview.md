@@ -60,3 +60,12 @@ notification deduplication, reusing delivery adapters where available. TASK-052
 must verify expiry, revocation, notification failure and executor-side rejection;
 retrying delivery must not replay an update. P1 applies to this integration scope;
 Cloud product rollout remains optional and separately owned.
+
+## Network approval progress
+
+[#477](https://github.com/Dockpipe-Industries/dockpipe/issues/477) and
+[#478](https://github.com/Dockpipe-Industries/dockpipe/issues/478) track the
+[scoped notification flow](../../../runtime/remote-nodes.md#network-approval-notifications).
+Draft #530 projects a single active host or binding review into the desktop
+bell and mobile app. Package and story aggregation, provider device delivery
+and native OS qualification remain open. No cloud executor rollout is implied.

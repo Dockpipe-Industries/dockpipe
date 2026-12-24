@@ -174,6 +174,7 @@ set(DOCKPIPE_APP_SOURCES
     src/execution/presentation/RemoteRunDialog.cpp
     src/execution/presentation/ActivityWidget.cpp
     src/dashboards/presentation/DashboardWorkflowView.cpp
+    src/shell/presentation/ApprovalInbox.cpp
     src/shell/presentation/NotificationBell.cpp
     src/shell/presentation/WorkspaceNavigationList.cpp
     src/shell/presentation/WorkspaceSplitView.cpp

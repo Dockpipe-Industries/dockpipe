@@ -17,6 +17,7 @@ import (
 )
 
 type workflowIntent struct {
+	Push *remote.PushRegistration `json:"push,omitempty"`
 	profileIntent
 	Proof *remote.BindingProof `json:"proof,omitempty"`
 }
@@ -71,6 +72,13 @@ func workflowOperation(request workflowIntent) workflowResult {
 		}
 	case "enrollment-finish":
 		err = session.FinishEnrollment(ctx, request.Proof)
+	case "approval-push":
+		if request.Push == nil {
+			return workflowResult{Message: "missing notification registration"}
+		}
+		err = session.RegisterApprovalPush(ctx, *request.Push)
+	case "approval-inbox":
+		result.Digest = session.PendingApproval(ctx)
 	case "binding-review":
 		result.Device = session.BindingReviewerFingerprint()
 		result.Review, err = session.BindingReview(ctx)

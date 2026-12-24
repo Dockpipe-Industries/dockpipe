@@ -99,7 +99,18 @@ func serveBroker(ctx context.Context, root string, ready func(), desktop *remote
 		if desktop.Enroll && (!term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd()))) {
 			return errors.New("--forward-enroll requires an interactive foreground terminal")
 		}
-		if err := broker.OperatorAuthority().EnableDesktopForwarding(*desktop); err != nil {
+		if desktop.ApprovalHost != "" {
+			err = broker.EnableHostApprovals(desktop.ApprovalHost, *desktop)
+		} else {
+			err = broker.OperatorAuthority().EnableDesktopForwarding(*desktop)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	if desktop != nil && desktop.PushConfig != "" {
+		if err := broker.StartApprovalPush(ctx, desktop.PushConfig); err != nil {
 			return err
 		}
 	}
@@ -126,7 +137,7 @@ func serveBroker(ctx context.Context, root string, ready func(), desktop *remote
 				failures <- errors.New("phone enrollment declined or expired")
 				return
 			}
-			fmt.Fprintln(os.Stderr, "Phone enrolled for this broker process. Each workflow requires fresh approval.")
+			fmt.Fprintln(os.Stderr, "Phone enrolled for this broker process. Each request requires fresh approval.")
 		}()
 	}
 	select {

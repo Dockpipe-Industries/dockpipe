@@ -72,6 +72,8 @@ type SecurityAuthority struct {
 	checkLocalBinding       func(contract.Submission) bool
 	checkReviewer           func(*bindingReviewState) bool
 	desktopForward          DesktopForwarding
+	approvalHost            contract.ConnectionMember
+	hostReview              *bindingReviewState
 	enrollment              *bindingEnrollment
 	enrollmentReady         chan struct{}
 	forwardRevision         uint64
@@ -149,6 +151,8 @@ func (authority *SecurityAuthority) Lock() {
 
 func (authority *SecurityAuthority) locked(reason string) {
 	authority.discardBindings()
+	authority.hostReview.finish(false)
+	authority.hostReview = nil
 	wasActive := authority.identity != nil || authority.authCancel != nil
 	authority.generation++
 	if authority.authCancel != nil {

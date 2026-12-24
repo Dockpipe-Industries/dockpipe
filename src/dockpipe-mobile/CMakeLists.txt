@@ -3,6 +3,8 @@ project(DockpipeMobile VERSION 0.1.0 LANGUAGES CXX)
 set(DOCKPIPE_MOBILE_BUILD_NUMBER 5 CACHE STRING "Dockpipe mobile bundle build number")
 option(DOCKPIPE_MOBILE_PREVIEW_BUILD "Enable test-network pairing in Debug mobile qualification builds" OFF)
 
+set(DOCKPIPE_APNS_ENTITLEMENTS "" CACHE FILEPATH "Private signing entitlements for an APNs-enabled iOS build")
+set(DOCKPIPE_FIREBASE_RESOURCES "" CACHE FILEPATH "Private Android Firebase string resources XML")
 option(DOCKPIPE_BIOMETRIC_CHECK "Build the offline biometric diagnostic only" OFF)
 if(DOCKPIPE_BIOMETRIC_CHECK AND NOT DOCKPIPE_MOBILE_PREVIEW_BUILD)
     message(FATAL_ERROR "The offline biometric check requires a Debug preview transport")
@@ -146,6 +148,15 @@ if(DOCKPIPE_BIOMETRIC_CHECK)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     enable_language(OBJCXX)
+    if(NOT DOCKPIPE_BIOMETRIC_CHECK)
+        target_sources(dockpipe-mobile PRIVATE ApprovalAlertsIOS.mm)
+        set_source_files_properties(ApprovalAlertsIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(dockpipe-mobile PRIVATE "-framework UserNotifications")
+        if(DOCKPIPE_APNS_ENTITLEMENTS)
+            set_target_properties(dockpipe-mobile PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${DOCKPIPE_APNS_ENTITLEMENTS}")
+            target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_APPROVAL_ALERTS)
+        endif()
+    endif()
     set_target_properties(dockpipe-mobile PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES)
     target_sources(dockpipe-mobile PRIVATE SavedNetworkStoreIOS.mm HostedReviewIOS.mm
         ../dockpipe-app/resources/hosted-review/hosted-review.qrc)
@@ -200,6 +211,18 @@ if(ANDROID)
             "<uses-permission android:name=\"android.permission.USE_BIOMETRIC\" />"
             android_manifest "${android_manifest}")
     endif()
+    if(DOCKPIPE_FIREBASE_RESOURCES AND NOT DOCKPIPE_BIOMETRIC_CHECK)
+        target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_APPROVAL_ALERTS)
+        target_sources(dockpipe-mobile PRIVATE ApprovalAlertsAndroid.cpp)
+        qt_add_android_permission(dockpipe-mobile NAME android.permission.POST_NOTIFICATIONS)
+        string(REPLACE "org.qtproject.qt.android.bindings.QtActivity" "com.dockpipe.mobile.ApprovalActivity"
+            android_manifest "${android_manifest}")
+        string(REPLACE "</application>" "<meta-data android:name=\"firebase_messaging_auto_init_enabled\" android:value=\"false\" /></application>"
+            android_manifest "${android_manifest}")
+        set(alert_activity "src/com/dockpipe/mobile/ApprovalActivity.java")
+        configure_file("android/${alert_activity}" "${android_package_source}/${alert_activity}" COPYONLY)
+        configure_file("${DOCKPIPE_FIREBASE_RESOURCES}" "${android_package_source}/res/values/firebase.xml" COPYONLY)
+    endif()
     file(CONFIGURE OUTPUT "${android_package_source}/AndroidManifest.xml" CONTENT "${android_manifest}" @ONLY)
     add_custom_target(dockpipe-mobile-syntax-assets
         COMMAND ${CMAKE_COMMAND} -E make_directory "${android_package_source}/assets"
@@ -229,6 +252,9 @@ dependencies {
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
 }
 ]=])
+        if(DOCKPIPE_FIREBASE_RESOURCES)
+            string(APPEND android_gradle "\ndependencies { implementation 'com.google.firebase:firebase-messaging:24.1.2' }\n")
+        endif()
         file(WRITE "${android_package_source}/build.gradle" "${android_gradle}")
     endif()
 endif()
