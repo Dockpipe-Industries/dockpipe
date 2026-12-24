@@ -186,7 +186,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 self.assertNotIn("secrets", job)
                 self.assertNotIn("environment", job)
                 continue
-            if name in ("publish", "publish-staging", "devto", "sign-windows-msi"):
+            if name in ("publish", "publish-staging", "devto", "sign-windows-msi", "sign-macos"):
                 continue
             self.assertNotIn("environment", job, name)
             self.assertNotIn("secrets.", yaml.dump(job), name)
@@ -196,7 +196,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("forgepipe_sdk_tag", self.workflow["on"]["workflow_dispatch"]["inputs"])
 
         assembly = self.jobs["assemble"]
-        self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak", "sign-windows-msi"])
+        self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak", "sign-windows-msi", "sign-macos", "test-signed-macos"])
         self.assertEqual(self.jobs["publish"]["needs"], ["meta", "assemble"])
         article = self.jobs["devto"]
         self.assertEqual(article["needs"], ["meta", "publish"])
@@ -257,6 +257,25 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual("0", flatpak_uploads["release-flatpak"]["compression-level"])
         self.assertEqual("0", flatpak_uploads["flatpak-host-qualification-amd64"]["compression-level"])
 
+    def test_initial_signing_rollout_submits_without_publishing(self):
+        metadata = next(step for step in self.jobs["meta"]["steps"] if step.get("id") == "m")
+        self.assertEqual(metadata["env"]["PUSH_BASE"], "${{ github.event.before }}")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "outputs"
+            for base, dry_run in (("e7ef8ba91624003c07438cccf6310a79dbd66f9e", "true"), ("b" * 40, "false")):
+                output.write_text("")
+                environment = dict(os.environ, GITHUB_REF="refs/heads/staging", GITHUB_EVENT_NAME="push",
+                                   RELEASE_ENABLED="true", GITHUB_SHA="a" * 40, GITHUB_RUN_ID="1234",
+                                   GITHUB_RUN_ATTEMPT="2", GITHUB_OUTPUT=str(output), INPUT_STAGING="true",
+                                   PUSH_BASE=base)
+
+                subprocess.run(["bash", "-c", metadata["run"]], cwd=REPOSITORY, env=environment, check=True)
+                outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                self.assertEqual(outputs["sign_macos"], "true")
+                self.assertEqual(outputs["dry_run"], dry_run)
+                self.assertEqual(outputs["staging_suffix"] == "", dry_run == "true")
+
     def test_staging_admission_supports_enabled_forks_and_rejects_other_events(self):
         metadata = next(step for step in self.jobs["meta"]["steps"] if step.get("id") == "m")
         with tempfile.TemporaryDirectory() as temporary:
@@ -276,6 +295,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                         if allowed:
                             self.assertIn("staging_suffix=staging.1234.2.aaaaaaaaaaaa", output.read_text())
                             self.assertIn("dry_run=false", output.read_text())
+                            self.assertIn("sign_macos=true", output.read_text())
                         else:
                             self.assertEqual(output.read_text(), "")
 
@@ -402,6 +422,75 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("Get-AuthenticodeSignature", verify["run"])
         self.assertIn("TimeStamperCertificate", verify["run"])
         self.assertTrue(upload["with"]["name"].startswith("release-"))
+
+    def test_apple_signing_rehearsal_only_allows_staging_dry_runs(self):
+        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(inputs["test_macos_signing"]["default"], "false")
+        script = next(step["run"] for step in self.jobs["meta"]["steps"] if step.get("id") == "m")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "outputs"
+            for branch in ("dev", "master", "staging"):
+                for dry_run in ("true", "false"):
+                    for requested in ("true", "false"):
+                        output.write_text("")
+                        env = dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch",
+                                   GITHUB_REF=f"refs/heads/{branch}", INPUT_STAGING="false",
+                                   INPUT_TEST_MACOS_SIGNING=requested, INPUT_DRY_RUN=dry_run,
+                                   RELEASE_ENABLED="true", GITHUB_OUTPUT=str(output))
+                        result = subprocess.run(["bash", "-c", script], cwd=REPOSITORY,
+                                                env=env, text=True, capture_output=True)
+                        if requested == "true":
+                            allowed = branch == "staging" and dry_run == "true"
+                        else:
+                            allowed = dry_run == "true" or branch == "master"
+                        with self.subTest(branch=branch, dry_run=dry_run, requested=requested):
+                            self.assertEqual(result.returncode == 0, allowed)
+                            if allowed:
+                                expected = requested == "true" or dry_run == "false"
+                                self.assertIn(f"sign_macos={str(expected).lower()}\n", output.read_text())
+                                self.assertIn(f"dry_run={dry_run}\n", output.read_text())
+
+    def test_apple_signing_is_isolated_and_required_before_assembly(self):
+        guards = {
+            step["with"]["name"]: step.get("if")
+            for step in self.jobs["build-unix"]["steps"]
+            if step.get("uses", "").startswith("actions/upload-artifact@")
+        }
+        self.assertEqual(guards["unsigned-${{ matrix.platform }}"],
+                         "runner.os == 'macOS' && needs.meta.outputs.sign_macos == 'true'")
+        self.assertEqual(guards["release-${{ matrix.platform }}"],
+                         "runner.os != 'macOS' || needs.meta.outputs.sign_macos == 'false'")
+        signing = self.jobs["sign-macos"]
+        self.assertEqual(signing["needs"], ["meta", "build-unix"])
+        self.assertEqual(signing["permissions"], {"contents": "read"})
+        self.assertIn("needs.meta.outputs.sign_macos == 'true'", signing["if"])
+        for branch in ("master", "staging"):
+            self.assertIn(f"github.ref == 'refs/heads/{branch}'", signing["if"])
+        for channel in ("production", "staging"):
+            self.assertIn(f"macos-signing-{channel}", signing["environment"])
+
+        self.assertEqual(signing["runs-on"], "macos-26")
+        self.assertEqual(signing["strategy"]["matrix"]["arch"], ["arm64", "amd64"])
+        native = self.jobs["test-signed-macos"]
+        self.assertEqual(native["needs"], ["meta", "sign-macos"])
+        targets = native["strategy"]["matrix"]["include"]
+        self.assertEqual({target["arch"] for target in targets}, {"arm64", "amd64"})
+        checkout, scratch, download, policy, sign, upload = signing["steps"]
+        self.assertIn("build-signing-policy.sh", policy["run"])
+        self.assertIn("DOCKPIPE_MAC_SIGNING_POLICY", sign["env"])
+        smoke = native["steps"][-1]
+        self.assertEqual(native["steps"][-2]["with"]["name"], upload["with"]["name"])
+        for action in (checkout, download, upload):
+            self.assertRegex(action["uses"], r"@[a-f0-9]{40}$")
+        self.assertEqual(checkout["with"]["persist-credentials"], "false")
+        self.assertEqual(download["with"]["name"], "unsigned-darwin-${{ matrix.arch }}")
+        self.assertEqual(upload["with"]["name"], "release-darwin-${{ matrix.arch }}")
+        self.assertIn("sign-release.py", sign["run"])
+        self.assertIn("smoke-release-macos.yml", smoke["run"])
+        for step in (checkout, scratch, download, policy, smoke, upload):
+            self.assertNotIn("secrets.", yaml.dump(step))
+        self.assertIn("needs.meta.outputs.sign_macos == 'false' || (needs.sign-macos.result == 'success' && needs.test-signed-macos.result == 'success')",
+                      self.jobs["assemble"]["if"])
 
     def test_runtime_release_does_not_fetch_optional_catalog_or_cockpit(self):
         steps = self.jobs["build-unix"]["steps"]
