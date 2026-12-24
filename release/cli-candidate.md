@@ -31,7 +31,7 @@ only digits beginning with zero. The publisher binds the full source SHA to:
 cli-candidate-0.6.0-staging.FULL_40_CHARACTER_SOURCE_SHA
 ```
 
-Five `CGO_ENABLED=0` builds produce the same flat executable archive format used
+Six `CGO_ENABLED=0` builds produce the same flat executable archive format used
 by the existing catalog bootstrap installer:
 
 | Target | Archive | Member |
@@ -41,6 +41,7 @@ by the existing catalog bootstrap installer:
 | darwin/amd64 | `dockpipe_VERSION_darwin_amd64.tar.gz` | `dockpipe` |
 | darwin/arm64 | `dockpipe_VERSION_darwin_arm64.tar.gz` | `dockpipe` |
 | windows/amd64 | `dockpipe_VERSION_windows_amd64.zip` | `dockpipe.exe` |
+| windows/arm64 | `dockpipe_VERSION_windows_arm64.zip` | `dockpipe.exe` |
 
 Archives contain one regular executable, without directory prefixes, links or
 optional runtime payloads. `cli-candidate.json` records version, source commit,
@@ -48,12 +49,14 @@ Go version, module-pin hashes and each archive's size/SHA-256 plus executable
 size/SHA-256. Archive metadata is deterministic. Only Linux amd64 is executed
 in this cross-build lane: exact `--version`, a public Python package source hook
 and a public Python host workflow must all pass in an isolated fixture. The
-other four outputs are cross-builds, not native Windows/macOS/arm64 acceptance.
+Windows ARM64 job independently verifies both digests and the PE machine type,
+then runs the extracted CLI before publication. The other four targets have
+cross-build evidence only in this lane.
 
 ## Publication and consumption
 
 [The workflow](../.github/workflows/cli-candidate.yml) builds pull-request
-artifacts without publication. An accepted `dev` push can attest all six files
+artifacts without publication. An accepted `dev` push can attest all seven files
 and invoke the [PipeLang publisher](../workflows/shared/cli-candidate/src/Publisher.pipe).
 Manual publication requires explicit opt-in on dev. Other branches, forks and malformed
 source identities fail before network mutation. Publication uses the shared
@@ -87,7 +90,7 @@ Prepare the trusted builder inputs using [the build workflow guide](../workflows
 ```
 
 Local tests cover deterministic installer formats, version identity, public
-module isolation, replacement rejection, five-platform metadata/hash binding and
+module isolation, replacement rejection, six-platform metadata/hash binding and
 immutable publication recovery. They mock compilation/network boundaries; they
 are not a public fresh-fetch or native cross-platform execution claim. An actual
 accepted CI run, attestations and independent public release readback remain

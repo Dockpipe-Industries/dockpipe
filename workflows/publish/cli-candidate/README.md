@@ -21,7 +21,7 @@ This mode stops after receipt and file validation. It never invokes GitHub.
 ## Release transaction
 
 The write job independently compiles the publisher from the pinned toolchain.
-It downloads only the candidate data artifact and attests all six files before
+It downloads only the candidate data artifact and attests all seven files before
 invoking the publisher. The accepted source repository and dev ref are fixed.
 A manual dispatch must explicitly request publication. An alternate destination
 must match the history recorded by the builder.

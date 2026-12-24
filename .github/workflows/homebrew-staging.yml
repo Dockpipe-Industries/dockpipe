@@ -24,6 +24,10 @@ env:
   TAP_IDENTITY: ${{ inputs.identity }}
   TAP_SOURCE: ${{ inputs.identity && github.sha || '' }}
 
+concurrency:
+  group: ${{ github.workflow }}-homebrew-staging-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
