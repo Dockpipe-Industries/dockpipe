@@ -557,12 +557,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-26
-            arch: arm64
-          - runner: macos-26-intel
-            arch: amd64
-    runs-on: ${{ matrix.runner }}
+        arch: [arm64, amd64]
+    runs-on: macos-26
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -573,8 +569,15 @@ jobs:
         with:
           name: unsigned-darwin-${{ matrix.arch }}
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
+      - name: Verify SDK and test PipeLang signing policy
+        run: |
+          set -euo pipefail
+          export DOCKPIPE_MAC_SIGNING_POLICY="$RUNNER_TEMP/signing-policy"
+          bash workflows/package/macos/assets/scripts/build-signing-policy.sh "$DOCKPIPE_MAC_SIGNING_POLICY"
+          python3 -I -m unittest discover -s workflows/package/macos/tests -p test_sign_release.py
       - name: Sign and notarize CLI, app, installer and disk image
         env:
+          DOCKPIPE_MAC_SIGNING_POLICY: ${{ runner.temp }}/signing-policy
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
           RELEASE_ARCH: ${{ matrix.arch }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -586,6 +589,38 @@ jobs:
           APPLE_INSTALLER_PASSWORD: ${{ secrets.APPLE_INSTALLER_PASSWORD }}
           APPLE_NOTARY_P8: ${{ secrets.APPLE_NOTARY_P8 }}
         run: python3 -I workflows/package/macos/assets/scripts/sign-release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-darwin-${{ matrix.arch }}
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
+
+  test-signed-macos:
+    name: Test signed release on ${{ matrix.arch }}
+    needs: [meta, sign-macos]
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/job-scratch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-darwin-${{ matrix.arch }}
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
       - name: Test signed CLI and installed desktop after keychain cleanup
         env:
           DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
@@ -596,13 +631,6 @@ jobs:
           tar -xzf "$DOCKPIPE_RELEASE_ROOT/artifacts/dockpipe_${DOCKPIPE_ADAPTER_0}_darwin_${RELEASE_ARCH}.tar.gz" -C "$TMPDIR"
           "$TMPDIR/dockpipe" --version
           python3 workflows/shared/launch.py workflows/build/desktop/smoke-release-macos.yml
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-darwin-${{ matrix.arch }}
-          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
 
   sign-windows-msi:
     name: Sign Windows MSI with Azure
@@ -675,12 +703,12 @@ jobs:
 
   assemble:
     name: Assemble and verify artifacts
-    needs: [meta, build-unix, build-msi, build-flatpak, sign-windows-msi, sign-macos]
+    needs: [meta, build-unix, build-msi, build-flatpak, sign-windows-msi, sign-macos, test-signed-macos]
     if: >-
       !cancelled() && needs.meta.outputs.diagnose_layout != 'true' &&
       needs.meta.result == 'success' && needs.build-unix.result == 'success' &&
       needs.build-flatpak.result == 'success' &&
-      (needs.meta.outputs.sign_macos == 'false' || needs.sign-macos.result == 'success') &&
+      (needs.meta.outputs.sign_macos == 'false' || (needs.sign-macos.result == 'success' && needs.test-signed-macos.result == 'success')) &&
       (needs.build-msi.result == 'success' || needs.build-msi.result == 'skipped') &&
       (needs.meta.outputs.build_msi != 'true' || needs.meta.outputs.dry_run == 'true' ||
        needs.sign-windows-msi.result == 'success')

@@ -22,6 +22,28 @@ signing = load("sign-release")
 notary = load("notarize")
 
 
+@unittest.skipUnless(os.environ.get("DOCKPIPE_MAC_SIGNING_POLICY"), "requires compiled PipeLang policy")
+class PolicyIntegrationTests(unittest.TestCase):
+    def test_keychain_listing_preserves_duplicates_and_role(self):
+        name = "Developer ID Application: Example (ABCDEFGHIJ)"
+        entry = f'1) ABC "{name}"'
+        self.assertEqual(signing.select_identity(entry, "Application", "ABCDEFGHIJ"), name)
+
+        for listing, kind in ((entry, "Installer"), (entry * 2, "Application"),
+                              (entry.replace("ABCDEFGHIJ", "OTHER"), "Application")):
+            with self.assertRaises(SystemExit):
+                signing.select_identity(listing, kind, "ABCDEFGHIJ")
+
+    def test_ticket_plan_round_trip(self):
+        self.assertEqual(notary.evaluate("receipt", "cli", "sample", "Accepted"), [])
+        for target in ("app", "pkg", "dmg"):
+            self.assertEqual(notary.evaluate("receipt", target, "sample", "Accepted"), ["staple", "validate"])
+
+        for status in ("Invalid", "Rejected", "In Progress"):
+            with self.assertRaises(SystemExit):
+                notary.evaluate("receipt", "app", "sample", status)
+
+
 class SigningTests(unittest.TestCase):
     def test_every_private_input_is_required_and_removed_from_environment(self):
         for missing in signing.PRIVATE_INPUTS:
@@ -31,14 +53,12 @@ class SigningTests(unittest.TestCase):
                     signing.signing_inputs()
                 self.assertFalse(os.environ)
 
-    def test_wrong_team_wrong_role_and_ambiguous_identity_fail(self):
+    def test_only_common_names_reach_policy(self):
         entry = '1) ABC "Developer ID Application: Example (ABCDEFGHIJ)"'
-        identity = signing.select_identity(entry, "Application", "ABCDEFGHIJ")
-        self.assertEqual(identity, "Developer ID Application: Example (ABCDEFGHIJ)")
-        for listing, kind in ((entry, "Installer"), (entry * 2, "Application"),
-                              (entry.replace("ABCDEFGHIJ", "OTHER"), "Application")):
-            with self.assertRaises(SystemExit):
-                signing.select_identity(listing, kind, "ABCDEFGHIJ")
+        name = "Developer ID Application: Example (ABCDEFGHIJ)"
+        with patch.object(signing, "evaluate", return_value=[name]) as evaluate:
+            self.assertEqual(signing.select_identity(entry, "Application", "ABCDEFGHIJ"), name)
+            evaluate.assert_called_once_with("identity", "ABCDEFGHIJ", "Application", name)
 
     def test_failed_import_restores_search_list_and_deletes_keychain(self):
         calls = []
@@ -93,7 +113,8 @@ class SigningTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"\xcf\xfa\xed\xfe")
 
-            with patch.object(signing, "run") as run:
+            with patch.object(signing, "evaluate", return_value=["Contents/Helpers/dockpipe com.example.cli"]), \
+                    patch.object(signing, "run") as run:
                 signing.sign_app(app, "test")
                 calls = [call.args for call in run.call_args_list]
                 signed = [args[-1] for args in calls[:-1]]
@@ -115,14 +136,17 @@ class NotaryTests(unittest.TestCase):
         for status in ("Invalid", "Rejected", "In Progress"):
             run.reset_mock()
             run.return_value.stdout = json.dumps({"id": "sample", "status": status})
-            with self.assertRaises(SystemExit):
-                notary.notarize("app.zip", "DockPipe.app")
+            with patch.object(notary, "evaluate", side_effect=SystemExit) as policy:
+                with self.assertRaises(SystemExit):
+                    notary.notarize("app.zip", "app", "DockPipe.app")
+                policy.assert_called_once_with("receipt", "app", "sample", status)
             run.assert_called_once()
 
     @patch.object(subprocess, "run")
     def test_accepted_app_requires_successful_staple_and_validation(self, run):
         run.return_value.stdout = '{"id":"sample","status":"Accepted"}'
-        notary.notarize("app.zip", "DockPipe.app")
+        with patch.object(notary, "evaluate", return_value=["staple", "validate"]):
+            notary.notarize("app.zip", "app", "DockPipe.app")
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(commands[1:], [
             ["xcrun", "stapler", "staple", "DockPipe.app"],
@@ -136,6 +160,8 @@ class NotaryTests(unittest.TestCase):
         os.environ.clear()
         os.environ.update(DOCKPIPE_MAC_NOTARY_KEY="test.p8", APPLE_KEY_ID="key", APPLE_ISSUER_ID="issuer")
         run.return_value.stdout = '{"id":"sample","status":"Accepted"}'
-        notary.notarize("cli.zip")
+        with patch.object(notary, "evaluate", return_value=[]) as policy:
+            notary.notarize("cli.zip", "cli")
+            policy.assert_called_once_with("receipt", "cli", "sample", "Accepted")
         run.assert_called_once()
         self.assertIn("--issuer", run.call_args.args[0])

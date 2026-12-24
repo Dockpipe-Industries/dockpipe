@@ -196,7 +196,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("forgepipe_sdk_tag", self.workflow["on"]["workflow_dispatch"]["inputs"])
 
         assembly = self.jobs["assemble"]
-        self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak", "sign-windows-msi", "sign-macos"])
+        self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak", "sign-windows-msi", "sign-macos", "test-signed-macos"])
         self.assertEqual(self.jobs["publish"]["needs"], ["meta", "assemble"])
         article = self.jobs["devto"]
         self.assertEqual(article["needs"], ["meta", "publish"])
@@ -450,9 +450,17 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for channel in ("production", "staging"):
             self.assertIn(f"macos-signing-{channel}", signing["environment"])
 
-        targets = signing["strategy"]["matrix"]["include"]
+        self.assertEqual(signing["runs-on"], "macos-26")
+        self.assertEqual(signing["strategy"]["matrix"]["arch"], ["arm64", "amd64"])
+        native = self.jobs["test-signed-macos"]
+        self.assertEqual(native["needs"], ["meta", "sign-macos"])
+        targets = native["strategy"]["matrix"]["include"]
         self.assertEqual({target["arch"] for target in targets}, {"arm64", "amd64"})
-        checkout, scratch, download, sign, smoke, upload = signing["steps"]
+        checkout, scratch, download, policy, sign, upload = signing["steps"]
+        self.assertIn("build-signing-policy.sh", policy["run"])
+        self.assertIn("DOCKPIPE_MAC_SIGNING_POLICY", sign["env"])
+        smoke = native["steps"][-1]
+        self.assertEqual(native["steps"][-2]["with"]["name"], upload["with"]["name"])
         for action in (checkout, download, upload):
             self.assertRegex(action["uses"], r"@[a-f0-9]{40}$")
         self.assertEqual(checkout["with"]["persist-credentials"], "false")
@@ -460,9 +468,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(upload["with"]["name"], "release-darwin-${{ matrix.arch }}")
         self.assertIn("sign-release.py", sign["run"])
         self.assertIn("smoke-release-macos.yml", smoke["run"])
-        for step in (checkout, scratch, download, smoke, upload):
+        for step in (checkout, scratch, download, policy, smoke, upload):
             self.assertNotIn("secrets.", yaml.dump(step))
-        self.assertIn("needs.meta.outputs.sign_macos == 'false' || needs.sign-macos.result == 'success'",
+        self.assertIn("needs.meta.outputs.sign_macos == 'false' || (needs.sign-macos.result == 'success' && needs.test-signed-macos.result == 'success')",
                       self.jobs["assemble"]["if"])
 
     def test_runtime_release_does_not_fetch_optional_catalog_or_cockpit(self):

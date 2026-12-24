@@ -153,6 +153,22 @@ The native builder supports these references to an already provisioned keychain:
 - `DOCKPIPE_MAC_INSTALLER_IDENTITY`: Developer ID Installer signing identity.
 - `DOCKPIPE_MAC_NOTARY_PROFILE`: saved `notarytool` keychain profile.
 
+For local notarization, build the policy on Apple Silicon before using the profile.
+Use an absolute output path in a private directory.
+
+```bash
+policy_dir="$(mktemp -d)"
+export DOCKPIPE_MAC_SIGNING_POLICY="$policy_dir/signing-policy"
+bash workflows/package/macos/assets/scripts/build-signing-policy.sh "$DOCKPIPE_MAC_SIGNING_POLICY"
+```
+
+The builder verifies a pinned PipeLang SDK archive and the versioned
+`PipeLang.Signing` 0.1.0 descriptor and sources from an immutable SDK commit.
+The SDK selects each Developer ID and gates ticket operations on acceptance.
+Dockpipe's `workflows/package/macos/assets/policy/src/Entry.pipe` defines helper
+identifiers, target types and release order. The platform adapters handle keychain
+access, files and native tools. A failed policy build or decision stops signing.
+
 The Release workflow builds and smoke-tests ad-hoc packages without credentials.
 Ordinary dry runs stop at that level. For publication and signed staging tests, a separate GitHub-hosted job
 downloads each architecture's unsigned inputs. Only the signed outputs enter
@@ -160,8 +176,11 @@ release assembly, checksums, native worker image records and Homebrew.
 The signer uses a temporary keychain, signs nested code before its parent
 and submits the standalone CLI, app, installer and DMG to Apple. The CLI ships
 as a tarball after acceptance. The app, PKG and DMG carry validated tickets.
-The runner removes the keychain before executing the signed CLI and installer
-smoke tests. Failure on either architecture blocks publication.
+Apple Silicon runners compile and test the policy before the secret-bearing step.
+They check the input architecture with `lipo` and sign both architectures without
+running the candidates. Separate Intel and Apple Silicon runners download the
+signed outputs and test the CLI and installer without signing credentials.
+Failure on either architecture blocks publication.
 
 Configure the following on both GitHub environments. Restrict
 `macos-signing-staging` to the `staging` branch and `macos-signing-production`

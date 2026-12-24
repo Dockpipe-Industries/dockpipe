@@ -6,7 +6,11 @@ import subprocess
 import sys
 
 
-def notarize(upload, staple_target=None):
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from policy import evaluate
+
+
+def notarize(upload, target, staple_target=None):
     arguments = ["xcrun", "notarytool", "submit", str(upload)]
     if os.environ.get("DOCKPIPE_MAC_NOTARY_PROFILE"):
         arguments.extend(["--keychain-profile", os.environ["DOCKPIPE_MAC_NOTARY_PROFILE"]])
@@ -22,13 +26,12 @@ def notarize(upload, staple_target=None):
         stdout=subprocess.PIPE, check=True,
     )
     receipt = json.loads(result.stdout)
+    operations = evaluate("receipt", target, receipt["id"], receipt["status"])
     print(f"{Path(upload).name}: Apple submission {receipt['id']} ({receipt['status']})", flush=True)
-    if receipt["status"] != "Accepted":
-        raise SystemExit("Apple did not accept the submitted software")
-
-    if staple_target:
-        for operation in ("staple", "validate"):
-            subprocess.run(["xcrun", "stapler", operation, str(staple_target)], check=True)
+    for operation in operations:
+        if not staple_target:
+            raise SystemExit("Missing target for stapler")
+        subprocess.run(["xcrun", "stapler", operation, str(staple_target)], check=True)
 
 
 if __name__ == "__main__":

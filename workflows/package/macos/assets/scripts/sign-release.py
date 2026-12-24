@@ -3,7 +3,6 @@ import base64
 from contextlib import contextmanager
 import os
 from pathlib import Path
-import platform
 import re
 import secrets
 import shlex
@@ -14,6 +13,9 @@ import tarfile
 import tempfile
 
 SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from policy import evaluate
+
 PRIVATE_INPUTS = (
     "APPLE_APPLICATION_P12", "APPLE_APPLICATION_PASSWORD",
     "APPLE_INSTALLER_P12", "APPLE_INSTALLER_PASSWORD", "APPLE_NOTARY_P8",
@@ -40,11 +42,9 @@ def signing_inputs():
 
 
 def select_identity(listing, kind, team):
-    pattern = rf'"(Developer ID {kind}: [^"\n]+ \({re.escape(team)}\))"'
-    matches = re.findall(pattern, listing)
-    if len(matches) != 1:
-        raise SystemExit(f"Expected one valid Developer ID {kind} identity for the selected team")
-    return matches[0]
+    names = re.findall(r'"([^"\n]+)"', listing)
+    identity, = evaluate("identity", team, kind, *names)
+    return identity
 
 
 @contextmanager
@@ -92,12 +92,7 @@ def sign_app(app, identity):
         if path.is_symlink():
             path.resolve(strict=True).relative_to(app)
 
-    identifiers = {
-        "Contents/Helpers/dockpipe": "com.dockpipe.cli",
-        "Contents/Helpers/dockpipe-system-auth": "com.dockpipe.system-auth",
-        "Contents/Helpers/dockpipe-terminal-host": "com.dockpipe.terminal-host",
-        "Contents/MacOS/dockpipe-workspace-reader": "com.dockpipe.workspace-reader",
-    }
+    identifiers = dict(line.split(" ", 1) for line in evaluate("helpers"))
     for directory, _, names in os.walk(app, topdown=False):
         folder = Path(directory)
         for name in names:
@@ -137,12 +132,9 @@ def main():
     values = signing_inputs()
     version = os.environ["RELEASE_VERSION"]
     arch = os.environ["RELEASE_ARCH"]
-    if not re.fullmatch(r"[A-Z0-9]{10}", os.environ["APPLE_TEAM_ID"]):
-        raise SystemExit("Invalid Apple team identifier")
+    actions = evaluate("release", arch)
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise SystemExit("Invalid release version")
-    if {"arm64": "arm64", "x86_64": "amd64"}.get(platform.machine()) != arch:
-        raise SystemExit("Release architecture mismatch")
 
     artifacts = Path(os.environ["DOCKPIPE_CI_SCRATCH"]) / "artifacts"
     stem = f"dockpipe-desktop_{version}_darwin_{arch}"
@@ -160,21 +152,32 @@ def main():
             raise SystemExit("Missing regular app bundle")
         run("codesign", "--verify", "--strict", "--deep", app)
 
+        # Cross-sign without executing either candidate on the credentialed host.
+        cpu = {"amd64": "x86_64", "arm64": "arm64"}[arch]
+        for binary in (cli, app / "Contents/MacOS/DockPipe"):
+            run("lipo", "-verify_arch", cpu, binary)
+
         with signing_keychain(work, values) as (application, installer, key):
             env = dict(os.environ, DOCKPIPE_MAC_APP_IDENTITY=application,
                        DOCKPIPE_MAC_INSTALLER_IDENTITY=installer, DOCKPIPE_MAC_NOTARY_KEY=str(key))
-            sign(cli, application, "--identifier", "com.dockpipe.cli")
-            run("codesign", "--verify", "--strict", cli)
-            submission = work / "cli.zip"
-            run("ditto", "-c", "-k", "--keepParent", cli, submission)
-            subprocess.run([sys.executable, "-I", SCRIPTS / "notarize.py", submission],
-                           env=env, check=True)
-            with tarfile.open(output / archive.name, "x:gz") as package:
-                package.add(cli, arcname="dockpipe", recursive=False)
 
-            sign_app(app, application)
-            subprocess.run(["bash", SCRIPTS / "package.sh", version, app, output, "--signed-app"],
-                           env=env, check=True)
+            def sign_cli():
+                sign(cli, application, "--identifier", "com.dockpipe.cli")
+                run("codesign", "--verify", "--strict", cli)
+                submission = work / "cli.zip"
+                run("ditto", "-c", "-k", "--keepParent", cli, submission)
+                subprocess.run([sys.executable, "-I", SCRIPTS / "notarize.py", submission, "cli"],
+                               env=env, check=True)
+                with tarfile.open(output / archive.name, "x:gz") as package:
+                    package.add(cli, arcname="dockpipe", recursive=False)
+
+            def package():
+                subprocess.run(["bash", SCRIPTS / "package.sh", version, app, output, "--signed-app"],
+                               env=env, check=True)
+
+            operations = {"cli": sign_cli, "app": lambda: sign_app(app, application), "package": package}
+            for action in actions:
+                operations[action]()
 
         # Check the exact cask ZIP after the keychain has been removed.
         run("ditto", "-x", "-k", output / f"{stem}.zip", work / "cask")
