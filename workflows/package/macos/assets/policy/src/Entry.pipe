@@ -1,0 +1,89 @@
+module Dockpipe.Signing;
+import PipeLang.Signing;
+
+/// <summary>Plan Dockpipe release operations without reading signing credentials.</summary>
+public Class Entry {
+    private static Result<string,string> Plan(Array<string> arguments) {
+        string action = arguments.At(1);
+        if (action == "identity" && arguments.Length >= 4) {
+            var names = List<string>.Empty();
+            int index = 4;
+            while (index < arguments.Length) {
+                names.Add(arguments.At(index));
+                index = index + 1;
+            }
+            return DeveloperId.Select(arguments.At(2), arguments.At(3), names);
+        }
+
+        if (action == "receipt" && arguments.Length == 5) {
+            string target = arguments.At(2);
+            if (target != "cli" && target != "app" && target != "pkg" && target != "dmg")
+                return Result<string,string>.Failure("unknown ticket target");
+
+            var operations = try Notarization.TicketOperations(arguments.At(3), arguments.At(4), target != "cli");
+            string plan = "";
+            int index = 0;
+            while (index < operations.Count) {
+                plan = plan + operations.At(index) + "\n";
+                index = index + 1;
+            }
+            return Result<string,string>.Success(plan);
+        }
+
+        if (action == "release" && arguments.Length == 3) {
+            string arch = arguments.At(2);
+            if (arch != "arm64" && arch != "amd64")
+                return Result<string,string>.Failure("unsupported release architecture");
+
+            return Result<string,string>.Success("cli\napp\npackage");
+        }
+
+        if (action == "desktop" && arguments.Length == 2)
+            return Result<string,string>.Success("accept_app\narchive_app\nbuild_pkg\naccept_pkg\nbuild_dmg\naccept_dmg");
+
+        if (action == "helpers" && arguments.Length == 2) {
+            string helpers = "Contents/Helpers/dockpipe com.dockpipe.cli\n";
+            helpers = helpers + "Contents/Helpers/dockpipe-system-auth com.dockpipe.system-auth\n";
+            helpers = helpers + "Contents/Helpers/dockpipe-terminal-host com.dockpipe.terminal-host\n";
+            helpers = helpers + "Contents/MacOS/dockpipe-workspace-reader com.dockpipe.workspace-reader";
+            return Result<string,string>.Success(helpers);
+        }
+
+        return Result<string,string>.Failure("invalid signing request");
+    }
+
+    private static Result<string,string> Test() {
+        string release = try Plan(["", "release", "amd64"]);
+        string desktop = try Plan(["", "desktop"]);
+        if (release != "cli\napp\npackage" || desktop != "accept_app\narchive_app\nbuild_pkg\naccept_pkg\nbuild_dmg\naccept_dmg")
+            return Result<string,string>.Failure("unexpected signing order");
+
+        string cli = try Plan(["", "receipt", "cli", "sample", "Accepted"]);
+        string app = try Plan(["", "receipt", "app", "sample", "Accepted"]);
+        if (cli != "" || app != "staple\nvalidate\n")
+            return Result<string,string>.Failure("unexpected ticket operations");
+
+        if (!Plan(["", "release", "unknown"]).IsFailure || !Plan(["", "receipt", "pkg", "sample", "Invalid"]).IsFailure)
+            return Result<string,string>.Failure("unsafe signing decision");
+
+        return Result<string,string>.Success("passed");
+    }
+
+    /// <summary>Write a plan only after policy evaluation succeeds.</summary>
+    /// <param name="arguments">Fresh output path, action and public metadata.</param>
+    /// <param name="token">Cancels output publication.</param>
+    /// <returns>Zero on publication or a blocking error.</returns>
+    public static Result<int,string> Run(Array<string> arguments, CancellationToken token) {
+        if (arguments.Length < 2)
+            return Result<int,string>.Failure("missing signing request");
+
+        if (arguments.At(1) == "test") {
+            string result = try Test();
+            return Result<int,string>.Success(0);
+        }
+
+        string plan = try Plan(arguments);
+        try File.WriteBytesAtomic(arguments.At(0), ByteBuffer.FromUtf8(plan), 4096, token);
+        return Result<int,string>.Success(0);
+    }
+}
