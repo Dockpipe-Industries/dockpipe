@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"dockpipe/src/lib/infrastructure"
 )
 
 type approvalTransport func(*http.Request) (*http.Response, error)
@@ -19,8 +20,8 @@ func (send approvalTransport) RoundTrip(request *http.Request) (*http.Response, 
 }
 
 func TestApprovalProviderRedaction(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "provider")
-	if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+	path := filepath.Join(t.TempDir(), "private", "provider")
+	if err := infrastructure.WritePrivateBytesExclusive(path, []byte("fixture")); err != nil {
 		t.Fatal(err)
 	}
 	config := approvalPushConfig{
@@ -58,8 +59,11 @@ func TestApprovalProviderRedaction(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
 			})}
-			if config.deliver(context.Background(), client, registration, hint) || calls != 1 {
+			if config.deliver(context.Background(), client, registration, hint) {
 				t.Fatal("provider failure treated as success")
+			}
+			if calls != 1 {
+				t.Fatalf("expected one request to the test provider, got %d", calls)
 			}
 			stale := hint
 			stale.Expires = time.Now().Add(-time.Minute)
