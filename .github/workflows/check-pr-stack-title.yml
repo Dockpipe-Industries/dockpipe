@@ -10,6 +10,10 @@ on:
         type: number
         required: true
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   pull-requests: read
 

@@ -21,6 +21,10 @@ on:
         type: string
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-editor-marketplace-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   candidate:
     if: github.event_name != 'workflow_dispatch'
