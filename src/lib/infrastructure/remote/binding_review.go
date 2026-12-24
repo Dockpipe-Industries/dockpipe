@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -18,16 +19,18 @@ const (
 // BindingReview is the complete public description. The desktop project,
 // provider parameters, IPC ticket and resolved values stay on the host.
 type BindingReview struct {
-	Local      bool                `json:"local"`
-	Job        contract.Submission `json:"job"`
-	Selection  secretenv.Selection `json:"selection"`
-	Scope      string              `json:"sender_scope"`
-	Broker     string              `json:"broker_fingerprint"`
-	Device     string              `json:"approver_fingerprint"`
-	Nonce      string              `json:"nonce"`
-	Expires    time.Time           `json:"expires_at"`
-	Risk       string              `json:"risk"`
-	RequirePAM bool                `json:"require_pam"`
+	BiometricKey   string              `json:"biometric_key,omitempty"`
+	BrokerPlatform string              `json:"broker_platform,omitempty"`
+	Local          bool                `json:"local"`
+	Job            contract.Submission `json:"job"`
+	Selection      secretenv.Selection `json:"selection"`
+	Scope          string              `json:"sender_scope"`
+	Broker         string              `json:"broker_fingerprint"`
+	Device         string              `json:"approver_fingerprint"`
+	Nonce          string              `json:"nonce"`
+	Expires        time.Time           `json:"expires_at"`
+	Risk           string              `json:"risk"`
+	RequirePAM     bool                `json:"require_pam"`
 }
 
 func (review BindingReview) Digest() string {
@@ -36,18 +39,20 @@ func (review BindingReview) Digest() string {
 }
 
 type BindingDecision struct {
-	Digest   string `json:"review_digest"`
-	Decision string `json:"decision"`
+	Proof    *BindingProof `json:"proof,omitempty"`
+	Digest   string        `json:"review_digest"`
+	Decision string        `json:"decision"`
 }
 
 // Lives with the one-use lease. Only a signed, currently enrolled session
 // can read the challenge or decide it. Neither operation extends its expiry.
 type bindingReviewState struct {
-	review   BindingReview
-	session  string
-	approved bool
-	finished bool
-	done     chan struct{}
+	biometric *contract.PendingMobileApproval
+	review    BindingReview
+	session   string
+	approved  bool
+	finished  bool
+	done      chan struct{}
 }
 
 func (state *bindingReviewState) finish(approved bool) {
@@ -84,6 +89,15 @@ func (a *SecurityAuthority) startBindingReview(request bindingRequest, policy De
 		},
 		done: make(chan struct{}),
 	}
+	if policy.BiometricKey != "" {
+		state.review.BiometricKey = policy.BiometricKey
+		state.review.BrokerPlatform = runtime.GOOS
+		state.biometric, err = contract.NewPendingMobileApproval(state.review.biometricRequest())
+		if err != nil {
+			return nil, errBindingDenied
+		}
+	}
+
 	a.forward.review = state
 	return state, nil
 }
@@ -128,6 +142,9 @@ func (b *Broker) bindingDecision(session, key, path string, raw []byte) (any, er
 		return nil, errAccessDenied
 	}
 
+	if !state.acceptBiometric(a.now(), decision) {
+		return nil, errAccessDenied
+	}
 	state.finish(decision.Decision == "approve")
 	return struct{}{}, nil
 }

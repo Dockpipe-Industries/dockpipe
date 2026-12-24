@@ -231,12 +231,28 @@ fingerprint and requests the current broker review. The owner must pin
 that fingerprint for an exact sender scope. Follow the
 [broker setup and decision procedure](../../docs/runtime/remote-nodes.md#require-a-decision-from-another-device).
 Verify the target, source, environment and binding names before deciding.
-Only the review digest and explicit decision return over the signed session.
-A denial, expiry or closed dialog cannot authorize execution.
+Approval requires the broker to pin the biometric key as well as the client
+fingerprint. Each affirmative decision includes a signature bound to that
+review. Denial only requires the signed session. Cancellation, expiry and
+unavailable hardware cannot authorize execution.
 
-This control requires a current paired session and explicit desktop opt-in.
-It supplies no per-use hardware biometric proof and cannot satisfy a policy
-requiring one. It does not use the diagnostic key or receipt operation below.
+### Offline biometric check
+
+Use separate build directories and a development signing team for iPhone.
+The diagnostic uses a separate application ID and synthetic challenges.
+It needs no broker, pairing, workflow or vault.
+
+```bash
+DOCKPIPE_BIOMETRIC_CHECK=ON bash src/dockpipe-mobile/build-ios.sh iphoneos "$IOS_QT_CMAKE" "$PWD/build/check-ios"
+DOCKPIPE_BIOMETRIC_CHECK=ON bash src/dockpipe-mobile/build-android.sh arm64-v8a "$ANDROID_QT_CMAKE" "$PWD/build/check-android"
+```
+
+On an enrolled phone, tap **Run one check** three times. Approve the first
+two independent prompts and cancel the third. Expect **2 of 3 checks verified**.
+A missing prompt or a successful third check fails qualification. Android
+requires a hardware-backed key with strong per-use authentication. A software
+emulator can exercise refusal but cannot qualify physical hardware. Test the
+paired decision separately with a disposable workflow and both pins.
 
 ## Device approval design
 

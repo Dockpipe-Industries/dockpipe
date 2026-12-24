@@ -181,6 +181,7 @@ Item {
                 if (page.active && reply.device) {
                     bindingDialog.review = reply.review || null
                     bindingDialog.device = reply.device
+                    bindingDialog.signingKey = reply.signingKey || ""
                     bindingDialog.digest = reply.digest || ""
                     bindingDialog.open()
                 }

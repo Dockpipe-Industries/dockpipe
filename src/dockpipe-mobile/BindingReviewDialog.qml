@@ -12,12 +12,21 @@ Dialog {
     property var review: null
     property string digest
     property string device
+    property string signingKey
+    readonly property bool canApprove: current && signingKey.length === 64
+        && review.biometric_key === signingKey
+    readonly property string keyDescription: signingKey
+        ? qsTr("Biometric key fingerprint") + "\n" + signingKey
+        : qsTr("A hardware biometric signing key is unavailable on this device.")
     property double now: Date.now()
     readonly property bool current: Boolean(review) && digest.length === 64
         && now < Date.parse(review.expires_at) && available && visible
 
     function decide(action) {
         if (!current || Date.now() >= Date.parse(review.expires_at))
+            return
+
+        if (action === "binding-approve" && !canApprove)
             return
 
         const reviewedDigest = digest
@@ -40,6 +49,7 @@ Dialog {
         review = null
         digest = ""
         device = ""
+        signingKey = ""
     }
 
     Timer {
@@ -66,7 +76,7 @@ Dialog {
                 text: {
                     const entry = bindingDialog.review
                     if (!entry)
-                        return qsTr("No pending request available. Verify this device fingerprint on the desktop.") + "\n" + bindingDialog.device
+                        return qsTr("No pending request available. Verify this device fingerprint on the desktop.") + "\n" + bindingDialog.device + "\n\n" + bindingDialog.keyDescription
 
                     return [
                         qsTr("Run %1 on %2 once").arg(entry.job.id).arg(entry.job.node),
@@ -80,7 +90,10 @@ Dialog {
                         qsTr("Workflow digest") + "\n" + entry.job.bundle_hash,
                         qsTr("Reviewed scope") + "\n" + entry.sender_scope,
                         qsTr("Broker") + "\n" + entry.broker_fingerprint,
-                        qsTr("This device") + "\n" + bindingDialog.device
+                        qsTr("This device") + "\n" + bindingDialog.device,
+                        bindingDialog.keyDescription,
+                        bindingDialog.signingKey && entry.biometric_key !== bindingDialog.signingKey
+                            ? qsTr("The desktop must enroll this signing key before approval.") : ""
                     ].filter(Boolean).join("\n\n")
                 }
             }
@@ -89,8 +102,8 @@ Dialog {
                 theme: bindingDialog.theme
                 Layout.fillWidth: true
                 visible: Boolean(bindingDialog.review)
-                enabled: bindingDialog.current
-                text: qsTr("Approve once")
+                enabled: bindingDialog.canApprove
+                text: qsTr("Approve once with biometrics")
                 onClicked: bindingDialog.decide("binding-approve")
             }
 

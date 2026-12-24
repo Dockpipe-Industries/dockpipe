@@ -11,11 +11,12 @@ import (
 // Review checks local configuration without running a provider. Its result
 // stays inside the broker and runs only after fresh OS authentication.
 type DesktopForwarding struct {
-	Local    bool
-	Approver string
-	StepUp   func(context.Context) error
-	Scope    string
-	Review   func(contract.Submission, secretenv.Selection) (DesktopResolution, error)
+	BiometricKey string
+	Local        bool
+	Approver     string
+	StepUp       func(context.Context) error
+	Scope        string
+	Review       func(contract.Submission, secretenv.Selection) (DesktopResolution, error)
 }
 
 type DesktopResolution func(context.Context) (map[string]string, error)
@@ -24,7 +25,13 @@ func (a *SecurityAuthority) EnableDesktopForwarding(policy DesktopForwarding) er
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 
-	if policy.StepUp != nil && policy.Approver == "" || policy.Approver != "" && a.checkReviewer == nil {
+	if (policy.StepUp != nil || policy.BiometricKey != "") && policy.Approver == "" {
+		return errBindingDenied
+	}
+	if policy.BiometricKey != "" && !validMachineNonce(policy.BiometricKey) {
+		return errBindingDenied
+	}
+	if policy.Approver != "" && a.checkReviewer == nil {
 		return errBindingDenied
 	}
 	if policy.Review == nil || policy.Scope == "" || a.desktopForward.Review != nil {

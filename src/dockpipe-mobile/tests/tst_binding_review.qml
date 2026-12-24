@@ -40,6 +40,7 @@ TestCase {
                 target: { fingerprint: digest, generation: digest }
             },
             sender_scope: digest,
+            biometric_key: digest,
             selection: { environment: "development", bindings: ["TOKEN"] },
             expires_at: new Date(Date.now() + 60000).toISOString(),
             broker_fingerprint: digest,
@@ -47,6 +48,7 @@ TestCase {
         }
         dialog.digest = digest
         dialog.device = digest
+        dialog.signingKey = digest
         dialog.open()
         tryVerify(function() { return dialog.opened })
     }
@@ -61,6 +63,17 @@ TestCase {
         dialog.decide("binding-approve")
         compare(decisions.count, 1)
         compare(decisions.signalArguments[0][1], digest)
+    }
+
+    function test_mismatchedKey() {
+        dialog.signingKey = "b".repeat(64)
+        dialog.decide("binding-approve")
+        compare(decisions.count, 0)
+        dialog.signingKey = ""
+        dialog.decide("binding-approve")
+        compare(decisions.count, 0)
+        dialog.decide("binding-deny")
+        compare(decisions.count, 1)
     }
 
     function test_denial() {

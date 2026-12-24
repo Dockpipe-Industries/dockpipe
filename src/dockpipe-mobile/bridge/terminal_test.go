@@ -226,8 +226,8 @@ func TestQueuedRequestsRejectReplacementSession(t *testing.T) {
 			}
 		}
 	}
-	for _, action := range []string{"catalog", "history", "run", "retry", "status", "cancel"} {
-		reply := workflowOperation(profileIntent{Action: action, SessionGeneration: staleGeneration})
+	for _, action := range []string{"catalog", "history", "run", "retry", "status", "cancel", "binding-review", "binding-challenge", "binding-approve", "binding-deny"} {
+		reply := workflowOperation(workflowIntent{profileIntent: profileIntent{Action: action, SessionGeneration: staleGeneration}})
 		if reply.Message != "the network changed before the workflow request started" {
 			t.Fatalf("workflow %s accepted a stale session: %+v", action, reply)
 		}

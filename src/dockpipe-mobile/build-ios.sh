@@ -66,6 +66,7 @@ fi
     "-DCMAKE_OSX_SYSROOT=$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 \
     "-DCMAKE_OSX_DEPLOYMENT_TARGET=$deployment_target" \
     "-DQT_HOST_PATH=$qt_host_path" -DCMAKE_CONFIGURATION_TYPES=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
+    "-DDOCKPIPE_BIOMETRIC_CHECK=${DOCKPIPE_BIOMETRIC_CHECK:-OFF}" \
     "-DDOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER=${DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER:-OFF}" \
     "-DDOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY=$archive" "${signing_options[@]}"
 cmake --build "$build_directory/preview-app" --config Debug --target dockpipe-mobile

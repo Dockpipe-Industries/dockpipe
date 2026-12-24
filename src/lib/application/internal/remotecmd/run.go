@@ -37,7 +37,7 @@ const usage = `dockpipe remote <command> [options]
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
           [--forward-project <absolute-directory> --forward-scope <sender-scope>]
-          [--forward-local] [--forward-approver <scoped-client-fingerprint> [--forward-pam]]
+          [--forward-local] [--forward-approver <scoped-client-fingerprint> [--forward-biometric <key-fingerprint>] [--forward-pam]]
   forward-identity                               Show the scoped client fingerprint
   forward-review                                 Inspect a pending workflow decision from the enrolled device
   forward-approve | forward-deny --review-digest <digest>
@@ -230,6 +230,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
 	localOwner := flags.String("local-bindings-for", "", "dedicated loopback worker for the desktop operator UID or SID")
 	forwardLocal := flags.Bool("forward-local", false, "require a dedicated local worker under another OS account")
+	forwardBiometric := flags.String("forward-biometric", "", "require the enrolled per-use biometric signing key fingerprint")
 	forwardApprover := flags.String("forward-approver", "", "require a signed decision from this scoped client fingerprint")
 	requireForwardPAM := flags.Bool("forward-pam", false, "also require the Linux dockpipe-forward PAM service")
 	reviewDigest := flags.String("review-digest", "", "exact reviewed device decision digest")
@@ -312,6 +313,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("--auth must be auto or never")
 	}
 
+	var biometricRequested bool
 	var approverRequested, decisionRequested, localOwnerRequested bool
 	var terminalRequested, approvalRequested, desktopRequested, brokerRequested bool
 	securityChanges := map[string]bool{}
@@ -325,6 +327,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 			localOwnerRequested = true
 		case "review-digest":
 			decisionRequested = true
+		case "forward-biometric":
+			biometricRequested = true
+			approverRequested = true
+			desktopRequested = true
 		case "forward-approver", "forward-pam":
 			approverRequested = true
 			desktopRequested = true
@@ -340,6 +346,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	})
 	if (command == "forward-approve" || command == "forward-deny") != decisionRequested || decisionRequested && !validForwardingDigest(*reviewDigest) {
 		return errors.New("forward-approve and forward-deny require --review-digest")
+	}
+	if biometricRequested && !validForwardingDigest(*forwardBiometric) {
+		return errors.New("--forward-biometric requires a pinned device key fingerprint")
 	}
 	if approverRequested && !validForwardingDigest(*forwardApprover) {
 		return errors.New("--forward-approver requires the enrolled scoped client fingerprint")
@@ -622,6 +631,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 
 				policy.Local = *forwardLocal
 				policy.Approver = *forwardApprover
+				policy.BiometricKey = *forwardBiometric
 				if *requireForwardPAM {
 					policy.StepUp, err = osauth.ForwardingPAM()
 					if err != nil {

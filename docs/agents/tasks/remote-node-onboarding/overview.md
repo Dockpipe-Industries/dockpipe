@@ -15,6 +15,8 @@ See the [foreground broker contract](../../../runtime/remote-nodes.md#desktop-br
 [provider qualification #529](https://github.com/Dockpipe-Industries/dockpipe/issues/529)
 share the same pending handoff. Verify native multi-account isolation, device
 enrollment and provider UI on each target before marking qualification complete.
+For #528, verify [per-use signing](../../../../src/dockpipe-mobile/README.md#offline-biometric-check)
+on physical devices before recording a paired approval.
 The mobile workflow page polls only on explicit review. Shared inbox and
 notification delivery remain tracked in #477 and #478.
 

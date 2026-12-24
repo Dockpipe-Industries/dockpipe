@@ -1303,10 +1303,23 @@ decision receipt confirms only the decision. Locking, cancellation, expiry,
 restart, sign-out, denial or loss of the required decision prevents release.
 Reconnecting cannot restore a consumed decision.
 
-The desktop client asks for native OS authentication on approval. The mobile
-control uses the current signed enrollment session. It does not prove per-use
-biometric presence. Do not use it where policy requires hardware-backed user
-verification. The provider retains its own authentication requirements.
+The desktop client asks for native OS authentication on approval. For a
+phone, verify **both** full fingerprints directly in **Workflows → Review
+secret access**. Pin the biometric key alongside the scoped client key.
+
+```bash
+dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE" \
+  --forward-approver "$CLIENT_FINGERPRINT" --forward-biometric "$KEY_FINGERPRINT"
+```
+
+Choose **Approve once with biometrics** on the enrolled phone. Each approval
+requires a fresh signature over the pending review. A signed-in session alone
+can deny but cannot approve with this policy. A desktop approval cannot
+substitute for a missing phone signature. Changes to enrollment can invalidate
+the key. Verify any replacement directly and explicitly repin it before use.
+The broker verifies the pinned signature and relies on the operator to enroll
+a trusted device. It does not perform remote hardware attestation. The provider
+retains its own authentication requirements.
 
 On Linux, add `--forward-pam` alongside `--forward-approver` to also require a
 host administrator's dedicated `/etc/pam.d/dockpipe-forward` service. The

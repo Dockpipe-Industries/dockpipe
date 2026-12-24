@@ -39,6 +39,9 @@ func bindingReviewCommand(ctx context.Context, root, command, digest string) err
 
 	decision := remoteio.BindingDecision{Digest: digest, Decision: "deny"}
 	if command == "forward-approve" {
+		if review.BiometricKey != "" {
+			return errors.New("approve this request on the enrolled biometric device")
+		}
 		platform, err := osauth.New()
 		if err != nil {
 			return err

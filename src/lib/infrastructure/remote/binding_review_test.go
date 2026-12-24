@@ -4,6 +4,10 @@ package remote
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"os"
 	"os/exec"
@@ -59,7 +63,7 @@ func (f *bindingFixture) reviewClient(t *testing.T) *Client {
 }
 
 func TestBindingDeviceReview(t *testing.T) {
-	for _, scenario := range []string{"approve", "deny", "step-up denied", "sign out", "lock", "expired", "offline"} {
+	for _, scenario := range []string{"approve", "deny", "biometric", "biometric deny", "step-up denied", "sign out", "lock", "expired", "offline"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := desktopBindingFixture(t)
 			device := f.reviewClient(t)
@@ -85,6 +89,19 @@ func TestBindingDeviceReview(t *testing.T) {
 					}, nil
 				},
 			}
+			var signingKey *ecdsa.PrivateKey
+			if scenario == "biometric" || scenario == "biometric deny" {
+				key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+				if err != nil {
+					t.Fatal(err)
+				}
+				signingKey = key
+				policy.BiometricKey, err = contract.MobileApprovalDeviceFingerprint(&key.PublicKey)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
 			authority := f.broker.security
 			if err := authority.EnableDesktopForwarding(policy); err != nil {
 				t.Fatal(err)
@@ -129,7 +146,32 @@ func TestBindingDeviceReview(t *testing.T) {
 			}
 			decision.Digest = review.Digest()
 			switch scenario {
-			case "deny":
+			case "biometric":
+				if device.Call(ctx, BindingDecisionPath, decision, nil) == nil {
+					t.Fatal("session alone satisfied biometric approval")
+				}
+				other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				changed := review
+				changed.Nonce = Hash("previous operation")
+				changedJob := review
+				changedJob.Job.ID = "other"
+				for _, proof := range []*BindingProof{
+					{},
+					signFixtureReview(t, other, review),
+					signFixtureReview(t, signingKey, changed),
+					signFixtureReview(t, signingKey, changedJob),
+				} {
+					decision.Proof = proof
+					if device.Call(ctx, BindingDecisionPath, decision, nil) == nil || stepped.Load() || resolved.Load() {
+						t.Fatal("invalid biometric proof admitted")
+					}
+				}
+				decision.Proof = signFixtureReview(t, signingKey, review)
+			case "deny", "biometric deny":
 				decision.Decision = "deny"
 			case "lock":
 				authority.Lock()
@@ -147,7 +189,7 @@ func TestBindingDeviceReview(t *testing.T) {
 				t.Fatal("decision replay accepted")
 			}
 
-			wantResolution := scenario == "approve" || scenario == "sign out"
+			wantResolution := scenario == "approve" || scenario == "sign out" || scenario == "biometric"
 			if err := <-done; (err == nil) != wantResolution || resolved.Load() != wantResolution || stepped.Load() != (wantResolution || scenario == "step-up denied") {
 				t.Fatal("incorrect authorization outcome", err)
 			}
@@ -194,4 +236,22 @@ func isolatedBindingPAM(ctx context.Context, probe string, deny bool) error {
 		return err
 	}
 	return exec.CommandContext(ctx, probe, directory).Run()
+}
+
+func signFixtureReview(t *testing.T, key *ecdsa.PrivateKey, review BindingReview) *BindingProof {
+	t.Helper()
+	payload, err := review.BindingSigningBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(payload)
+	signature, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, err := key.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &BindingProof{PublicKey: publicKey, Signature: signature}
 }

@@ -26,7 +26,7 @@ func TestBindingReviewExpiredSession(t *testing.T) {
 	if review, err := session.BindingReview(t.Context()); review != nil || !errors.Is(err, ErrSessionExpired) {
 		t.Fatal("expired session received a review")
 	}
-	if session.DecideBinding(t.Context(), remote.Hash("review"), true) == nil {
+	if session.DecideBinding(t.Context(), remote.Hash("review"), true, nil) == nil {
 		t.Fatal("expired session submitted a decision")
 	}
 }

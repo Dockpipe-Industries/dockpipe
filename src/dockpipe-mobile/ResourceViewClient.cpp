@@ -1,5 +1,8 @@
 #include "ResourceViewClient.h"
 
+#include "BindingBiometrics.h"
+
+#include <QCryptographicHash>
 #include <QUuid>
 #include "dockpipe_mobile_transport.h"
 
@@ -23,6 +26,84 @@ QVariantMap sessionBoundIntent(QVariantMap intent)
     intent.insert(QStringLiteral("session_generation"), QString::number(sessionGeneration));
     return intent;
 }
+
+using MobileRequest = char *(*)(char *, int);
+
+QVariantMap invokeTransport(QByteArray request, MobileRequest invoke)
+{
+    auto *reply = invoke(request.data(), int(request.size()));
+    request.fill('\0');
+    const auto document = QJsonDocument::fromJson(QByteArray(reply));
+    DockpipeMobileFree(reply);
+    if (!document.isObject())
+        return {{QStringLiteral("message"), ResourceViewClient::tr("The remote view returned an invalid response.")}};
+
+    return document.object().toVariantMap();
+}
+
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+QVariantMap biometricWorkflowRequest(QByteArray request)
+{
+    auto intent = QJsonDocument::fromJson(request).object();
+    const auto action = intent.value(QStringLiteral("action")).toString();
+#ifdef DOCKPIPE_BIOMETRIC_CHECK
+    if (action == QStringLiteral("binding-check")) {
+        auto key = bindingPublicKey();
+        if (key.size() != 65)
+            return {{QStringLiteral("message"), ResourceViewClient::tr("Hardware biometric key unavailable.")}};
+
+        char *encoded = DockpipeMobileApprovalTestChallenge(key.data(), int(key.size()), 0, 0);
+        if (!encoded)
+            return {{QStringLiteral("message"), ResourceViewClient::tr("Could not prepare the offline check.")}};
+
+        const auto message = QByteArray::fromBase64(QByteArray(encoded));
+        DockpipeMobileFree(encoded);
+        auto signature = signBindingApproval(message);
+        const bool verified = DockpipeMobileApprovalTestVerify(signature.data(), int(signature.size()));
+        return {{QStringLiteral("verified"), verified},
+                {QStringLiteral("message"), verified ? ResourceViewClient::tr("Signature verified.")
+                                                     : ResourceViewClient::tr("Cancelled or signature rejected.")}};
+    }
+#endif
+    if (action != QStringLiteral("binding-review") && action != QStringLiteral("binding-approve"))
+        return invokeTransport(request, DockpipeMobileWorkflow);
+
+    const auto publicKey = bindingPublicKey();
+    QString fingerprint;
+    if (publicKey.size() == 65 && publicKey.front() == 4)
+        fingerprint = QString::fromLatin1(QCryptographicHash::hash(publicKey, QCryptographicHash::Sha256).toHex());
+
+    if (action == QStringLiteral("binding-review")) {
+        auto response = invokeTransport(request, DockpipeMobileWorkflow);
+        response.insert(QStringLiteral("signingKey"), fingerprint);
+        return response;
+    }
+
+    // Obtain the exact challenge from the authenticated session again. Never
+    // use bytes or a signature passed from the presentation layer.
+    intent.remove(QStringLiteral("proof"));
+    intent.insert(QStringLiteral("action"), QStringLiteral("binding-challenge"));
+    const auto challengeReply = invokeTransport(QJsonDocument(intent).toJson(QJsonDocument::Compact),
+                                                DockpipeMobileWorkflow);
+    const auto challenge = QByteArray::fromBase64(challengeReply.value(QStringLiteral("challenge")).toByteArray());
+    if (challenge.isEmpty() || fingerprint.isEmpty()
+        || fingerprint != challengeReply.value(QStringLiteral("expected_key")).toString()) {
+        return {{QStringLiteral("message"), ResourceViewClient::tr("Review the current request on the enrolled device.")}};
+    }
+
+    const auto signature = signBindingApproval(challenge);
+    if (signature.isEmpty())
+        return {{QStringLiteral("message"), ResourceViewClient::tr("Biometric approval did not complete.")}};
+
+    const QJsonObject proof{
+        {QStringLiteral("public_key"), QString::fromLatin1(publicKey.toBase64())},
+        {QStringLiteral("signature"), QString::fromLatin1(signature.toBase64())}
+    };
+    intent.insert(QStringLiteral("action"), QStringLiteral("binding-approve"));
+    intent.insert(QStringLiteral("proof"), proof);
+    return invokeTransport(QJsonDocument(intent).toJson(QJsonDocument::Compact), DockpipeMobileWorkflow);
+}
+#endif
 
 }
 
@@ -122,14 +203,11 @@ void ResourceViewClient::start(const QVariantMap &intent, RequestFunction invoke
     emit changed();
 
     m_operation.setFuture(QtConcurrent::run([request = std::move(request), invoke]() mutable {
-        auto *reply = invoke(request.data(), int(request.size()));
-        request.fill('\0');
-        const auto document = QJsonDocument::fromJson(QByteArray(reply));
-        DockpipeMobileFree(reply);
-        if (!document.isObject())
-            return QVariantMap{{QStringLiteral("message"), tr("The remote view returned an invalid response.")}};
-
-        return document.object().toVariantMap();
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+        if (invoke == DockpipeMobileWorkflow)
+            return biometricWorkflowRequest(std::move(request));
+#endif
+        return invokeTransport(std::move(request), invoke);
     }));
 }
 
