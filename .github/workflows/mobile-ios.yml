@@ -40,3 +40,11 @@ jobs:
         run: |
           bash src/dockpipe-mobile/build-ios.sh iphoneos \
             "$RUNNER_TEMP/Qt/6.9.3/ios/bin/qt-cmake" "$RUNNER_TEMP/phone"
+      - name: Compile notification support without signing
+        run: |
+          entitlements="$RUNNER_TEMP/approval-check.entitlements"
+          plutil -create xml1 "$entitlements"
+          plutil -insert aps-environment -string development "$entitlements"
+          DOCKPIPE_APNS_ENTITLEMENTS="$entitlements" \
+            bash src/dockpipe-mobile/build-ios.sh iphoneos \
+              "$RUNNER_TEMP/Qt/6.9.3/ios/bin/qt-cmake" "$RUNNER_TEMP/notification-check"
