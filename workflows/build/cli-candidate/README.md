@@ -2,7 +2,7 @@
 
 The GitHub adapter invokes this Dockpipe build workflow and the sibling
 `workflows/publish/cli-candidate` workflow. Builds use the pinned public module
-inputs and produce five CLI archives plus their metadata. Publication retains
+inputs and produce six CLI archives plus their metadata. Publication retains
 the exact source/tag, checksums, immutable assets and hosted build attestations.
 
 Normal accepted `dev` pushes build and publish automatically. Path filters can
@@ -40,7 +40,7 @@ before execution. Use Linux x64 with LLVM and LLD 18, Go 1.26.12, GitHub CLI
 with read access, GNU coreutils, jq and Python 3 for the two compatibility
 fixtures. PowerShell 7 opens only the independently pinned bootstrap ZIP
 before the compiler is available. PipeLang.Archives 0.2.0 writes and verifies
-all five release archives. It checks each decompressed file against the
+all six release archives. It checks each decompressed file against the
 compiled executable and checks canonical names, modes and metadata. The SDK
 caps captured stdout at 1 MiB. Truncated metadata fails the build.
 

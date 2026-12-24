@@ -50,7 +50,7 @@ public Class TransactionCases {
 
         try Host.Write(tests.root + "/scenario", "retry", token);
         try tests.Push(true, token);
-        return Trace(tests, "LTCLRTURURURURURURTERT", "rebuild after lost create without duplicate draft", token);
+        return Trace(tests, "LTCLRTURURURURURURURTERT", "rebuild after lost create without duplicate draft", token);
     }
 
     /// <summary>Exercise interrupted and repeated publication against the fixture remote.</summary>
@@ -69,8 +69,8 @@ public Class TransactionCases {
             remaining = "UR";
         }
         if (tests.product == "cli") {
-            allUploads = "URURURURURUR";
-            remaining = "URURURURUR";
+            allUploads = "URURURURURURUR";
+            remaining = "URURURURURUR";
         }
 
         try Reset(tests, "null", "fresh", token);

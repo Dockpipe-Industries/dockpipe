@@ -3,7 +3,7 @@ module Dockpipe.Candidate;
 
 import PipeLang.Archives;
 
-/// <summary>Keep the installer contract flat and executable on all five targets.</summary>
+/// <summary>Keep the installer contract flat and executable on all six targets.</summary>
 public Class Archive {
     /// <summary>Package the CLI executable for its target and check the resulting archive.</summary>
     /// <param name="binary">Path to the compiled executable.</param>
