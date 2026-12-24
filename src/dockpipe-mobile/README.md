@@ -224,6 +224,20 @@ Use `x86_64` with the matching Qt kit for an x86-64 Android emulator.
 The script builds a Go transport shared library and a debug APK for each chosen
 ABI in a separate build directory. Install the APK with `adb install`.
 
+## Signed workflow decisions
+
+**Workflows → Review secret access** shows the signed-in scoped client
+fingerprint and requests the current broker review. The owner must pin
+that fingerprint for an exact sender scope. Follow the
+[broker setup and decision procedure](../../docs/runtime/remote-nodes.md#require-a-decision-from-another-device).
+Verify the target, source, environment and binding names before deciding.
+Only the review digest and explicit decision return over the signed session.
+A denial, expiry or closed dialog cannot authorize execution.
+
+This control requires a current paired session and explicit desktop opt-in.
+It supplies no per-use hardware biometric proof and cannot satisfy a policy
+requiring one. It does not use the diagnostic key or receipt operation below.
+
 ## Device approval design
 
 The phone should show the exact operation, target, and requested access before

@@ -20,6 +20,9 @@ func workflowOnlyTarget(config contract.WorkerConfig, instance string) contract.
 func advertiseWorkflowGrants(catalog *contract.FeatureCatalog, config contract.WorkerConfig) {
 	catalog.WorkflowDelivery = config.Delivery != nil
 	catalog.BindingGrants = config.BindingGrants
+	if config.LocalBindingOwner != "" {
+		catalog.LocalBindingAudience = localBindingAudience(config.BrokerKey, config.MachineKey, config.LocalBindingOwner)
+	}
 	if len(config.Profiles) > contract.MaxProfiles {
 		return
 	}
@@ -39,6 +42,7 @@ func publishFeatureCatalog(ctx context.Context, client *Client, catalog contract
 	err := client.Call(ctx, "/v1/features-next", catalog, output)
 	if len(catalog.BindingGrants) != 0 && brokerRejectedCatalog(err) {
 		catalog.BindingGrants = nil
+		catalog.LocalBindingAudience = ""
 		err = client.Call(ctx, "/v1/features-next", catalog, output)
 	}
 	if len(catalog.Apps) != 0 && brokerRejectedCatalog(err) {

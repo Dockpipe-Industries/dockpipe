@@ -70,7 +70,10 @@ func (b *Broker) releaseBindings(ctx context.Context,
 
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	if !a.bindingReady(job.Submission) {
+	if !a.bindingReady(job.Submission) || !b.bindingReviewerCurrent(a.forward.review) {
+		return nil, errBindingDenied
+	}
+	if a.forward.local && !b.localBindingTarget(job.Submission) {
 		return nil, errBindingDenied
 	}
 	sealed, err := hpke.Seal(key, hpke.HKDFSHA256(), hpke.AES256GCM(), bindingContext(job), a.forward.payload)

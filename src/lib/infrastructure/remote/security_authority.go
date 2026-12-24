@@ -69,6 +69,8 @@ type SecurityProof struct {
 // authentication. OS account compromise is outside this boundary; it is not a
 // substitute for a privileged keystore or a sandbox for same-user malware.
 type SecurityAuthority struct {
+	checkLocalBinding       func(contract.Submission) bool
+	checkReviewer           func(*bindingReviewState) bool
 	desktopForward          DesktopForwarding
 	forwardRevision         uint64
 	forward                 *bindingLease

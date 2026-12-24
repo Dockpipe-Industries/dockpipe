@@ -16,6 +16,7 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/domain/secretenv"
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/osauth"
 	"dockpipe/src/lib/infrastructure/process"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
@@ -36,6 +37,10 @@ const usage = `dockpipe remote <command> [options]
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
           [--forward-project <absolute-directory> --forward-scope <sender-scope>]
+          [--forward-local] [--forward-approver <scoped-client-fingerprint> [--forward-pam]]
+  forward-identity                               Show the scoped client fingerprint
+  forward-review                                 Inspect a pending workflow decision from the enrolled device
+  forward-approve | forward-deny --review-digest <digest>
   backup --output <new-file> [--state <directory>]  Export encrypted local broker state while stopped
   backup-restore --input <file> --destination <new-directory>
                                                  Restore local broker state to a new directory
@@ -63,6 +68,7 @@ const usage = `dockpipe remote <command> [options]
   pair    --invite <file> --allow-delivery        Trust this broker to send workflows
           [--profiles <json-file>]                Or approve installed profiles
   worker [--allow-binding-grant <sha256> ...]     Run the outbound worker with optional process-local binding grants
+          [--local-bindings-for <desktop-uid-or-sid>]  Dedicated loopback workflow worker
   job-log --id <job>                             Read the bounded live workflow log preview
   monitoring --system --docker                    Opt in locally on a paired worker
              --disable                           Stop sharing machine snapshots
@@ -222,6 +228,11 @@ func Run(args []string, checkDependencies func(string) error) error {
 	expectedGeneration := flags.String("expected-generation", "", "require the captured worker generation for remote delivery")
 	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for remote delivery")
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
+	localOwner := flags.String("local-bindings-for", "", "dedicated loopback worker for the desktop operator UID or SID")
+	forwardLocal := flags.Bool("forward-local", false, "require a dedicated local worker under another OS account")
+	forwardApprover := flags.String("forward-approver", "", "require a signed decision from this scoped client fingerprint")
+	requireForwardPAM := flags.Bool("forward-pam", false, "also require the Linux dockpipe-forward PAM service")
+	reviewDigest := flags.String("review-digest", "", "exact reviewed device decision digest")
 	forwardProject := flags.String("forward-project", "", "trusted desktop project directory for one reviewed workflow")
 	forwardScope := flags.String("forward-scope", "", "reviewed sender scope for desktop resolution")
 	var forwarding forwardingOptions
@@ -301,6 +312,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("--auth must be auto or never")
 	}
 
+	var approverRequested, decisionRequested, localOwnerRequested bool
 	var terminalRequested, approvalRequested, desktopRequested, brokerRequested bool
 	securityChanges := map[string]bool{}
 	flags.Visit(func(flag *flag.Flag) {
@@ -309,7 +321,14 @@ func Run(args []string, checkDependencies func(string) error) error {
 			securityChanges[flag.Name] = true
 		case "terminal-command":
 			terminalRequested = true
-		case "forward-project", "forward-scope":
+		case "local-bindings-for":
+			localOwnerRequested = true
+		case "review-digest":
+			decisionRequested = true
+		case "forward-approver", "forward-pam":
+			approverRequested = true
+			desktopRequested = true
+		case "forward-project", "forward-scope", "forward-local":
 			desktopRequested = true
 		case "broker-forward":
 			brokerRequested = true
@@ -319,6 +338,12 @@ func Run(args []string, checkDependencies func(string) error) error {
 			forwarding.leaseRequested = true
 		}
 	})
+	if (command == "forward-approve" || command == "forward-deny") != decisionRequested || decisionRequested && !validForwardingDigest(*reviewDigest) {
+		return errors.New("forward-approve and forward-deny require --review-digest")
+	}
+	if approverRequested && !validForwardingDigest(*forwardApprover) {
+		return errors.New("--forward-approver requires the enrolled scoped client fingerprint")
+	}
 	if desktopRequested && (command != "serve" || !filepath.IsAbs(*forwardProject) || !validForwardingDigest(*forwardScope) || forwardingDisabled(false)) {
 		return errors.New("desktop forwarding requires remote serve with --forward-project (absolute), --forward-scope (sender_scope) and enabled vault injection")
 	}
@@ -353,6 +378,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if len(terminalArgv) != 0 && forwarding.selection == nil {
 		return errors.New("--terminal-command requires --secret-environment and at least one --forward-binding")
+	}
+	if localOwnerRequested && (*localOwner == "" || command != "worker" || len(workerGrants) == 0) {
+		return errors.New("--local-bindings-for requires worker with --allow-binding-grant")
 	}
 	if len(workerGrants) != 0 {
 		if command != "worker" {
@@ -493,6 +521,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
 		switch command {
+		case "forward-identity", "forward-review", "forward-approve", "forward-deny":
+			return bindingReviewCommand(ctx, root, command, *reviewDigest)
 		case "guest-status":
 			return guestStatus(ctx, root, *node)
 		case "guest-grant", "guest-grant-revoke", "guest-prepare", "guest-enroll", "guest-release":
@@ -590,6 +620,14 @@ func Run(args []string, checkDependencies func(string) error) error {
 					return err
 				}
 
+				policy.Local = *forwardLocal
+				policy.Approver = *forwardApprover
+				if *requireForwardPAM {
+					policy.StepUp, err = osauth.ForwardingPAM()
+					if err != nil {
+						return err
+					}
+				}
 				return serveBroker(ctx, root, func() {}, &policy)
 			}
 
@@ -623,6 +661,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 			executable, err := process.Executable()
 			if err != nil {
 				return err
+			}
+			if localOwnerRequested {
+				config.LocalBindingOwner = *localOwner
+				return remoteio.RunWorkflowWorker(ctx, root, executable, config)
 			}
 			return remoteio.RunWorker(ctx, root, executable, config)
 		case "broker-boot":

@@ -11,8 +11,11 @@ import (
 // Review checks local configuration without running a provider. Its result
 // stays inside the broker and runs only after fresh OS authentication.
 type DesktopForwarding struct {
-	Scope  string
-	Review func(contract.Submission, secretenv.Selection) (DesktopResolution, error)
+	Local    bool
+	Approver string
+	StepUp   func(context.Context) error
+	Scope    string
+	Review   func(contract.Submission, secretenv.Selection) (DesktopResolution, error)
 }
 
 type DesktopResolution func(context.Context) (map[string]string, error)
@@ -21,6 +24,9 @@ func (a *SecurityAuthority) EnableDesktopForwarding(policy DesktopForwarding) er
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 
+	if policy.StepUp != nil && policy.Approver == "" || policy.Approver != "" && a.checkReviewer == nil {
+		return errBindingDenied
+	}
 	if policy.Review == nil || policy.Scope == "" || a.desktopForward.Review != nil {
 		return errBindingDenied
 	}
@@ -58,6 +64,10 @@ func (a *SecurityAuthority) forwardFromDesktop(ctx context.Context, pid int, req
 		return errBindingDenied
 	}
 
+	if policy.Local && (a.checkLocalBinding == nil || !a.checkLocalBinding(request.Job)) {
+		return errBindingDenied
+	}
+
 	resolve, err := policy.Review(request.Job, request.Selection)
 	if err != nil || resolve == nil || ctx.Err() != nil {
 		return errBindingDenied
@@ -69,7 +79,15 @@ func (a *SecurityAuthority) forwardFromDesktop(ctx context.Context, pid int, req
 	}
 	defer a.discardDesktopTicket(ticket)
 
+	request.local = policy.Local
 	request.Ticket = ticket
+	if err := a.awaitBindingDecision(ctx, request, policy); err != nil {
+		return err
+	}
+
+	if policy.Local && !a.checkLocalBinding(request.Job) {
+		return errBindingDenied
+	}
 	request.Values, err = resolve(ctx)
 	defer clear(request.Values)
 	if err != nil || ctx.Err() != nil {

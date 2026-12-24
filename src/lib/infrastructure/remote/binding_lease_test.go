@@ -368,17 +368,31 @@ func TestBindingLeaseScopeAndConsent(t *testing.T) {
 }
 
 // Run against an explicitly supplied candidate CLI so the worker really
-// launches a separate Dockpipe process without using an installed provider.
+// launches a separate Dockpipe process. Only the opt-in installed variant
+// contacts a provider, using a disposable, non-sensitive qualification field.
 func TestBindingWorkflowCandidate(t *testing.T) {
 	executable := os.Getenv("DOCKPIPE_TEST_BINDING_CLI")
 	if !filepath.IsAbs(executable) {
 		t.Skip("set DOCKPIPE_TEST_BINDING_CLI to the absolute candidate executable")
 	}
-	t.Setenv("HOME", t.TempDir())
+	project := os.Getenv("DOCKPIPE_TEST_BINDING_PROJECT")
 	t.Setenv("DOCKPIPE_GLOBAL_ROOT", t.TempDir())
 
-	for _, source := range []string{"yaml", "cli", "desktop"} {
+	sources := []string{"yaml", "cli", "desktop"}
+	if os.Getenv("DOCKPIPE_TEST_BINDING_COMPOSE") == "1" {
+		sources = append(sources, "compose")
+	}
+
+	if filepath.IsAbs(project) {
+		sources = append(sources, "installed")
+	}
+
+	for _, source := range sources {
 		t.Run(source, func(t *testing.T) {
+			if source != "installed" {
+				t.Setenv("HOME", t.TempDir())
+			}
+
 			config := "name: demo\nvault: environment\ndocker_preflight: false\n"
 			if source != "cli" {
 				config += "forward_secrets: {environment: development, bindings: [TOKEN]}\n"
@@ -398,8 +412,24 @@ printf '%s' "$TOKEN" >&2
 					{Path: "verify.sh", Data: []byte(script), Executable: true},
 				},
 			}
+			if source == "installed" {
+				bundle.Files[1].Data = []byte("#!/bin/sh\nset -eu\ntest -n \"$TOKEN\"\n")
+			}
+			if source == "compose" {
+				// Validate interpolation only. No daemon, service or persisted model.
+				bundle.Files[1].Data = []byte("#!/bin/sh\nset -eu\ndocker compose -p fixture -f compose.yaml config --quiet\n")
+				bundle.Files = append(bundle.Files, contract.BundleFile{
+					Path: "compose.yaml",
+					Data: []byte("services:\n  check:\n    image: fixture\n    environment:\n      CHECK: ${TOKEN:?missing}\n"),
+				})
+			}
+
 			f := newBindingFixture(t, bundle)
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			timeout := 15 * time.Second
+			if source == "installed" {
+				timeout = 2 * time.Minute
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), timeout)
 			done := make(chan error, 1)
 			go func() { done <- RunWorkflowWorker(ctx, f.root, executable, f.config) }()
 			defer func() {
@@ -419,9 +449,12 @@ printf '%s' "$TOKEN" >&2
 				time.Sleep(50 * time.Millisecond)
 			}
 			var approvalError error
-			if source == "desktop" {
-				approvalError = f.authorizeDesktopFixture(ctx)
-			} else {
+			switch source {
+			case "installed":
+				approvalError = f.authorizeDesktopFixture(ctx, project)
+			case "desktop", "compose":
+				approvalError = f.authorizeDesktopFixture(ctx, "")
+			default:
 				approvalError = f.authorize(ctx, 0, false)
 			}
 			if approvalError != nil {

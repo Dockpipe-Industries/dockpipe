@@ -13,7 +13,10 @@ See the [foreground broker contract](../../../runtime/remote-nodes.md#desktop-br
 [Local isolation #527](https://github.com/Dockpipe-Industries/dockpipe/issues/527),
 [approval UI #528](https://github.com/Dockpipe-Industries/dockpipe/issues/528) and
 [provider qualification #529](https://github.com/Dockpipe-Industries/dockpipe/issues/529)
-remain separate work.
+share the same pending handoff. Verify native multi-account isolation, device
+enrollment and provider UI on each target before marking qualification complete.
+The mobile workflow page polls only on explicit review. Shared inbox and
+notification delivery remain tracked in #477 and #478.
 
 The [0.6.41 staging desktop issue list](staging-desktop-triage.md) records the
 remote workspace picker, connection setup, Files editor, macOS permissions,
@@ -880,3 +883,28 @@ not native platform or live-provider acceptance. All 17 catalogs have 2,412 fini
 messages and pass extraction/lrelease checks. Canonical coverage and explicit
 constraints remain in [invocation validation](../../../runtime/invocation-validation.md).
 Private-endpoint RDP/Cloudflare infrastructure remains last and has not begun.
+
+### Desktop binding qualification
+
+Use a private, disposable project with a named environment called
+`qualification` and one binding called `CHECK_FIELD` referencing a non-sensitive
+test field. Do not store provider values in fixtures. Run from a trusted
+desktop with the installed adapter and an absolute candidate CLI path.
+
+```bash
+DOCKPIPE_TEST_BINDING_PROJECT="$QUALIFICATION_PROJECT" \
+  go test ./src/lib/application/internal/remotecmd -run '^TestDesktopForwardInstalledResolver$' -count=1
+DOCKPIPE_TEST_BINDING_PROJECT="$QUALIFICATION_PROJECT" \
+  DOCKPIPE_TEST_BINDING_CLI="$CANDIDATE" \
+  go test ./src/lib/infrastructure/remote -run '^TestBindingWorkflowCandidate$/^installed$' -count=1
+```
+
+The first check exercises the desktop review and resolver. The second uses
+a disposable broker, simulated host consent, the selected provider and a
+separate workflow process. It expects a nonempty field and no returned logs or
+artifacts. Linux and macOS support this worker fixture. Run the synthetic
+worker test with `DOCKPIPE_TEST_BINDING_COMPOSE=1` to include Compose validation.
+On Linux, set `DOCKPIPE_TEST_BINDING_PAM_PROBE` to the compiled mobile preview
+probe for `TestBindingDeviceReview`. This exercises private PAM allow and deny
+policies without changing the system service. Record live device and production
+PAM results separately.

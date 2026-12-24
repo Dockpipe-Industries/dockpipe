@@ -129,6 +129,7 @@ type Invitation struct {
 
 type WorkerConfig struct {
 	// BindingGrants are explicitly supplied for this worker process only.
+	LocalBindingOwner string              `json:"-"`
 	BindingGrants     []string            `json:"-"`
 	GuestGrant        string              `json:"guest_grant,omitempty"`
 	Features          bool                `json:"features,omitempty"`

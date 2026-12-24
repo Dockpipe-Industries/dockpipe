@@ -67,7 +67,7 @@ qt_add_qml_module(dockpipe-mobile
     URI Dockpipe.Mobile
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    QML_FILES Main.qml RemoteAppsPage.qml RemoteResourcesPage.qml RemoteWorkflowsPage.qml
+    QML_FILES Main.qml RemoteAppsPage.qml RemoteResourcesPage.qml RemoteWorkflowsPage.qml BindingReviewDialog.qml
               RemoteBrowserPage.qml RenderedBrowserPane.qml MobileDesktopPane.qml MobileTerminalPane.qml DockpipeActionButton.qml
               DockpipeTargetPicker.qml RemoteContainersPage.qml RemoteSystemMetrics.qml MobileNavigationGlyph.qml
               DockpipeSectionTab.qml MobileGitDiff.qml MobileGitChanges.qml MobileGitHistory.qml MobileSubnav.qml MobileWorkspaceHeading.qml

@@ -69,6 +69,16 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	authority.checkLocalBinding = func(job contract.Submission) bool {
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		return broker.localBindingTarget(job)
+	}
+	authority.checkReviewer = func(state *bindingReviewState) bool {
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		return broker.bindingReviewerCurrent(state)
+	}
 	authority.checkTarget = func(submission contract.Submission) bool {
 		broker.mutex.Lock()
 		defer broker.mutex.Unlock()

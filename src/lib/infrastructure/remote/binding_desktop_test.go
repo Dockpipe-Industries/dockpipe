@@ -11,8 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"dockpipe/src/lib/domain"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/domain/secretenv"
+	secretio "dockpipe/src/lib/infrastructure/secretenv"
 )
 
 func desktopBindingFixture(t *testing.T) *bindingFixture {
@@ -135,7 +137,7 @@ func TestDesktopForwardFailure(t *testing.T) {
 	}
 }
 
-func (f *bindingFixture) authorizeDesktopFixture(ctx context.Context) error {
+func (f *bindingFixture) authorizeDesktopFixture(ctx context.Context, project string) error {
 	scope := Hash("synthetic desktop")
 	expected := f.job
 	err := f.broker.security.EnableDesktopForwarding(DesktopForwarding{
@@ -145,7 +147,10 @@ func (f *bindingFixture) authorizeDesktopFixture(ctx context.Context) error {
 				return nil, errBindingDenied
 			}
 
-			return func(context.Context) (map[string]string, error) {
+			return func(ctx context.Context) (map[string]string, error) {
+				if project != "" {
+					return resolveQualificationField(ctx, project)
+				}
 				return map[string]string{"TOKEN": f.value}, nil
 			}, nil
 		},
@@ -155,4 +160,73 @@ func (f *bindingFixture) authorizeDesktopFixture(ctx context.Context) error {
 	}
 
 	return RequestDesktopForwarding(ctx, f.sender, f.job, f.selection, scope)
+}
+
+func TestDesktopForwardLocalTarget(t *testing.T) {
+	f := desktopBindingFixture(t)
+	authority := f.broker.security
+	scope := Hash("local")
+	var resolutions atomic.Int32
+	policy := DesktopForwarding{
+		Scope: scope, Local: true,
+		Review: func(contract.Submission, secretenv.Selection) (DesktopResolution, error) {
+			return func(context.Context) (map[string]string, error) {
+				resolutions.Add(1)
+				return map[string]string{"TOKEN": f.value}, nil
+			}, nil
+		},
+	}
+	if err := authority.EnableDesktopForwarding(policy); err != nil {
+		t.Fatal(err)
+	}
+
+	request := func() error {
+		return RequestDesktopForwarding(t.Context(), f.sender, f.job, f.selection, scope)
+	}
+	if request() == nil || resolutions.Load() != 0 {
+		t.Fatal("ordinary worker admitted to local mode")
+	}
+
+	// Simulate a dedicated worker's signed catalog without creating OS users.
+	owner := authority.owner.id
+	if owner == "0" {
+		t.Skip("local mode denies a root broker")
+	}
+	catalog := contract.FeatureCatalog{Schema: contract.FeatureVersion, Target: f.job.Target, WorkflowOnly: true}
+	f.config.LocalBindingOwner = owner
+	f.config.Profiles = nil
+	advertiseWorkflowGrants(&catalog, f.config)
+	if err := f.worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := request(); err != nil || resolutions.Load() != 1 {
+		t.Fatal("dedicated worker rejected", err)
+	}
+
+	job := f.assign(t)
+	catalog.LocalBindingAudience = Hash("different operator")
+	if err := f.worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := receiveBindings(t.Context(), f.worker, job); err == nil {
+		t.Fatal("changed worker audience received a handoff")
+	}
+}
+
+func resolveQualificationField(ctx context.Context, project string) (map[string]string, error) {
+	config, err := domain.LoadDockpipeProjectConfig(project)
+	if err != nil || config == nil {
+		return nil, errBindingDenied
+	}
+	environment, ok := config.Secrets.Environments["qualification"]
+	if !ok || len(environment.Bindings) != 1 || environment.Bindings["CHECK_FIELD"] == "" {
+		return nil, errBindingDenied
+	}
+
+	request := secretenv.Request{
+		Schema:     secretenv.Schema,
+		Parameters: environment.Parameters,
+		Bindings:   map[string]string{"TOKEN": environment.Bindings["CHECK_FIELD"]},
+	}
+	return secretio.Resolve(ctx, project, environment.Resolver, request)
 }

@@ -18,6 +18,7 @@ var errBindingDenied = errors.New("binding approval unavailable, expired or outs
 // Only the same-user security socket accepts these requests. No operation
 // returns values to the caller, including the client that populated the lease.
 type bindingRequest struct {
+	local     bool
 	Broker    string              `json:"broker"`
 	Job       contract.Submission `json:"job"`
 	Selection secretenv.Selection `json:"selection"`
@@ -31,6 +32,8 @@ type bindingRequest struct {
 // One active approval per OS authority. The pending assignment is one-use,
 // even when a later job may request reuse of the underlying material.
 type bindingLease struct {
+	local     bool
+	review    *bindingReviewState
 	scope     string
 	operation contract.Submission
 	pending   contract.Submission
@@ -196,6 +199,7 @@ func (a *SecurityAuthority) prepareBindings(ctx context.Context,
 			}
 		}
 		lease.ticket = ""
+		lease.local = request.local
 		lease.payload, err = json.Marshal(bindingPayload{Environment: request.Selection.Environment, Values: request.Values})
 		// Desktop resolution skips the client upload, so enforce the IPC
 		// payload budget here as well.
@@ -210,6 +214,7 @@ func (a *SecurityAuthority) prepareBindings(ctx context.Context,
 
 func (a *SecurityAuthority) discardBindings() {
 	if a.forward != nil {
+		a.forward.review.finish(false)
 		clear(a.forward.payload)
 		a.forward = nil
 	}

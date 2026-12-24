@@ -1,0 +1,114 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Dialog {
+    id: bindingDialog
+
+    required property var theme
+    required property bool available
+    signal decided(string action, string digest)
+
+    property var review: null
+    property string digest
+    property string device
+    property double now: Date.now()
+    readonly property bool current: Boolean(review) && digest.length === 64
+        && now < Date.parse(review.expires_at) && available && visible
+
+    function decide(action) {
+        if (!current || Date.now() >= Date.parse(review.expires_at))
+            return
+
+        const reviewedDigest = digest
+        digest = ""
+        decided(action, reviewedDigest)
+        close()
+    }
+
+    anchors.centerIn: parent
+    width: Math.min(480, parent.width - 2 * bindingDialog.theme.gutter)
+    height: Math.min(650, parent.height - 2 * bindingDialog.theme.gutter)
+    modal: true
+    title: qsTr("Workflow secret access")
+
+    onOpened: {
+        now = Date.now()
+        reviewScroll.contentItem.contentY = 0
+    }
+    onClosed: {
+        review = null
+        digest = ""
+        device = ""
+    }
+
+    Timer {
+        running: bindingDialog.visible
+        interval: 1000
+        repeat: true
+        onTriggered: bindingDialog.now = Date.now()
+    }
+
+    contentItem: ScrollView {
+        id: reviewScroll
+
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ColumnLayout {
+            width: reviewScroll.availableWidth
+            spacing: bindingDialog.theme.pageSpacing
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: bindingDialog.theme.textColor
+                text: {
+                    const entry = bindingDialog.review
+                    if (!entry)
+                        return qsTr("No pending request available. Verify this device fingerprint on the desktop.") + "\n" + bindingDialog.device
+
+                    return [
+                        qsTr("Run %1 on %2 once").arg(entry.job.id).arg(entry.job.node),
+                        entry.local ? qsTr("Local isolated worker") : qsTr("Paired worker"),
+                        qsTr("The workflow and worker can read these values."),
+                        entry.selection.environment + "\n" + entry.selection.bindings.join(", "),
+                        qsTr("Expires %1").arg(new Date(entry.expires_at).toLocaleString()),
+                        entry.require_pam ? qsTr("The host also requires PAM approval.") : "",
+                        qsTr("Worker fingerprint") + "\n" + entry.job.target.fingerprint,
+                        qsTr("Generation") + "\n" + entry.job.target.generation,
+                        qsTr("Workflow digest") + "\n" + entry.job.bundle_hash,
+                        qsTr("Reviewed scope") + "\n" + entry.sender_scope,
+                        qsTr("Broker") + "\n" + entry.broker_fingerprint,
+                        qsTr("This device") + "\n" + bindingDialog.device
+                    ].filter(Boolean).join("\n\n")
+                }
+            }
+
+            DockpipeActionButton {
+                theme: bindingDialog.theme
+                Layout.fillWidth: true
+                visible: Boolean(bindingDialog.review)
+                enabled: bindingDialog.current
+                text: qsTr("Approve once")
+                onClicked: bindingDialog.decide("binding-approve")
+            }
+
+            DockpipeActionButton {
+                theme: bindingDialog.theme
+                Layout.fillWidth: true
+                visible: Boolean(bindingDialog.review)
+                enabled: bindingDialog.current
+                text: qsTr("Deny")
+                onClicked: bindingDialog.decide("binding-deny")
+            }
+
+            DockpipeActionButton {
+                theme: bindingDialog.theme
+                Layout.fillWidth: true
+                text: qsTr("Close without deciding")
+                onClicked: bindingDialog.close()
+            }
+        }
+    }
+}

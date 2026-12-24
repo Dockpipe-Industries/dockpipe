@@ -17,6 +17,9 @@ import (
 )
 
 type workflowResult struct {
+	Review  *remote.BindingReview    `json:"review,omitempty"`
+	Digest  string                   `json:"digest,omitempty"`
+	Device  string                   `json:"device,omitempty"`
 	Choices []network.WorkflowChoice `json:"choices"`
 	History []network.WorkflowRun    `json:"history"`
 	Run     network.RunDetails       `json:"run"`
@@ -50,6 +53,14 @@ func workflowOperation(request profileIntent) workflowResult {
 	var result workflowResult
 	var err error
 	switch request.Action {
+	case "binding-review":
+		result.Device = session.BindingReviewerFingerprint()
+		result.Review, err = session.BindingReview(ctx)
+		if err == nil {
+			result.Digest = result.Review.Digest()
+		}
+	case "binding-approve", "binding-deny":
+		err = session.DecideBinding(ctx, request.ID, request.Action == "binding-approve")
 	case "catalog":
 		result.Choices, err = session.InstalledWorkflows(ctx)
 	case "history":

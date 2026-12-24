@@ -1228,8 +1228,95 @@ another review. Rotating a value behind an unchanged reference does not.
 Keep the broker's project, resolver files, dependencies and launch environment
 outside the submitter's write access. Review what the worker can read and send.
 A workflow that discloses values or a process with unrestricted same-account
-access can defeat isolation. This path provides no local job isolation or
-mobile approval. It uses the existing same-user transport and peer checks.
+access can defeat isolation. The submission channel requires the existing
+same-user transport and peer checks. The following two controls are independent
+and can be combined on the same foreground broker.
+
+#### Local workflows under a separate account
+
+Use a dedicated local worker on Linux, macOS or Windows. The restricted
+submitter must have no rights to inspect the worker's processes, change its
+files, replace the broker's trusted resolver or administer the worker account.
+Use a separate non-administrator account with private worker storage. If these
+conditions cannot be met, use a trusted separate machine.
+
+1. Pair the dedicated worker to the broker's numeric loopback endpoint with
+   workflow delivery only. Omit installed profiles and interactive features.
+   Verify the machine fingerprint and review the binding grant as above.
+2. In the worker account, set `DESKTOP_ACCOUNT` to the desktop broker user's
+   numeric UID on Linux and macOS or the user's SID on Windows. Start the
+   dedicated role with the approved workflow grant.
+
+   ```bash
+   dockpipe remote worker --local-bindings-for "$DESKTOP_ACCOUNT" \
+     --allow-binding-grant "$BINDING_GRANT"
+   ```
+
+3. Preview with the live worker generation. Start the reviewed broker with
+   `--forward-local` in addition to `--forward-project` and `--forward-scope`.
+   Submit using `--broker-forward` as above.
+
+The dedicated worker rejects an identical account, non-loopback endpoint,
+ordinary job or terminal command. Its signed catalog binds both installation
+keys and the intended desktop account. The broker checks the local worker
+before resolution and again at release. It trusts the enrolled worker binary
+and its operator to enforce the account boundary. This is not remote OS
+attestation. Pairing alone does not prepare an isolated worker.
+
+The reviewed host workflow runs from its captured bundle. The submitter sees
+status and exit information. No process output or artifacts are collected.
+A workflow can validate a Compose model with `docker compose config --quiet`.
+Do not inject values into Compose YAML, persistent container environment,
+build arguments or a daemon the submitter controls. Compose service lifecycle
+and any independent service grants remain outside this workflow grant.
+
+#### Require a decision from another device
+
+On an enrolled, signed-in scoped client run `dockpipe remote forward-identity`
+or open **Workflows → Review secret access** on mobile. Verify the scoped
+client fingerprint directly on that device. The desktop owner explicitly
+selects that key as an additional approver for one reviewed scope.
+
+```bash
+dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE" \
+  --forward-approver "$CLIENT_FINGERPRINT"
+```
+
+After submission and native desktop approval, open **Review secret access**
+again. Check the broker and worker fingerprints, generation, workflow digest,
+job, binding names, expiry and sender scope. Choose **Approve once** or **Deny**.
+Closing the dialog makes no decision. On a second desktop use the scoped client
+state and choose one of the last two commands after inspecting the review.
+
+```bash
+dockpipe remote forward-review
+dockpipe remote forward-approve --review-digest "$REVIEW_DIGEST"
+dockpipe remote forward-deny --review-digest "$REVIEW_DIGEST"
+```
+
+The review is part of the pending handoff. There is no separate approval
+database or background push. The digest includes a random challenge, exact
+operation and policy choices. The signed scoped session that read it must
+submit the decision within the existing two-minute authorization window.
+The broker rechecks the session before resolution and worker release. A
+decision receipt confirms only the decision. Locking, cancellation, expiry,
+restart, sign-out, denial or loss of the required decision prevents release.
+Reconnecting cannot restore a consumed decision.
+
+The desktop client asks for native OS authentication on approval. The mobile
+control uses the current signed enrollment session. It does not prove per-use
+biometric presence. Do not use it where policy requires hardware-backed user
+verification. The provider retains its own authentication requirements.
+
+On Linux, add `--forward-pam` alongside `--forward-approver` to also require a
+host administrator's dedicated `/etc/pam.d/dockpipe-forward` service. The
+broker requires a root-owned, non-writable-by-others service and executable
+`/usr/bin/pamtester`. It requests authentication and account validation for the
+desktop user after an affirmative device decision, with a 30-second limit.
+Use a service compatible with unattended input. The phone supplies no PAM
+password. Missing dependencies, a changed service file, or a denied check
+fail closed. No PAM configuration is installed or changed by Dockpipe.
+macOS and Windows retain native authentication and reject the Linux-only flag.
 
 #### Optional workstation lease
 

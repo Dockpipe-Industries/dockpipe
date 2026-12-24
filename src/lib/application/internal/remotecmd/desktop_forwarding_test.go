@@ -1,12 +1,14 @@
 package remotecmd
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/domain/secretenv"
 )
 
 func TestBrokerForwardReviewedProject(t *testing.T) {
@@ -77,6 +79,13 @@ printf '%s' '{"schema":"dockpipe.secret-environment/v1","values":{"TOKEN":"synth
 func TestBrokerForwardFlags(t *testing.T) {
 	scope := strings.Repeat("a", 64)
 	for _, args := range [][]string{
+		{"worker", "--local-bindings-for", "1000"},
+		{"worker", "--local-bindings-for", "", "--allow-binding-grant", scope},
+		{"serve", "--forward-local"},
+		{"serve", "--forward-approver", "invalid"},
+		{"serve", "--forward-pam"},
+		{"forward-approve"},
+		{"forward-deny", "--review-digest", "invalid"},
 		{"serve", "--forward-project", "relative", "--forward-scope", scope},
 		{"serve", "--forward-project", t.TempDir()},
 		{"serve", "--forward-scope", scope},
@@ -86,8 +95,42 @@ func TestBrokerForwardFlags(t *testing.T) {
 		{"submit", "--workflow-file", "config.yml", "--broker-forward", scope, "--approve-forward", scope},
 		{"submit", "--workflow-file", "config.yml", "--broker-forward", scope, "--lease", "5m"},
 	} {
-		if err := Run(args, nil); err == nil || !strings.Contains(err.Error(), "forward") {
+		if err := Run(args, nil); err == nil || !strings.Contains(err.Error(), "forward") && !strings.Contains(err.Error(), "local-bindings-for") {
 			t.Fatalf("unexpected validation for %v: %v", args, err)
 		}
+	}
+}
+
+// TestDesktopForwardInstalledResolver is opt-in. Use a disposable project
+// with a single non-sensitive qualification field. Report only pass/fail.
+func TestDesktopForwardInstalledResolver(t *testing.T) {
+	root := os.Getenv("DOCKPIPE_TEST_BINDING_PROJECT")
+	if root == "" {
+		t.Skip("set DOCKPIPE_TEST_BINDING_PROJECT to a disposable absolute project")
+	}
+
+	selection := secretenv.Selection{Environment: "qualification", Bindings: []string{"CHECK_FIELD"}}
+	plan, err := projectBindingPlan(root, &selection)
+	if err != nil {
+		t.Fatal("qualification configuration unavailable")
+	}
+	job := contract.Submission{Node: "fixture", ID: "check", BundleHash: strings.Repeat("c", 64)}
+	scope, err := plan.scope(job)
+	if err != nil {
+		t.Fatal("installed provider unavailable")
+	}
+	policy, err := desktopForwardingPolicy(root, scope)
+	if err != nil {
+		t.Fatal("desktop policy unavailable")
+	}
+	resolve, err := policy.Review(job, selection)
+	if err != nil {
+		t.Fatal("desktop review failed")
+	}
+
+	values, err := resolve(t.Context())
+	defer clear(values)
+	if err != nil || len(values) != 1 || values["CHECK_FIELD"] == "" {
+		t.Fatal("provider did not return the single requested field")
 	}
 }
