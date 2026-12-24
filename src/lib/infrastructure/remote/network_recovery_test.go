@@ -26,8 +26,8 @@ func TestTransientNetworkDialRequiresPositiveEvidence(t *testing.T) {
 	}
 
 	for _, err := range []error{
-		dial(os.NewSyscallError("connect", syscall.ECONNREFUSED)),
-		fmt.Errorf("remote connection failed: %w", dial(syscall.ENETUNREACH)),
+		dial(os.NewSyscallError("connect", dialConnectionRefused)),
+		fmt.Errorf("remote connection failed: %w", dial(dialNetworkUnreachable)),
 		dial(&net.DNSError{IsTemporary: true}),
 	} {
 		if !transientNetworkDial(err) {
@@ -40,10 +40,10 @@ func TestTransientNetworkDialRequiresPositiveEvidence(t *testing.T) {
 		ErrMachineAdmissionRejected, errNetworkTrustChanged, errNetworkSessionUnavailable,
 		&HTTPError{StatusCode: 403}, &HTTPError{StatusCode: 503},
 		&url.Error{Err: io.EOF},
-		&url.Error{Err: &net.OpError{Op: "read", Err: syscall.ECONNRESET}},
+		&url.Error{Err: &net.OpError{Op: "read", Err: dialConnectionReset}},
 		dial(x509.UnknownAuthorityError{}), dial(errors.New("unknown")),
 		dial(&net.DNSError{IsNotFound: true}), dial(syscall.EACCES),
-		errors.Join(errNetworkGrantUnavailable, dial(syscall.ECONNREFUSED)),
+		errors.Join(errNetworkGrantUnavailable, dial(dialConnectionRefused)),
 	} {
 		if transientNetworkDial(err) {
 			t.Errorf("unsafe recovery for %v", err)
@@ -145,7 +145,7 @@ func TestNetworkRecoveryAdvertisesFreshGeneration(t *testing.T) {
 		exchanges++
 		if exchanges == 2 {
 			close(outage)
-			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			return nil, &net.OpError{Op: "dial", Err: dialConnectionRefused}
 		}
 
 		response, err := transport.RoundTrip(request)

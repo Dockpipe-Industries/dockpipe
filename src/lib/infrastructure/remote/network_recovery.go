@@ -56,7 +56,8 @@ func transientNetworkDial(err error) bool {
 		return !failure.IsNotFound && (failure.IsTimeout || failure.IsTemporary)
 	case syscall.Errno:
 		switch failure {
-		case syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.ETIMEDOUT, syscall.ENETUNREACH, syscall.EHOSTUNREACH:
+		case dialConnectionRefused, dialConnectionReset, dialTimedOut,
+			dialNetworkUnreachable, dialHostUnreachable:
 			return true
 		}
 	}
