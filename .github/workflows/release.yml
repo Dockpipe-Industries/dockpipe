@@ -22,6 +22,10 @@ on:
         required: false
         default: true
         type: boolean
+      test_macos_signing:
+        description: "Sign and submit to Apple without publishing (staging branch, dry run only)"
+        type: boolean
+        default: false
       build_msi:
         description: "Build Windows MSI (WiX). On push to master, use committed file workflows/package/windows-msi/assets/SHIP_MSI instead."
         required: false
@@ -85,6 +89,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       previous_tag: ${{ steps.version.outputs.previous_tag }}
       dry_run: ${{ steps.m.outputs.dry_run }}
+      sign_macos: ${{ steps.m.outputs.sign_macos }}
       build_msi: ${{ steps.m.outputs.build_msi }}
       qualify_package_display: ${{ steps.m.outputs.qualify_package_display }}
       candidate: ${{ steps.version.outputs.candidate }}
@@ -102,6 +107,7 @@ jobs:
           INPUT_STAGING: ${{ inputs.staging }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_TEST_MACOS_SIGNING: ${{ inputs.test_macos_signing }}
           INPUT_BUILD_MSI: ${{ inputs.build_msi }}
           INPUT_QUALIFY_PACKAGE_DISPLAY: ${{ inputs.qualify_package_display }}
           INPUT_DIAGNOSE_LAYOUT: ${{ inputs.diagnose_layout }}
@@ -177,6 +183,18 @@ jobs:
             echo "Invalid semver in VERSION / input: '${raw}'" >&2
             exit 1
           fi
+          sign_macos=false
+          if [[ "${INPUT_TEST_MACOS_SIGNING:-false}" == true ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/staging ||
+                  "$dry_run" != true || "$diagnose_layout" == true || "$qualify_package_display" == true ]]; then
+              echo "::error::Apple signing tests require a staging dry run without diagnostic features."
+              exit 1
+            fi
+            sign_macos=true
+          elif [[ "$dry_run" == false ]]; then
+            sign_macos=true
+          fi
+          echo "sign_macos=$sign_macos" >> "$GITHUB_OUTPUT"
           echo "staging_suffix=${candidate}" >> "$GITHUB_OUTPUT"
           echo "base_version=${raw}" >> "$GITHUB_OUTPUT"
           echo "dry_run=${dry_run}" >> "$GITHUB_OUTPUT"
@@ -382,6 +400,15 @@ jobs:
             PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'macOS' && needs.meta.outputs.sign_macos == 'true'
+        with:
+          name: unsigned-${{ matrix.platform }}
+          compression-level: 0
+          retention-days: 1
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os != 'macOS' || needs.meta.outputs.sign_macos == 'false'
         with:
           name: release-${{ matrix.platform }}
           # Release packages are already compressed.
@@ -518,6 +545,93 @@ jobs:
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
           if-no-files-found: error
 
+  sign-macos:
+    name: Sign and notarize ${{ matrix.arch }}
+    needs: [meta, build-unix]
+    if: >-
+      needs.meta.outputs.sign_macos == 'true' &&
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging')
+    environment: ${{ github.ref == 'refs/heads/staging' && 'macos-signing-staging' || 'macos-signing-production' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    runs-on: macos-26
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/job-scratch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned-darwin-${{ matrix.arch }}
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
+      - name: Verify SDK and test PipeLang signing policy
+        run: |
+          set -euo pipefail
+          export DOCKPIPE_MAC_SIGNING_POLICY="$RUNNER_TEMP/signing-policy"
+          bash workflows/package/macos/assets/scripts/build-signing-policy.sh "$DOCKPIPE_MAC_SIGNING_POLICY"
+          python3 -I -m unittest discover -s workflows/package/macos/tests -p test_sign_release.py
+      - name: Sign and notarize CLI, app, installer and disk image
+        env:
+          DOCKPIPE_MAC_SIGNING_POLICY: ${{ runner.temp }}/signing-policy
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_KEY_ID: ${{ vars.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ vars.APPLE_ISSUER_ID }}
+          APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
+          APPLE_APPLICATION_PASSWORD: ${{ secrets.APPLE_APPLICATION_PASSWORD }}
+          APPLE_INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
+          APPLE_INSTALLER_PASSWORD: ${{ secrets.APPLE_INSTALLER_PASSWORD }}
+          APPLE_NOTARY_P8: ${{ secrets.APPLE_NOTARY_P8 }}
+        run: python3 -I workflows/package/macos/assets/scripts/sign-release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-darwin-${{ matrix.arch }}
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
+
+  test-signed-macos:
+    name: Test signed release on ${{ matrix.arch }}
+    needs: [meta, sign-macos]
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/job-scratch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-darwin-${{ matrix.arch }}
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
+      - name: Test signed CLI and installed desktop after keychain cleanup
+        env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
+          DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          tar -xzf "$DOCKPIPE_RELEASE_ROOT/artifacts/dockpipe_${DOCKPIPE_ADAPTER_0}_darwin_${RELEASE_ARCH}.tar.gz" -C "$TMPDIR"
+          "$TMPDIR/dockpipe" --version
+          python3 workflows/shared/launch.py workflows/build/desktop/smoke-release-macos.yml
+
   sign-windows-msi:
     name: Sign Windows MSI with Azure
     needs: [meta, build-msi]
@@ -589,11 +703,12 @@ jobs:
 
   assemble:
     name: Assemble and verify artifacts
-    needs: [meta, build-unix, build-msi, build-flatpak, sign-windows-msi]
+    needs: [meta, build-unix, build-msi, build-flatpak, sign-windows-msi, sign-macos, test-signed-macos]
     if: >-
       !cancelled() && needs.meta.outputs.diagnose_layout != 'true' &&
       needs.meta.result == 'success' && needs.build-unix.result == 'success' &&
       needs.build-flatpak.result == 'success' &&
+      (needs.meta.outputs.sign_macos == 'false' || (needs.sign-macos.result == 'success' && needs.test-signed-macos.result == 'success')) &&
       (needs.build-msi.result == 'success' || needs.build-msi.result == 'skipped') &&
       (needs.meta.outputs.build_msi != 'true' || needs.meta.outputs.dry_run == 'true' ||
        needs.sign-windows-msi.result == 'success')

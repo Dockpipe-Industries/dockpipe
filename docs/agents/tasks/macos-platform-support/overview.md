@@ -116,3 +116,11 @@ flows, clear setup/repair documentation, and no implicit changes to existing VM 
 Remaining: native Colima build/run, mount/port, Compose, cancellation/cleanup, named-profile, and
 Docker Desktop coexistence checks on macOS. These local tests and the earlier installer pipeline
 do not prove those VM behaviors. No Colima software or VM was installed/started by this change.
+
+### Developer ID release qualification
+
+The Release workflow now separates credential-free build and dry-run jobs from
+protected signing for both macOS architectures. See the
+[signing contract](../../../../workflows/build/desktop/README.md#macos-signing-and-notarization).
+Hosted staging notarization, signed installer upgrades, Homebrew installation
+and production promotion remain pending.
