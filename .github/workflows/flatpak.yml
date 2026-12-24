@@ -46,6 +46,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-flatpak-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   tree-scope:
     if: ${{ github.event_name == 'pull_request' && inputs.version == '' && !inputs.native_host_owns_scope }}

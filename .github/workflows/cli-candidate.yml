@@ -48,7 +48,7 @@ permissions:
 
 concurrency:
   group: cli-candidate-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
