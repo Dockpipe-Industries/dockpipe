@@ -176,6 +176,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
             "Dockpipe uses the camera to scan network pairing QR codes."
         XCODE_ATTRIBUTE_INFOPLIST_KEY_NSFaceIDUsageDescription
             "Dockpipe uses Face ID to unlock saved networks and approve operations you review.")
+
+    if(DOCKPIPE_BIOMETRIC_CHECK)
+        set_target_properties(dockpipe-mobile PROPERTIES
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Dockpipe Check"
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_NSFaceIDUsageDescription
+                "Verify a new offline test signature each time you run a check.")
+    endif()
 else()
     target_sources(dockpipe-mobile PRIVATE SavedNetworkStore.cpp)
 endif()

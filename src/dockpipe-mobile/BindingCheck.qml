@@ -56,10 +56,25 @@ ApplicationWindow {
         }
 
         Basic.Button {
+            id: runCheck
+
             Layout.fillWidth: true
             Layout.minimumHeight: 56
-            palette.button: "#76e1cc"
-            palette.buttonText: "#101c2b"
+
+            background: Rectangle {
+                color: runCheck.down ? "#24454e" : "#183140"
+                border.color: "#76e1cc"
+                radius: 8
+            }
+
+            contentItem: Text {
+                text: runCheck.text
+                color: "#76e1cc"
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+
             enabled: !transport.busy
             text: transport.busy ? qsTr("Waiting for biometrics…") : qsTr("Run one check")
             onClicked: transport.requestWorkflow({ action: "binding-check" })
