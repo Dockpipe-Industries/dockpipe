@@ -74,7 +74,7 @@ func observeSelectedEnvironmentDefinitions(parent context.Context, entries []env
 		workers.Go(func() {
 			for index := range indices {
 				entry := &entries[index]
-				observation := observeEnvironmentRuntime(ctx, entry.Definition.Kind, entry.InstanceID)
+				observation := observeDefinition(ctx, *entry.Definition, entry.InstanceID)
 				if observation.Reason != "no-runtime-record" {
 					entry.Runtime = &observation
 				}
@@ -84,7 +84,8 @@ func observeSelectedEnvironmentDefinitions(parent context.Context, entries []env
 
 observe:
 	for index := range entries {
-		if entries[index].InstanceID == "" || (kind != "" && entries[index].Definition.Kind != kind) {
+		entry := entries[index]
+		if entry.Definition == nil || (entry.InstanceID == "" && entry.Definition.Compose == nil) || (kind != "" && entries[index].Definition.Kind != kind) {
 			continue
 		}
 		select {
@@ -186,7 +187,7 @@ func describeEnvironmentDefinition(scope, path, expectedName string, definition 
 }
 
 func definitionOwnsEnvironmentRuntime(entry environmentDefinitionEntry) bool {
-	return entry.Definition != nil && entry.Definition.Kind != managedenvironment.BlueGreen &&
+	return entry.Definition != nil && entry.Definition.Compose == nil && entry.Definition.Kind != managedenvironment.BlueGreen &&
 		entry.Definition.Kind != managedenvironment.AccessPolicy
 }
 

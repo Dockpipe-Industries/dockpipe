@@ -152,7 +152,7 @@ func collectDockerInventory(ctx context.Context, query func(context.Context, ...
 	if len(result.Containers) == 0 {
 		return result
 	}
-	format := `{"Id":{{json .Id}},"Name":{{json .Name}},"Labels":{"com.docker.compose.project":{{json (index .Config.Labels "com.docker.compose.project")}},"com.docker.compose.service":{{json (index .Config.Labels "com.docker.compose.service")}},"com.docker.compose.depends_on":{{json (index .Config.Labels "com.docker.compose.depends_on")}}},"Networks":{{json .NetworkSettings.Networks}},"Mounts":{{json .Mounts}}}`
+	format := `{"Id":{{json .Id}},"Name":{{json .Name}},"Labels":{"com.docker.compose.project":{{json (index .Config.Labels "com.docker.compose.project")}},"com.docker.compose.service":{{json (index .Config.Labels "com.docker.compose.service")}},"files":{{json (index .Config.Labels "com.docker.compose.project.config_files")}},"oneoff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"owner":{{json (index .Config.Labels "com.dockpipe.environment.instance")}},"com.docker.compose.depends_on":{{json (index .Config.Labels "com.docker.compose.depends_on")}}},"Networks":{{json .NetworkSettings.Networks}},"Mounts":{{json .Mounts}}}`
 	args := []string{"container", "inspect", "--format", format}
 	for _, container := range result.Containers {
 		if len(container.ID) != 64 || strings.Trim(container.ID, "0123456789abcdef") != "" {
@@ -176,6 +176,10 @@ func collectDockerInventory(ctx context.Context, query func(context.Context, ...
 			if value, ok := labels[key]; ok {
 				allowed[key] = value
 			}
+		}
+		// Keep host paths and private environment identity on the worker.
+		if allowed["com.docker.compose.project"] != "" && labels["owner"] == "" && strings.EqualFold(labels["oneoff"], "false") && labels["files"] != "" {
+			allowed[composeFilesDigest] = composeFileIdentity(labels["files"])
 		}
 		result.Topology[index].Labels = allowed
 	}

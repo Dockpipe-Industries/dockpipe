@@ -7,13 +7,14 @@ import (
 )
 
 type GenerateRequest struct {
-	Name           string     `json:"name"`
-	Kind           string     `json:"kind"`
-	Preset         string     `json:"preset,omitempty"`
-	Provision      *Workflow  `json:"provision,omitempty"`
-	StorageProfile string     `json:"storage_profile,omitempty"`
-	Container      *Container `json:"container,omitempty"`
-	VM             *VMOptions `json:"vm,omitempty"`
+	Compose        *ComposeProject `json:"compose,omitempty"`
+	Name           string          `json:"name"`
+	Kind           string          `json:"kind"`
+	Preset         string          `json:"preset,omitempty"`
+	Provision      *Workflow       `json:"provision,omitempty"`
+	StorageProfile string          `json:"storage_profile,omitempty"`
+	Container      *Container      `json:"container,omitempty"`
+	VM             *VMOptions      `json:"vm,omitempty"`
 }
 
 type VMOptions struct {
@@ -28,7 +29,7 @@ type VMOptions struct {
 // GenerateDefinition resolves presets and validates a VM or container draft.
 func GenerateDefinition(input GenerateRequest) (Definition, error) {
 	definition := Definition{
-		Schema: Schema, Name: input.Name, Kind: input.Kind,
+		Compose: input.Compose, Schema: Schema, Name: input.Name, Kind: input.Kind,
 		Provision: input.Provision, Container: input.Container,
 	}
 	if input.StorageProfile != "" {

@@ -87,7 +87,7 @@ private:
     void editActiveAccessMatrix();
     void editAccessMatrix();
     void openAccessMatrix(const QString &path, const QString &digest, const QJsonObject &policy);
-    void runAccessPolicyCommand(const QStringList &arguments,
+    void runOperatorCommand(const QStringList &arguments,
                                 std::function<void(const QByteArray &, const QString &)> completed,
                                 int timeoutMs = 10000, const QString &command = QStringLiteral("environment"));
     void showDefinitions(const QVector<EnvironmentDefinition> &definitions);
@@ -151,11 +151,23 @@ private:
     quint64 m_inventoryTicket = 0;
     QVector<QLabel *> m_inspectorTitles;
     QProcess *m_generation = nullptr;
-    QProcess *m_accessMatrixCommand = nullptr;
+    QProcess *m_operatorCommand = nullptr;
     QVector<QPushButton *> m_edit;
     QVector<QPushButton *> m_editAccessMatrix;
     QVector<QPushButton *> m_apply;
     QPushButton *m_back = nullptr;
+    struct ComposeTarget {
+        QString path;
+        QString container;
+        QString worker;
+        QString state;
+        QString service;
+        QString fingerprint;
+    };
+    void reviewComposeService(const ComposeTarget &target);
+    void showComposeReview(const ComposeTarget &target, const QStringList &arguments, const QJsonObject &review);
+    QString m_composeFeedback;
+    QHash<QString, ComposeTarget> m_composeTargets;
     QVector<QPushButton *> m_resourceControls;
     QBoxLayout *m_canvasActions = nullptr;
     bool m_compact = false;

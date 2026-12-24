@@ -1,0 +1,19 @@
+services:
+  web:
+    image: alpine:3.23
+    network_mode: none
+    stop_grace_period: 1s
+    command: ["sleep", "600"]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 1s
+      timeout: 1s
+  db:
+    image: alpine:3.23
+    network_mode: none
+    stop_grace_period: 1s
+    command: ["sleep", "600"]
+    volumes:
+      - data:/data
+volumes:
+  data: {}

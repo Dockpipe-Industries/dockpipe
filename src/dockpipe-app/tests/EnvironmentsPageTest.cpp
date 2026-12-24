@@ -95,6 +95,18 @@ int definitionsFixture(const QStringList &arguments)
         {"error", "invalid"},
         {"reason", "unsupported-kind"},
     }};
+    if (directory.dirName() == "compose-observed") {
+        const QJsonObject project{{"project", "demo"}, {"files", QJsonArray{"/srv/compose.yaml"}}};
+        const QJsonObject database{{"service", "db"}, {"id", QString(64, 'c')}, {"state", "running"}};
+        const QJsonObject service{{"service", "web"}, {"id", demoContainerId}, {"state", "running"}, {"health", "healthy"}};
+        entries = {QJsonObject{
+            {"scope", "personal"}, {"path", directory.absoluteFilePath("demo.yaml")},
+            {"definition", QJsonObject{{"schema", "dockpipe.environment/v1"}, {"name", "Demo"},
+                {"kind", "compose"}, {"compose", project}}},
+            {"runtime", QJsonObject{{"schema", "dockpipe.environment.runtime/v1"},
+                {"state", "running"}, {"services", QJsonArray{service, database}}}},
+        }};
+    }
     if (directory.dirName() == "duplicate") {
         auto duplicate = entries.first().toObject();
         duplicate["scope"] = "explicit";
@@ -771,6 +783,49 @@ private slots:
         QCOMPARE(requested, QString("vm:1234abcd"));
     }
 
+    void composeObservationIsShared()
+    {
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        QDir directory(workspace.path());
+        QVERIFY(directory.mkdir("compose-observed"));
+        EnvironmentsPage page;
+        page.resize(1280, 720);
+        page.show();
+        page.setWorkspace(directory.absoluteFilePath("compose-observed"));
+        page.setActive(true);
+
+        auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+        auto *canvas = page.findChild<ResourceCanvas *>();
+        QVERIFY(list && canvas);
+        QTRY_COMPARE(list->topLevelItemCount(), 4);
+        QCOMPARE(canvas->snapshot().value("edges").toArray().size(), 3);
+        auto *service = list->topLevelItem(1);
+        QVERIFY(service->text(0).contains("web"));
+        QVERIFY(service->text(3).contains("healthy"));
+        QVERIFY(canvas->focusResource(service->data(0, Qt::UserRole).toString()));
+        QCOMPARE(list->currentItem(), service);
+
+        auto *views = page.findChild<QTabBar *>("environmentViewTabs");
+        QVERIFY(views);
+        views->setCurrentIndex(1);
+        QCOMPARE(list->currentItem(), service);
+
+        auto *controls = page.findChild<QPushButton *>("environmentResourceControls");
+        QVERIFY(controls && controls->isEnabled());
+        controls->click();
+        auto *menu = controls->findChild<QMenu *>();
+        QVERIFY(menu && !menu->actions().isEmpty());
+        menu->actions().last()->trigger();
+        menu->close();
+
+        const auto receipt = directory.absoluteFilePath("compose-observed/demo.yaml.applied");
+        QTRY_VERIFY(page.findChild<QPushButton *>("applyReviewedComposeService"));
+        QVERIFY(!QFileInfo::exists(receipt));
+        page.findChild<QPushButton *>("applyReviewedComposeService")->click();
+        QTRY_VERIFY(QFileInfo::exists(receipt));
+    }
+
     void exactOwnerObservationIsShared_data()
     {
         QTest::addColumn<QString>("fixture");
@@ -1328,6 +1383,24 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && QByteArray(argv[1]) == "environment") {
         QCoreApplication application(argc, argv);
+        if (argc > 2 && QByteArray(argv[2]) == "reconcile") {
+            const auto arguments = application.arguments();
+            const auto path = arguments.value(4);
+            const QStringList expected{"environment", "reconcile", "--file", path,
+                "--service", "web", "--container-id", demoContainerId};
+            if (arguments.mid(1, expected.size()) != expected)
+                return 2;
+            const QString digest(64, 'a');
+            if (argc == 11 && arguments.mid(9) == QStringList{"--approve", digest}) {
+                QFile receipt(path + ".applied");
+                return receipt.open(QIODevice::NewOnly | QIODevice::WriteOnly) ? 0 : 3;
+            }
+            if (argc != 9)
+                return 2;
+            const QJsonObject review{{"current_id", demoContainerId}, {"service", "web"}, {"approve", digest}};
+            const auto output = QJsonDocument(review).toJson();
+            return std::fwrite(output.constData(), 1, output.size(), stdout) == size_t(output.size()) ? 0 : 3;
+        }
         if (argc > 2 && QByteArray(argv[2]) == "apply")
             return policyReviewFixture(application.arguments());
         return definitionsFixture(application.arguments());

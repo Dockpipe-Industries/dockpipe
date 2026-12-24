@@ -32,6 +32,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QUuid>
 #include <QLocale>
 #include <QMenu>
 #include <QPlainTextEdit>
@@ -329,6 +330,7 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
                 definition.runtimeState = QStringLiteral("unverified");
                 definition.runtimeRunId.clear();
                 definition.runtimeContainerId.clear();
+                definition.composeServices = {};
             }
         }
         renderDefinitions();
@@ -581,7 +583,7 @@ void EnvironmentsPage::setPairedMachines(const QJsonArray &machines)
 void EnvironmentsPage::setMachineCapabilities(const QJsonArray &catalog)
 {
     m_machineCapabilities = catalog;
-    selectDefinition(m_selectedPath);
+    renderDefinitions();
 }
 
 void EnvironmentsPage::setVirtualMachineInventory(const QJsonArray &resources)
@@ -1141,7 +1143,7 @@ QWidget *EnvironmentsPage::buildInspector(bool canvas)
     controls->setObjectName(QStringLiteral("environmentResourceControls"));
     m_resourceControls.append(controls);
     layout->addWidget(controls, 0, Qt::AlignLeft);
-    connect(controls, &QPushButton::clicked, this, [this] {
+    connect(controls, &QPushButton::clicked, this, [this, controls] {
         const auto definition = std::find_if(m_definitions.cbegin(), m_definitions.cend(),
             [this](const auto &entry) { return entry.path == m_selectedPath; });
         if (definition != m_definitions.cend() && !definition->runtimeContainerId.isEmpty()
@@ -1155,6 +1157,37 @@ QWidget *EnvironmentsPage::buildInspector(bool canvas)
         }
         const auto resource = std::find_if(m_externalNodes.cbegin(), m_externalNodes.cend(),
             [this](const auto &node) { return node.id == m_selectedPath; });
+        if (resource != m_externalNodes.cend() && resource->kind == "compose-service") {
+            const auto target = m_composeTargets.value(resource->id);
+            const auto id = target.container;
+            const auto path = target.path;
+            if (path.isEmpty() || id.isEmpty())
+                return;
+            auto *menu = new QMenu(controls);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->addSection(resource->title);
+            const auto addAction = [this, menu, id, path](const QString &label, const QString &action) {
+                menu->addAction(label, this, [this, id, path, action] {
+                    runOperatorCommand({action, "--file", path, "--container-id", id},
+                        [this](const QByteArray &, const QString &error) {
+                            m_composeFeedback = error;
+                            refresh();
+                        }, 65000);
+                });
+            };
+            if (target.state == "running") {
+                addAction(tr("Stop service container"), QStringLiteral("stop"));
+                addAction(tr("Restart service container"), QStringLiteral("restart"));
+            } else {
+                addAction(tr("Start service container"), QStringLiteral("start"));
+            }
+            menu->addSeparator();
+            menu->addAction(tr("Review service update…"), this, [this, target] {
+                reviewComposeService(target);
+            });
+            menu->popup(controls->mapToGlobal(controls->rect().bottomLeft()));
+            return;
+        }
         if (resource != m_externalNodes.cend())
             emit resourceControlsRequested(resource->kind,
                 resource->kind == "vm" ? resource->id.mid(virtualMachinePrefix.size()) : resource->id, {});
@@ -1233,12 +1266,12 @@ void EnvironmentsPage::editDefinition()
     }
 }
 
-void EnvironmentsPage::runAccessPolicyCommand(const QStringList &arguments,
+void EnvironmentsPage::runOperatorCommand(const QStringList &arguments,
                                               std::function<void(const QByteArray &, const QString &)> completed,
                                               int timeoutMs, const QString &command)
 {
-    if (m_accessMatrixCommand) {
-        completed({}, tr("An access matrix operation is already running."));
+    if (m_operatorCommand) {
+        completed({}, tr("Another environment operation is already running."));
         return;
     }
 
@@ -1250,20 +1283,20 @@ void EnvironmentsPage::runAccessPolicyCommand(const QStringList &arguments,
     }
 
     auto *process = new QProcess(this);
-    m_accessMatrixCommand = process;
+    m_operatorCommand = process;
     process->setProgram(cli);
     process->setArguments(QStringList{command} + arguments);
     process->setStandardInputFile(QProcess::nullDevice());
     const auto finish = [this, process, completed](bool ok) {
-        if (m_accessMatrixCommand != process)
+        if (m_operatorCommand != process)
             return;
 
-        m_accessMatrixCommand = nullptr;
+        m_operatorCommand = nullptr;
         const auto result = process->readAllStandardOutput();
         auto diagnostic = QString::fromLocal8Bit(process->readAllStandardError().right(2048)).trimmed();
         process->deleteLater();
         if (!ok && diagnostic.isEmpty())
-            diagnostic = tr("Could not read or update the access matrix.");
+            diagnostic = tr("The environment operation did not complete.");
         completed(ok ? result : QByteArray{}, ok ? QString{} : diagnostic);
     };
     connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
@@ -1280,6 +1313,93 @@ void EnvironmentsPage::runAccessPolicyCommand(const QStringList &arguments,
     process->start();
 }
 
+void EnvironmentsPage::reviewComposeService(const ComposeTarget &target)
+{
+    const QStringList arguments{"reconcile", "--file", target.path, "--service", target.service,
+        "--container-id", target.container};
+    if (!target.worker.isEmpty()) {
+        showComposeReview(target, arguments, {});
+        return;
+    }
+
+    runOperatorCommand(arguments, [this, target, arguments](const QByteArray &output, const QString &error) {
+        const auto review = QJsonDocument::fromJson(output).object();
+        static const QRegularExpression digest(QStringLiteral("^[a-f0-9]{64}$"));
+        if (!error.isEmpty() || review.value("current_id").toString() != target.container
+            || review.value("service").toString() != target.service
+            || !digest.match(review.value("approve").toString()).hasMatch()) {
+            m_status->setText(error.isEmpty() ? tr("Could not verify the service preview.") : error);
+            m_status->show();
+            return;
+        }
+        showComposeReview(target, arguments, review);
+    });
+}
+
+void EnvironmentsPage::showComposeReview(const ComposeTarget &target, const QStringList &arguments, const QJsonObject &review)
+{
+    auto *dialog = new EnvironmentDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Review Compose service update"));
+    auto *layout = new QVBoxLayout(dialog);
+    auto *notice = new QLabel(tr("Compose may replace %1. Review the project files, mounts, image and bindings before continuing.").arg(target.service), dialog);
+    notice->setWordWrap(true);
+    layout->addWidget(notice);
+
+    auto *details = new QPlainTextEdit(dialog);
+    details->setReadOnly(true);
+    layout->addWidget(details, 1);
+    auto *profile = new QLineEdit(dialog);
+    auto *digest = new QLineEdit(dialog);
+    const bool paired = !target.worker.isEmpty();
+    if (paired) {
+        details->setPlainText(tr("Worker  %1\nFingerprint  %2\nContainer  %3\n\nUse the installed profile and the approval digest reviewed on this worker.")
+            .arg(target.worker, target.fingerprint, target.container));
+        auto *form = new QFormLayout;
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        form->addRow(tr("Worker profile"), profile);
+        form->addRow(tr("Approval digest"), digest);
+        layout->addLayout(form);
+    } else {
+        profile->hide();
+        digest->hide();
+        digest->setText(review.value("approve").toString());
+        details->setPlainText(QString::fromUtf8(QJsonDocument(review).toJson()));
+    }
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, dialog);
+    auto *apply = buttons->addButton(paired ? tr("Submit update") : tr("Update service"), QDialogButtonBox::AcceptRole);
+    apply->setObjectName(QStringLiteral("applyReviewedComposeService"));
+    buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
+    layout->addWidget(buttons);
+    const auto validate = [profile, digest, paired, apply] {
+        static const QRegularExpression name(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"));
+        static const QRegularExpression hash(QStringLiteral("^[a-f0-9]{64}$"));
+        apply->setEnabled(hash.match(digest->text()).hasMatch() && (!paired || name.match(profile->text()).hasMatch()));
+    };
+    connect(profile, &QLineEdit::textChanged, dialog, validate);
+    connect(digest, &QLineEdit::textChanged, dialog, validate);
+    validate();
+
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(apply, &QPushButton::clicked, dialog, [this, dialog, arguments, profile, digest, paired] {
+        auto command = arguments + QStringList{"--approve", digest->text()};
+        if (paired)
+            command << "--profile" << profile->text() << "--job-id" << QUuid::createUuid().toString(QUuid::WithoutBraces);
+        dialog->accept();
+        runOperatorCommand(command, [this, paired](const QByteArray &output, const QString &error) {
+            m_composeFeedback = error;
+            if (error.isEmpty())
+                m_composeFeedback = paired ? QString::fromUtf8(output).trimmed() : tr("Service update completed.");
+            refresh();
+        }, 130000);
+    });
+    dialog->setResponsiveLayout(QSize(640, 480), [buttons](bool compact) {
+        EnvironmentDialog::arrangeButtons(buttons, compact);
+    });
+    dialog->open();
+}
+
 void EnvironmentsPage::previewAccessPolicy(const EnvironmentDefinition &definition, std::function<bool()> accessUnlocked)
 {
     const QStringList arguments = definition.scope == "personal"
@@ -1289,7 +1409,7 @@ void EnvironmentsPage::previewAccessPolicy(const EnvironmentDefinition &definiti
         m_status->setText(message);
         m_status->show();
     };
-    runAccessPolicyCommand(arguments, [this, arguments, accessUnlocked, report](const QByteArray &output, const QString &error) {
+    runOperatorCommand(arguments, [this, arguments, accessUnlocked, report](const QByteArray &output, const QString &error) {
         const auto review = QJsonDocument::fromJson(output).object();
         const auto digest = review.value("digest").toString();
         static const QRegularExpression hash(QStringLiteral("^[a-f0-9]{64}$"));
@@ -1329,7 +1449,7 @@ void EnvironmentsPage::previewAccessPolicy(const EnvironmentDefinition &definiti
                 return;
             }
             dialog->accept();
-            runAccessPolicyCommand(arguments + QStringList{"--approve", digest},
+            runOperatorCommand(arguments + QStringList{"--approve", digest},
                 [this, report](const QByteArray &, const QString &error) {
                     report(error.isEmpty() ? tr("Access policy saved to the broker and active.") : error);
                     if (error.isEmpty())
@@ -1350,7 +1470,7 @@ void EnvironmentsPage::createAccessMatrix()
 
 void EnvironmentsPage::editActiveAccessMatrix()
 {
-    runAccessPolicyCommand({QStringLiteral("access-policy"), QStringLiteral("--auth"), QStringLiteral("never")},
+    runOperatorCommand({QStringLiteral("access-policy"), QStringLiteral("--auth"), QStringLiteral("never")},
         [this](const QByteArray &output, const QString &error) {
             const auto policy = QJsonDocument::fromJson(output).object();
             if (!error.isEmpty() || !policy.value("rules").isArray()) {
@@ -1366,7 +1486,7 @@ void EnvironmentsPage::editActiveAccessMatrix()
 void EnvironmentsPage::editAccessMatrix()
 {
     const QString path = m_selectedPath;
-    runAccessPolicyCommand({QStringLiteral("access-matrix"), QStringLiteral("--file"), path}, [this, path](const QByteArray &result, const QString &error) {
+    runOperatorCommand({QStringLiteral("access-matrix"), QStringLiteral("--file"), path}, [this, path](const QByteArray &result, const QString &error) {
         if (m_selectedPath != path)
             return;
 
@@ -1434,7 +1554,7 @@ void EnvironmentsPage::openAccessMatrix(const QString &path, const QString &dige
         }
 
         dialog->setSaving(true);
-        runAccessPolicyCommand(arguments,
+        runOperatorCommand(arguments,
             [this, dialog = QPointer<AccessMatrixDialog>(dialog), pending, path, digest, personal, newFile, workdir]
             (const QByteArray &result, const QString &error) {
             if (!dialog)
@@ -1504,6 +1624,10 @@ void EnvironmentsPage::showDefinitions(const QVector<EnvironmentDefinition> &def
 {
     m_definitions = definitions;
     m_status->hide();
+    if (!m_composeFeedback.isEmpty()) {
+        m_status->setText(std::exchange(m_composeFeedback, {}));
+        m_status->show();
+    }
 
     m_ambiguousDefinitions.clear();
     QSet<QString> seen;
@@ -1546,6 +1670,8 @@ void EnvironmentsPage::renderDefinitions()
     m_list->clear();
     QVector<ResourceNode> nodes;
     QVector<ResourceEdge> edges = m_machineEdges;
+    m_composeTargets.clear();
+    QVector<ResourceNode> composeServices;
     nodes.reserve(m_definitions.size());
     QSet<QString> definitionInstances;
 
@@ -1574,7 +1700,43 @@ void EnvironmentsPage::renderDefinitions()
             node.status = ResourceStatus::Running;
         else if (runtime == "stopped")
             node.status = ResourceStatus::Inactive;
-        if (!definition.runtimeState.isEmpty() && !runtime.isEmpty()) {
+        if (definition.kind == "compose") {
+            if (!definition.composeWorker.isEmpty()) {
+                for (const auto &entry : m_machineCapabilities) {
+                    const auto target = entry.toObject().value("target").toObject();
+                    if (target.value("node").toString() == definition.composeWorker
+                        && target.value("fingerprint").toString() == definition.composeFingerprint) {
+                        edges.append({definition.composeWorker, node.id, {}});
+                        break;
+                    }
+                }
+            }
+            for (const auto &value : definition.composeServices) {
+                const auto service = value.toObject();
+                ResourceNode child;
+                child.id = QStringLiteral("compose:") + definition.path + "/" + service.value("id").toString();
+                child.kind = QStringLiteral("compose-service");
+                child.title = definition.name + " / " + service.value("service").toString();
+                const auto containerId = service.value("id").toString();
+                child.detail = tr("Container %1").arg(containerId.left(12));
+                m_composeTargets.insert(child.id, ComposeTarget{definition.path, containerId,
+                    definition.composeWorker, service.value("state").toString(),
+                    service.value("service").toString(), definition.composeFingerprint});
+                child.column = 2;
+                child.state = service.value("state").toString();
+                if (child.state == "running")
+                    child.status = ResourceStatus::Running;
+                const auto health = service.value("health").toString();
+                if (!health.isEmpty() && health != "none")
+                    child.state += " · " + health;
+                if (health == "unhealthy")
+                    child.status = ResourceStatus::Warning;
+
+                edges.append({node.id, child.id, {}});
+                composeServices.append(child);
+            }
+        }
+        if (!definition.runtimeState.isEmpty() && !runtime.isEmpty() && definition.composeWorker.isEmpty()) {
             node.column = 1;
             edges.append({localHostId, node.id, {}});
         }
@@ -1585,6 +1747,7 @@ void EnvironmentsPage::renderDefinitions()
         nodes.append(node);
     }
     m_externalNodes = m_machineNodes;
+    m_externalNodes.append(composeServices);
     for (const auto &entry : m_virtualMachineInventory) {
         const auto resource = entry.toObject();
         if (definitionInstances.contains(resource.value("instance_id").toString()))
@@ -1606,7 +1769,9 @@ void EnvironmentsPage::renderDefinitions()
     }
     const bool hasHost = std::any_of(m_externalNodes.cbegin(), m_externalNodes.cend(),
         [](const auto &node) { return node.id == localHostId; });
-    if (!hasHost && !edges.isEmpty()) {
+    const bool needsLocalHost = std::any_of(edges.cbegin(), edges.cend(),
+        [](const auto &edge) { return edge.from == localHostId; });
+    if (!hasHost && needsLocalHost) {
         ResourceNode host;
         host.id = localHostId;
         host.kind = QStringLiteral("computer");
@@ -1615,7 +1780,12 @@ void EnvironmentsPage::renderDefinitions()
         m_externalNodes.append(host);
     }
     for (const auto &node : m_externalNodes) {
-        const auto location = node.kind == "machine" || node.kind == "broker" ? tr("Remote") : tr("Local");
+        QString location = node.kind == "machine" || node.kind == "broker" ? tr("Remote") : tr("Local");
+        if (node.kind == "compose-service") {
+            const auto worker = m_composeTargets.value(node.id).worker;
+            if (!worker.isEmpty())
+                location = worker;
+        }
         auto *item = new QTreeWidgetItem(m_list, {node.title, resourceKind(node), location, node.state});
         item->setData(0, Qt::UserRole, node.id);
         item->setData(3, dockpipe::ui::InventoryStatusBadge::toneRole, int(inventoryTone(node.status)));
@@ -1689,7 +1859,7 @@ void EnvironmentsPage::selectDefinition(const QString &path)
         && groupMembers.isEmpty() ? QString() : path;
     const bool hasDefinition = found != m_definitions.cend();
     const bool editable = hasDefinition && found->error != "missing" && yamlDefinition(m_selectedPath);
-    const bool applicable = hasDefinition && found->error.isEmpty() && yamlDefinition(m_selectedPath)
+    const bool applicable = hasDefinition && found->kind != "compose" && found->error.isEmpty() && yamlDefinition(m_selectedPath)
         && !m_applying.contains(m_selectedPath) && runtimeState(*found) != "running";
     for (auto *button : m_edit) {
         button->setVisible(hasDefinition);
@@ -1717,8 +1887,27 @@ void EnvironmentsPage::selectDefinition(const QString &path)
             : definitionConsole || resourceConsole ? tr("Open VM console")
             : resourceControls && resource->kind == "vm" ? tr("Manage VM")
             : tr("Machine settings"));
+        if (resourceControls && resource->kind == "compose-service")
+            button->setText(tr("Manage service"));
         button->setVisible(containerTerminal || definitionConsole || resourceControls);
-        button->setEnabled(containerTerminal || definitionConsole || resourceControls);
+        bool enabled = containerTerminal || definitionConsole || resourceControls;
+        if (resourceControls && resource->kind == "compose-service") {
+            const auto target = m_composeTargets.value(resource->id);
+            enabled = target.state == "running" || target.state == "exited" || target.state == "created";
+            if (!target.worker.isEmpty()) {
+                const bool granted = std::any_of(m_machineCapabilities.cbegin(), m_machineCapabilities.cend(),
+                    [&target](const auto &entry) {
+                        const auto catalog = entry.toObject();
+                        const auto identity = catalog.value("target").toObject();
+                        return identity.value("node").toString() == target.worker
+                            && identity.value("fingerprint").toString() == target.fingerprint
+                            && (catalog.value("docker_control").toBool()
+                                || catalog.value("scoped_container_controls").toArray().contains(target.container));
+                    });
+                enabled = enabled && granted;
+            }
+        }
+        button->setEnabled(enabled);
     }
 
     const QSignalBlocker block(m_list);
@@ -1797,6 +1986,8 @@ QString EnvironmentsPage::resourceKind(const ResourceNode &node) const
 {
     if (node.kind == "vm")
         return tr("Virtual machine");
+    if (node.kind == "compose-service")
+        return tr("Compose service");
     if (node.kind == "broker")
         return tr("Managing broker");
     if (node.kind == "machine")
@@ -1873,6 +2064,8 @@ QString EnvironmentsPage::definitionKind(const EnvironmentDefinition &definition
         return tr("Virtual machine");
     if (definition.kind == "container")
         return tr("Container");
+    if (definition.kind == "compose")
+        return tr("Compose · %1").arg(definition.composeProject);
     if (definition.kind == "access-policy")
         return tr("Access policy");
     if (definition.kind == "blue-green")
@@ -1882,11 +2075,15 @@ QString EnvironmentsPage::definitionKind(const EnvironmentDefinition &definition
 
 QString EnvironmentsPage::definitionSource(const EnvironmentDefinition &definition) const
 {
+    if (!definition.composeWorker.isEmpty())
+        return tr("Paired · %1").arg(definition.composeWorker);
     return definition.scope == "personal" ? tr("Personal") : tr("Selected file");
 }
 
 QString EnvironmentsPage::runtimeState(const EnvironmentDefinition &definition) const
 {
+    if (definition.kind == "compose")
+        return definition.runtimeState;
     if (definition.instanceId.isEmpty() || m_ambiguousDefinitions.contains(definition.instanceId)) {
         return {};
     }
@@ -1902,9 +2099,13 @@ QString EnvironmentsPage::runtimeState(const EnvironmentDefinition &definition) 
 
 QString EnvironmentsPage::runtimeLabel(const EnvironmentDefinition &definition, const QString &state) const
 {
+    if (definition.kind == "compose" && state == "running")
+        return tr("running");
     if (state == "running")
         return tr("Observed running");
     if (state == "stopped")
         return tr("Observed stopped");
+    if (definition.kind == "compose")
+        return tr("Runtime unavailable");
     return definition.kind == "vm" || !definition.instanceId.isEmpty() ? tr("Runtime unavailable") : QString();
 }

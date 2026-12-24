@@ -116,6 +116,10 @@ func planForwarding(bundle *contract.Bundle,
 		return nil, err
 	}
 
+	return projectBindingPlan(workdir, selection)
+}
+
+func projectBindingPlan(workdir string, selection *secretenv.Selection) (*forwardingPlan, error) {
 	project, err := filepath.Abs(workdir)
 	if err != nil {
 		return nil, errors.New("forwarding requires an absolute sender project path")

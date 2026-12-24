@@ -430,3 +430,11 @@ feature, and observing guest offline while the host remains reachable. Verify
 Docker on a physical host and inside a VM where supported. Verify R2 base
 selection and reuse, an unchanged base, and a writable local overlay through the
 same product path. Keep the existing platform qualification scope and order.
+
+## Existing Compose projects
+
+[Epic #519](https://github.com/Dockpipe-Industries/dockpipe/issues/519) tracks
+definitions and ownership (#520), selective lifecycle (#521), paired placement
+and binding approvals (#522), and shared views and qualification (#523).
+See [Compose environments](../../../runtime/compose-environments.md).
+Keep open through installed peer and GUI qualification.
