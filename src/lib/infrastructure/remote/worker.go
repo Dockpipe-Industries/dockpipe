@@ -135,7 +135,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		go func() {
 			defer close(networkDone)
 			runNetworkService(networkContext, root, func(networkContext context.Context) error {
-				return RunNetworkWorker(networkContext, root, config, client, nil)
+				return superviseNetworkWorker(networkContext, root, config, client)
 			})
 		}()
 		defer func() {
