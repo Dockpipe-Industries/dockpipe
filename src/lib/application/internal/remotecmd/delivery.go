@@ -58,7 +58,7 @@ func submitCapturedDelivery(ctx context.Context,
 		return errors.New("delivery snapshot changed since preview; preview again before submitting")
 	}
 
-	plan, err := planForwarding(bundle, workdir, forwarding.selection)
+	plan, err := forwarding.deliveryPlan(bundle, workdir)
 	if err != nil {
 		return err
 	}
@@ -73,8 +73,8 @@ func submitCapturedDelivery(ctx context.Context,
 			if target.Validate() != nil {
 				return errors.New("secret forwarding requires --expected-fingerprint and --expected-generation")
 			}
-			if forwarding.approval == "" && !forwarding.reuse {
-				return errors.New("secret forwarding requires --approve-forward with the reviewed sender_scope or --reuse-forward")
+			if forwarding.approval == "" && forwarding.brokerScope == "" && !forwarding.reuse {
+				return errors.New("secret forwarding requires --approve-forward with the reviewed sender_scope, --broker-forward or --reuse-forward")
 			}
 		}
 	} else if forwarding.hasAuthorization() || forwarding.previewFingerprint != "" {
@@ -99,12 +99,15 @@ func submitCapturedDelivery(ctx context.Context,
 		if request.BindingGrant == "" {
 			return errors.New("forwarding selection includes unsupported worker environment names")
 		}
-		scope, err = plan.scope(request.Submission)
-		if err != nil {
-			return err
-		}
-		if !forwarding.reuse && forwarding.approval != scope {
-			return errors.New("sender forwarding scope changed since preview; review the operation again")
+		scope = forwarding.brokerScope
+		if scope == "" {
+			scope, err = plan.scope(request.Submission)
+			if err != nil {
+				return err
+			}
+			if !forwarding.reuse && forwarding.approval != scope {
+				return errors.New("sender forwarding scope changed since preview; review the operation again")
+			}
 		}
 	}
 	if err := request.Validate(); err != nil {

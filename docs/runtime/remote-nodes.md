@@ -1184,6 +1184,53 @@ that understands forwarding for this state directory. Do not delete the field or
 restore an older snapshot, as either can lose execution history or authorization
 constraints. Use a separate broker state directory for an isolated trial.
 
+#### Desktop broker resolution for a paired workflow
+
+Use this opt-in when a restricted submitter can reach the same user's local
+security socket and broker but cannot use the desktop provider. Keep Linux
+`NoNewPrivs` and the provider's normal authentication settings intact.
+Only a trusted operator should start the broker and choose its project and
+scope. The broker must run in a session with its own working OS authentication
+agent and provider access. Login hooks that require a terminal still need one.
+
+1. Complete steps 1 and 2 above. On the trusted desktop, run the step 3 preview
+   from the trusted project with the verified live target. Review the workflow,
+   included files, worker, selected names, resolver installation and references.
+   Save the exact `sender_scope` and skip the ordinary submission.
+2. When starting the foreground broker for that same state, pin one absolute
+   project directory and the reviewed scope. Only one local broker can own the
+   security socket. These settings last for this process only.
+
+   ```bash
+   dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE"
+   ```
+
+3. Verify the worker generation is still current and unlock the local operator.
+   From the restricted client, use the same workflow array with the exact
+   captured files, fingerprint and generation. The client needs the digest and
+   selection, but can submit from a copy without the project provider config.
+
+   ```bash
+   dockpipe "${job[@]}" --id demo2 --broker-forward "$SENDER_SCOPE"
+   ```
+
+The broker verifies the project and sender scope before requesting fresh OS
+approval. It resolves the selected named bindings using its own provider session,
+including any provider challenge, and rechecks the scope and live worker before
+handoff. The local request carries no provider paths, parameters or references.
+The caller receives no binding values, approval ticket or provider diagnostics.
+The encoded binding payload must fit 8192 bytes. Only the assigned worker can
+claim it once. This mode does not accept terminal commands, leases, reuse or
+`--approve-forward`. A denied request never falls back to client resolution.
+Changes to the workflow, provider source, references or live target require
+another review. Rotating a value behind an unchanged reference does not.
+
+Keep the broker's project, resolver files, dependencies and launch environment
+outside the submitter's write access. Review what the worker can read and send.
+A workflow that discloses values or a process with unrestricted same-account
+access can defeat isolation. This path provides no local job isolation or
+mobile approval. It uses the existing same-user transport and peer checks.
+
 #### Optional workstation lease
 
 By default each submission resolves once. A named project environment may set

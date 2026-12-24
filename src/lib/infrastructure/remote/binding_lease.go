@@ -197,7 +197,9 @@ func (a *SecurityAuthority) prepareBindings(ctx context.Context,
 		}
 		lease.ticket = ""
 		lease.payload, err = json.Marshal(bindingPayload{Environment: request.Selection.Environment, Values: request.Values})
-		if err != nil {
+		// Desktop resolution skips the client upload, so enforce the IPC
+		// payload budget here as well.
+		if err != nil || len(lease.payload) > securityIPCBytes {
 			a.discardBindings()
 			return "", errBindingDenied
 		}

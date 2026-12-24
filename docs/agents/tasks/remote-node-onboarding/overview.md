@@ -7,6 +7,14 @@ monitoring, tunnel health and recovery, and verified native desktop repair. See
 [remote nodes](../../../runtime/remote-nodes.md) for the operator contract.
 Native service-manager qualification remains open.
 
+[Desktop broker resolution #525](https://github.com/Dockpipe-Industries/dockpipe/issues/525)
+extends the existing binding handoff for [paired workflows #526](https://github.com/Dockpipe-Industries/dockpipe/issues/526).
+See the [foreground broker contract](../../../runtime/remote-nodes.md#desktop-broker-resolution-for-a-paired-workflow).
+[Local isolation #527](https://github.com/Dockpipe-Industries/dockpipe/issues/527),
+[approval UI #528](https://github.com/Dockpipe-Industries/dockpipe/issues/528) and
+[provider qualification #529](https://github.com/Dockpipe-Industries/dockpipe/issues/529)
+remain separate work.
+
 The [0.6.41 staging desktop issue list](staging-desktop-triage.md) records the
 remote workspace picker, connection setup, Files editor, macOS permissions,
 Homebrew, and Windows responsiveness and security reports. Each issue has

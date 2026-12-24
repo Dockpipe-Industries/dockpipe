@@ -35,6 +35,7 @@ const usage = `dockpipe remote <command> [options]
   info [--services]                              Show configuration and optionally inspect local services
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
+          [--forward-project <absolute-directory> --forward-scope <sender-scope>]
   backup --output <new-file> [--state <directory>]  Export encrypted local broker state while stopped
   backup-restore --input <file> --destination <new-directory>
                                                  Restore local broker state to a new directory
@@ -107,7 +108,7 @@ const usage = `dockpipe remote <command> [options]
           --dry-run --expected-fingerprint <sha256> [--expected-generation <sha256>]
                                                  Preview worker binding grant and, with generation, sender scope
           --expected-fingerprint <sha256> --expected-generation <sha256>
-          --approve-forward <sender-scope> [--lease <duration>] | --reuse-forward
+          --approve-forward <sender-scope> [--lease <duration>] | --reuse-forward | --broker-forward <sender-scope>
                                                  Authorize this forwarding scope or use an approved local lease
   revoke-forward                                 Revoke all forwarding leases in the local broker
   submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
@@ -221,7 +222,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 	expectedGeneration := flags.String("expected-generation", "", "require the captured worker generation for remote delivery")
 	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for remote delivery")
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
+	forwardProject := flags.String("forward-project", "", "trusted desktop project directory for one reviewed workflow")
+	forwardScope := flags.String("forward-scope", "", "reviewed sender scope for desktop resolution")
 	var forwarding forwardingOptions
+	flags.StringVar(&forwarding.brokerScope, "broker-forward", "", "request one desktop resolution of a reviewed workflow scope")
 	flags.StringVar(&forwarding.approval, "approve-forward", "", "approve the reviewed sender scope for this forwarding operation")
 	flags.DurationVar(&forwarding.lease, "lease", 0, "allow forwarding scope reuse for a fixed duration of 1s to 1h")
 	flags.BoolVar(&forwarding.reuse, "reuse-forward", false, "require an existing approved local lease for this forwarding scope")
@@ -297,7 +301,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("--auth must be auto or never")
 	}
 
-	var terminalRequested, approvalRequested bool
+	var terminalRequested, approvalRequested, desktopRequested, brokerRequested bool
 	securityChanges := map[string]bool{}
 	flags.Visit(func(flag *flag.Flag) {
 		switch flag.Name {
@@ -305,12 +309,23 @@ func Run(args []string, checkDependencies func(string) error) error {
 			securityChanges[flag.Name] = true
 		case "terminal-command":
 			terminalRequested = true
+		case "forward-project", "forward-scope":
+			desktopRequested = true
+		case "broker-forward":
+			brokerRequested = true
 		case "approve-forward":
 			approvalRequested = true
 		case "lease":
 			forwarding.leaseRequested = true
 		}
 	})
+	if desktopRequested && (command != "serve" || !filepath.IsAbs(*forwardProject) || !validForwardingDigest(*forwardScope) || forwardingDisabled(false)) {
+		return errors.New("desktop forwarding requires remote serve with --forward-project (absolute), --forward-scope (sender_scope) and enabled vault injection")
+	}
+	if brokerRequested && (*workflow == "" || forwarding.brokerScope == "") {
+		return errors.New("--broker-forward requires --workflow-file and a reviewed sender_scope")
+	}
+
 	if approvalRequested && forwarding.approval == "" {
 		return errors.New("--approve-forward requires the reviewed sender_scope digest")
 	}
@@ -569,6 +584,15 @@ func Run(args []string, checkDependencies func(string) error) error {
 		case "setup":
 			return setup(ctx, root, *listen, *resolver, *hostname, *workdir, checkDependencies)
 		case "serve":
+			if desktopRequested {
+				policy, err := desktopForwardingPolicy(*forwardProject, *forwardScope)
+				if err != nil {
+					return err
+				}
+
+				return serveBroker(ctx, root, func() {}, &policy)
+			}
+
 			return serve(ctx, root)
 		case "pairing-open", "pairing-close", "pairings", "approve", "deny":
 			if *pairingGrants != "" {

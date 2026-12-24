@@ -377,10 +377,10 @@ func TestBindingWorkflowCandidate(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("DOCKPIPE_GLOBAL_ROOT", t.TempDir())
 
-	for _, source := range []string{"yaml", "cli"} {
+	for _, source := range []string{"yaml", "cli", "desktop"} {
 		t.Run(source, func(t *testing.T) {
 			config := "name: demo\nvault: environment\ndocker_preflight: false\n"
-			if source == "yaml" {
+			if source != "cli" {
 				config += "forward_secrets: {environment: development, bindings: [TOKEN]}\n"
 			}
 			config += "steps:\n  - kind: host\n    run: verify.sh\n"
@@ -418,9 +418,16 @@ printf '%s' "$TOKEN" >&2
 				}
 				time.Sleep(50 * time.Millisecond)
 			}
-			if err := f.authorize(ctx, 0, false); err != nil {
-				t.Fatal(err)
+			var approvalError error
+			if source == "desktop" {
+				approvalError = f.authorizeDesktopFixture(ctx)
+			} else {
+				approvalError = f.authorize(ctx, 0, false)
 			}
+			if approvalError != nil {
+				t.Fatal(approvalError)
+			}
+
 			request := contract.SubmitRequest{Submission: f.job, Bundle: &f.bundle}
 			if err := f.sender.Call(ctx, "/v1/submit", request, nil); err != nil {
 				t.Fatal(err)

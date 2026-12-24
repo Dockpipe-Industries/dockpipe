@@ -19,6 +19,10 @@ func serve(ctx context.Context, root string) error {
 }
 
 func serveWithReadiness(ctx context.Context, root string, ready func()) error {
+	return serveBroker(ctx, root, ready, nil)
+}
+
+func serveBroker(ctx context.Context, root string, ready func(), desktop *remoteio.DesktopForwarding) error {
 	if err := requireLocalBroker(root); err != nil {
 		return err
 	}
@@ -85,6 +89,13 @@ func serveWithReadiness(ctx context.Context, root string, ready func()) error {
 		return err
 	}
 	defer closeSecurity()
+
+	if desktop != nil {
+		if err := broker.OperatorAuthority().EnableDesktopForwarding(*desktop); err != nil {
+			return err
+		}
+	}
+
 	server := &http.Server{Handler: broker, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 	defer server.Close()
 	failures := make(chan error, 2)

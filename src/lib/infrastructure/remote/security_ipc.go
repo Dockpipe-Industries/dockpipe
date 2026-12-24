@@ -173,11 +173,13 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 	defer cancel()
 	// A closed client or extra request bytes cancel an in-progress OS dialog.
 	go func() { _, _ = reader.ReadByte(); cancel() }()
-	ctx = bindConsolePrompt(ctx, connection, peerPID)
+	if request.Action != "forward-desktop" {
+		ctx = bindConsolePrompt(ctx, connection, peerPID)
+	}
 	response := SecurityResponse{}
 	if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
 		err = errors.New("unexpected fields in remote security request")
-	} else if (request.Action == "forward") != (request.Forward != nil) {
+	} else if (request.Action == "forward" || request.Action == "forward-desktop") != (request.Forward != nil) {
 		err = errors.New("unexpected binding request")
 	} else if request.Action != "policy" && request.Policy != nil {
 		err = errors.New("unexpected security policy")
@@ -185,6 +187,8 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		switch request.Action {
 		case "forward":
 			response.Ticket, err = authority.prepareBindings(ctx, peerPID, *request.Forward)
+		case "forward-desktop":
+			err = authority.forwardFromDesktop(ctx, peerPID, *request.Forward)
 		case "revoke-forward":
 			authority.mutex.Lock()
 			authority.forwardRevision++
