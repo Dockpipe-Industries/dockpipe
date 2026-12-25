@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -45,6 +46,25 @@ class PolicyIntegrationTests(unittest.TestCase):
 
 
 class SigningTests(unittest.TestCase):
+    def test_lipo_input_precedes_architecture_list(self):
+        binary = Path("Example.app/Contents/MacOS/Example")
+        for arch, cpu in (("arm64", "arm64"), ("amd64", "x86_64")):
+            with self.subTest(arch=arch), patch.object(signing, "run") as run:
+                signing.verify_architecture(binary, arch)
+                run.assert_called_once_with("lipo", binary, "-verify_arch", cpu)
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Apple clang and lipo")
+    def test_native_lipo_accepts_matching_thin_binaries_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for arch, cpu, mismatch in (("arm64", "arm64", "amd64"), ("amd64", "x86_64", "arm64")):
+                binary = Path(directory) / f"thin {arch}"
+                subprocess.run(["xcrun", "clang", "-arch", cpu, "-x", "c", "-", "-o", binary],
+                               input=b"int main(void) { return 0; }", check=True)
+
+                signing.verify_architecture(binary, arch)
+                with self.assertRaisesRegex(SystemExit, "lipo failed"):
+                    signing.verify_architecture(binary, mismatch)
+
     def test_every_private_input_is_required_and_removed_from_environment(self):
         for missing in signing.PRIVATE_INPUTS:
             values = {name: "test" for name in signing.PRIVATE_INPUTS if name != missing}

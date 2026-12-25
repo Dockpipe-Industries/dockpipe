@@ -36,12 +36,25 @@ ends the running worker's connections; restarting requires a fresh worker lifeti
 
 The normal `dockpipe remote worker` service supervises the independent local grant
 every 500 ms. An observed disabled-to-enabled transition starts a fresh network
-lifetime. Revocation ends its active sockets through the shared worker loop. After
-a failed, locked or uncertain lifetime, the network remains unavailable until an
-observed disable-to-enable transition, an explicit permission change or an ordinary
-worker restart; unrelated worker capabilities continue. Confirmed public-trust
-changes rotate the network lifetime as described below. No TCP open is retried
-automatically.
+lifetime. Revocation ends its active sockets through the shared worker loop.
+
+When a broker dial fails before dispatch with a transient DNS or socket error
+(such as connection refused or network unreachable), the normal service closes
+the old streams and waits 1, 2, 4, 8, 16 and then 30 seconds between attempts.
+The delay stays at 30 seconds until a successful authenticated advertisement
+resets it. Shutdown cancels the wait. The service keeps the Network ownership
+lock and checks the original grant and OS session during backoff. It verifies
+the saved worker authority and paired identities before advertising a fresh
+generation. If TLS sharing is enabled, recovery requires a fresh authenticated
+trust publication. Existing proxies and streams cannot follow the new generation.
+No TCP open is replayed and there is no local fallback. Terminal runs independently.
+
+The `broker-transport` stop category alone does not establish a safe retry.
+Lock, sleep, unknown session state, changed pairing, authentication or TLS
+verification failures, HTTP errors and uncertain outcomes (including lost
+responses) stop automatic recovery. Check the cause before an observed
+disable-to-enable transition, explicit permission change or worker restart.
+Confirmed public-trust changes rotate the network lifetime as described below.
 
 If Remote Browser shows **Unavailable** while other services still work, verify
 the selected machine, its broker connection and browser permission. Check the
