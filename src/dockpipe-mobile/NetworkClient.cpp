@@ -187,7 +187,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         const bool lock = std::exchange(m_lockAfterOperation, false) && m_signedIn
             && (!m_savedNetworksKnown || currentNetworkSaved());
         if (lock) {
-            signOut();
+            endSession(true);
             return;
         }
 
@@ -211,7 +211,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
                 if (!currentNetworkSaved())
                     loadNetworkLists();
                 if (!m_savedNetworksKnown || currentNetworkSaved())
-                    signOut();
+                    endSession(true);
             }
         });
     }
@@ -516,6 +516,15 @@ bool NetworkClient::savedNetworksSupported() const
     return SavedNetworkStore::supported();
 }
 
+void NetworkClient::unlockForAlert()
+{
+    if (m_alertOrigin.isEmpty() || m_busy || m_signedIn)
+        return;
+
+    const auto origin = std::exchange(m_alertOrigin, QString{});
+    unlockSavedNetwork(origin);
+}
+
 void NetworkClient::unlockSavedNetwork(const QString &origin)
 {
     if (m_busy || m_signedIn || m_scanningPairingCode || !m_savedNetworks.contains(origin))
@@ -735,6 +744,11 @@ void NetworkClient::refresh()
 
 void NetworkClient::signOut()
 {
+    endSession(false);
+}
+
+void NetworkClient::endSession(bool background)
+{
     if (!m_signedIn || m_busy)
         return;
 
@@ -745,7 +759,12 @@ void NetworkClient::signOut()
     m_hostApprovalTestAvailable = false;
     m_hostApprovalPlatform.clear();
     m_approvalSession = 0;
-    start([origin] {
+    if (background && m_savedNetworks.contains(origin))
+        m_alertOrigin = origin;
+    else
+        m_alertOrigin.clear();
+
+    start([origin, background] {
         const auto preparation = readResult(DockpipeMobilePrepareSignOut());
         const auto generation = preparation.value(QStringLiteral("signOutGeneration")).toString().toULongLong();
         const auto identity = pendingRevocationIdentity(preparation);
@@ -758,7 +777,8 @@ void NetworkClient::signOut()
             warningSaved = settings.status() == QSettings::NoError && saveRevocationRecords(settings, records);
         }
 
-        auto view = readResult(DockpipeMobileSignOut(generation));
+        auto view = readResult(background ? DockpipeMobileLockForBackground(generation)
+                                          : DockpipeMobileSignOut(generation));
         QString message = view.value(QStringLiteral("message")).toString();
         if (message.isEmpty()) {
             if (identity.isValid())

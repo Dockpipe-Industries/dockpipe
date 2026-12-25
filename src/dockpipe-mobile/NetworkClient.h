@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE void removeUnreadableRevocation(const QString &warningId);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void signOut();
+    Q_INVOKABLE void unlockForAlert();
     Q_INVOKABLE void testFaceIdApproval();
 
 signals:
@@ -80,6 +81,8 @@ signals:
     void deviceSetupReceived(const QString &origin, const QString &node, const QString &brokerKey);
 
 private:
+    QString m_alertOrigin;
+    void endSession(bool background);
     void clearApprovalTest();
     void loadNetworkLists();
     bool canRetryRevocation(const QString &warningId, const QVariantMap &warning) const;

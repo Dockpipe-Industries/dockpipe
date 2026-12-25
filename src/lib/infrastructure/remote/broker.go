@@ -40,6 +40,7 @@ type BrokerState struct {
 }
 
 type Broker struct {
+	lockedAlerts         map[string]lockedAlertRoute
 	push                 *approvalPushConfig
 	oidc                 *NetworkOIDC
 	builtinOIDC          atomic.Pointer[BuiltinOIDC]
@@ -327,8 +328,12 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				case ScopedStatusPath:
 					return struct{}{}, nil
 				case ScopedSignOutPath:
-					if Decode(body, &struct{}{}) != nil {
+					var options SessionLock
+					if Decode(body, &options) != nil {
 						return nil, errAccessDenied
+					}
+					if options.KeepAlerts {
+						b.rememberLockedRoute(session, record)
 					}
 					delete(b.scopedSessions, session)
 					b.revokeScopedConnections()

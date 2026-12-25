@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 const ApprovalPushPath = "/v1/approval-push"
@@ -96,6 +98,70 @@ func (b *Broker) StartApprovalPush(ctx context.Context, path string) error {
 	return nil
 }
 
+// A background lock destroys the bearer session. Only delivery metadata
+// survives. No operation accepts a route as an authenticated session.
+type SessionLock struct {
+	KeepAlerts bool `json:"keep_alerts,omitempty"`
+}
+
+type lockedAlertRoute struct {
+	record     scopedSessionRecord
+	revocation string
+	until      time.Time
+}
+
+func (b *Broker) rememberLockedRoute(session string, record scopedSessionRecord) {
+	if b.push == nil || record.push.Token == "" {
+		return
+	}
+	if b.lockedAlerts == nil {
+		b.lockedAlerts = make(map[string]lockedAlertRoute)
+	}
+	for key, route := range b.lockedAlerts {
+		if !b.routeCurrent(route) {
+			delete(b.lockedAlerts, key)
+		}
+	}
+	b.lockedAlerts[record.key] = lockedAlertRoute{
+		record:     record,
+		revocation: session,
+		until:      time.Now().Add(namedSessionLifetime),
+	}
+}
+
+func (b *Broker) routeCurrent(route lockedAlertRoute) bool {
+	return time.Now().Before(route.until) && b.scopedSessionCurrent(route.record)
+}
+
+// Called under the broker lock. A locked phone can only be notified for
+// its explicit biometric pin. Opening and deciding require a new login.
+func (b *Broker) lockedHint(record scopedSessionRecord) ApprovalHint {
+	a := b.security
+	if a == nil {
+		return ApprovalHint{}
+	}
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.expireBindings()
+	if a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
+		return ApprovalHint{}
+	}
+	state := a.hostReview
+	if state == nil && a.forward != nil {
+		state = a.forward.review
+	}
+	if state == nil || state.finished || state.session != "" || state.delegated ||
+		state.review.BiometricKey == "" || state.review.Device != remoteidentity.Fingerprint(record.key) ||
+		!a.now().Before(state.review.Expires) {
+		return ApprovalHint{}
+	}
+	if host := state.review.Host; host != nil && (!b.accessEnrollment(host.Host) ||
+		record.source.Node == host.Host.Node || record.source.Fingerprint == host.Host.Fingerprint) {
+		return ApprovalHint{}
+	}
+	return ApprovalHint{Digest: state.review.Digest(), Expires: state.review.Expires}
+}
+
 // Reuse signed inbox authorization at dispatch time. Reserve one attempt
 // per session and request. Never perform provider I/O under either lock.
 func (b *Broker) nextPush() (PushRegistration, ApprovalHint, bool) {
@@ -113,6 +179,19 @@ func (b *Broker) nextPush() (PushRegistration, ApprovalHint, bool) {
 		record.lastPush = hint.Digest
 		b.scopedSessions[session] = record
 		return record.push, hint, true
+	}
+	for key, route := range b.lockedAlerts {
+		if !b.routeCurrent(route) {
+			delete(b.lockedAlerts, key)
+			continue
+		}
+		hint := b.lockedHint(route.record)
+		if hint.Digest == "" || hint.Digest == route.record.lastPush {
+			continue
+		}
+		route.record.lastPush = hint.Digest
+		b.lockedAlerts[key] = route
+		return route.record.push, hint, true
 	}
 	return PushRegistration{}, ApprovalHint{}, false
 }

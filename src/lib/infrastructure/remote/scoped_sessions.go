@@ -23,9 +23,10 @@ type ScopedSignOutRequest struct {
 }
 
 type ScopedSession struct {
-	Token     string                      `json:"token"`
-	ExpiresAt time.Time                   `json:"expires_at"`
-	User      *contract.NetworkMembership `json:"user,omitempty"`
+	AlertsEnabled bool                        `json:"alerts_enabled,omitempty"`
+	Token         string                      `json:"token"`
+	ExpiresAt     time.Time                   `json:"expires_at"`
+	User          *contract.NetworkMembership `json:"user,omitempty"`
 }
 
 func (session ScopedSession) CurrentAt(now time.Time) bool {
@@ -101,9 +102,18 @@ func (b *Broker) issueScopedSession(rule contract.AccessRule, user contract.Netw
 		session.ExpiresAt = time.Now().Add(namedSessionLifetime).UTC()
 	}
 
-	b.scopedSessions[Hash(token)] = scopedSessionRecord{
+	record := scopedSessionRecord{
 		key: rule.ClientKey, tokenHash: rule.ClientTokenHash, source: rule.Source, user: user, expiresAt: session.ExpiresAt,
 	}
+	if route, ok := b.lockedAlerts[record.key]; ok {
+		delete(b.lockedAlerts, record.key)
+		if b.routeCurrent(route) && route.record.user == user && route.record.source == record.source && route.record.tokenHash == record.tokenHash {
+			record.push = route.record.push
+			record.lastPush = route.record.lastPush
+			session.AlertsEnabled = true
+		}
+	}
+	b.scopedSessions[Hash(token)] = record
 	b.revokeScopedConnections()
 	return session, nil
 }
@@ -122,6 +132,9 @@ func (b *Broker) revokeEnrollmentSession(rule contract.AccessRule, raw []byte) (
 		return nil, errAccessDenied
 	}
 
+	if route, ok := b.lockedAlerts[rule.ClientKey]; ok && route.revocation == request.SessionHash {
+		delete(b.lockedAlerts, rule.ClientKey)
+	}
 	record, exists := b.scopedSessions[request.SessionHash]
 	if !exists {
 		return struct{}{}, nil

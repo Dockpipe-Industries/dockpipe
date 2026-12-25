@@ -1443,8 +1443,11 @@ arguments or project configuration. Match the APNs topic and environment to
 the signed app. See the [mobile build guide](../../src/dockpipe-mobile/README.md#background-approval-notifications).
 
 Enable approval notifications in the phone menu after sign-in. A signed session
-registers a device routing token in broker memory for that session. Sign-out
-invalidates the route. Provider delivery is best effort, one attempt per
+registers a device routing token in broker memory. Explicit sign-out removes
+the route. When a saved network locks in the background, the broker invalidates
+the session but can retain delivery for up to eight hours for requests pinned
+to that phone's biometric key. The phone must sign in again to read the request
+and provide fresh biometric proof to approve it. Provider delivery is best effort, one attempt per
 registration and request. The payload carries a generic alert and an opaque
 reference. A tap fetches the signed details and compares the reference.
 Denial of push permission, stale references and provider errors grant nothing.

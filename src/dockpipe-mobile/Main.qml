@@ -134,15 +134,26 @@ ApplicationWindow {
         property int registrationAttempts: 0
         property bool registered: false
 
+        property string tapped: ""
+
         function receiveAlert() {
-            if (!client.signedIn || busy || approvalDialog.visible || enrollmentDialog.visible)
+            if (client.busy || busy || approvalDialog.visible || enrollmentDialog.visible)
                 return
 
             const hint = takeAlert()
             if (/^[0-9a-f]{64}$/.test(hint)) {
+                tapped = hint
+                if (!client.signedIn)
+                    client.unlockForAlert()
+            }
+            if (!client.signedIn)
+                return
+
+            if (tapped) {
                 feedback = ""
-                opening = hint
-                request("binding-review", hint)
+                opening = tapped
+                tapped = ""
+                request("binding-review", opening)
                 return
             }
 
@@ -229,7 +240,7 @@ ApplicationWindow {
     }
 
     Timer {
-        running: approvals.alertsSupported() && client.signedIn && Qt.application.state === Qt.ApplicationActive
+        running: approvals.alertsSupported() && Qt.application.state === Qt.ApplicationActive
         interval: 1000
         repeat: true
         triggeredOnStart: true

@@ -175,3 +175,83 @@ func (f *bindingFixture) checkAlternativeDesktop(t *testing.T, phone *Client, po
 		t.Fatal("stale mobile notification")
 	}
 }
+
+func TestPinnedPhoneBackgroundWake(t *testing.T) {
+	for _, scenario := range []string{"resume", "explicit", "revoke", "expired"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := desktopBindingFixture(t)
+			phone := f.reviewClient(t)
+			b := f.broker
+			b.mutex.Lock()
+			b.push = &approvalPushConfig{APNSTopic: "org.example.fixture"}
+			rule := b.state.AccessPolicy.Rules[0]
+			b.mutex.Unlock()
+			registration := PushRegistration{Provider: "apns", Token: Hash("test")}
+			ctx := t.Context()
+			if err := phone.Call(ctx, ApprovalPushPath, registration, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := phone.Call(ctx, ScopedSignOutPath, SessionLock{KeepAlerts: scenario != "explicit"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if phone.Call(ctx, ScopedStatusPath, struct{}{}, nil) == nil {
+				t.Fatal("background bearer still valid")
+			}
+
+			a := b.security
+			req := bindingRequest{Ticket: Hash("ticket"), Job: f.job, Selection: f.selection, Scope: Hash("test-scope")}
+			a.mutex.Lock()
+			a.forward = &bindingLease{ticket: req.Ticket, pending: req.Job, deadline: a.now().Add(2 * time.Minute)}
+			a.mutex.Unlock()
+			_, err := a.startBindingReview(req, DesktopForwarding{
+				Approver:     remoteidentity.Fingerprint(rule.ClientKey),
+				BiometricKey: Hash("pinned-key"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			b.mutex.Lock()
+			switch scenario {
+			case "revoke":
+				b.state.AccessPolicy = nil
+			case "expired":
+				route := b.lockedAlerts[rule.ClientKey]
+				route.until = time.Now().Add(-time.Second)
+				b.lockedAlerts[rule.ClientKey] = route
+			}
+			b.mutex.Unlock()
+			got, hint, ok := b.nextPush()
+			if scenario != "resume" {
+				if ok {
+					t.Fatal("notification after explicit sign-out, revocation or expiry")
+				}
+				return
+			}
+			if !ok || got != registration {
+				t.Fatal("missing background notification")
+			}
+			if _, err := phone.ReadBindingReview(ctx); err == nil {
+				t.Fatal("locked session read details")
+			}
+
+			b.mutex.Lock()
+			restored, err := b.issueScopedSession(rule, contract.NetworkMembership{})
+			b.mutex.Unlock()
+			if err != nil || !restored.AlertsEnabled {
+				t.Fatal("registration not restored", err)
+			}
+			phone.Token = restored.Token
+			review, err := phone.ReadBindingReview(ctx)
+			if err != nil || review.Digest() != hint.Digest {
+				t.Fatal("stale wake reference", err)
+			}
+			if _, _, ok := b.nextPush(); ok {
+				t.Fatal("duplicate after unlock")
+			}
+			if phone.Call(ctx, BindingDecisionPath, BindingDecision{Digest: hint.Digest, Decision: "approve"}, nil) == nil {
+				t.Fatal("resumed session bypassed biometric proof")
+			}
+		})
+	}
+}

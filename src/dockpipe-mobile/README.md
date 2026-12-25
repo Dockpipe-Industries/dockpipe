@@ -328,7 +328,10 @@ policies, and the macOS and Windows authorization integrations remain open.
 Foreground review uses the signed network session on every build. For native
 alerts, see [operator configuration](../../docs/runtime/remote-nodes.md#optional-push-delivery).
 Choose **Enable approval notifications** in the signed-in phone menu. This
-registers the route for this session. Sign out to stop broker delivery.
+registers a route in broker memory. Background lock ends the session but can
+keep alerts for your enrolled biometric key for up to eight hours. Tap the
+notification and unlock the paired network to review the request. Approving
+requires a fresh biometric check. Sign out explicitly to stop delivery.
 
 - **iOS** — For a dedicated signed build, set `DOCKPIPE_APNS_ENTITLEMENTS` to
   an absolute external entitlements file with the correct `aps-environment`.

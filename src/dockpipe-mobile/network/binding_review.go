@@ -19,6 +19,7 @@ func (session *Session) RegisterApprovalPush(ctx context.Context, registration r
 	if session.expired() || session.client.Call(ctx, remote.ApprovalPushPath, registration, nil) != nil || session.expired() {
 		return errors.New("notification registration unavailable on this network")
 	}
+	session.alertsEnabled.Store(registration.Token != "")
 	return nil
 }
 

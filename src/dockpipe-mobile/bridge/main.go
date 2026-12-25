@@ -292,6 +292,15 @@ func DockpipeMobilePrepareSignOut() *C.char {
 
 //export DockpipeMobileSignOut
 func DockpipeMobileSignOut(expectedGeneration C.ulonglong) *C.char {
+	return endMobileSession(expectedGeneration, false)
+}
+
+//export DockpipeMobileLockForBackground
+func DockpipeMobileLockForBackground(expectedGeneration C.ulonglong) *C.char {
+	return endMobileSession(expectedGeneration, true)
+}
+
+func endMobileSession(expectedGeneration C.ulonglong, background bool) *C.char {
 	connection.Lock()
 	session := connection.session
 	if session == nil && expectedGeneration == 0 {
@@ -309,7 +318,12 @@ func DockpipeMobileSignOut(expectedGeneration C.ulonglong) *C.char {
 	abandonMobileSession(session)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	err := session.SignOut(ctx)
+	var err error
+	if background {
+		err = session.LockForBackground(ctx)
+	} else {
+		err = session.SignOut(ctx)
+	}
 
 	connection.Lock()
 	defer connection.Unlock()
