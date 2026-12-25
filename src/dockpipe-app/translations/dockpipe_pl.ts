@@ -138,6 +138,22 @@
         <source>Browser &amp; Monitoring</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Approvals</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Approve workflow secret access</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Host permission IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Review host permissions</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ActivityWidget</name>
@@ -17747,6 +17763,62 @@ Wysokość elementu używa logarytmicznej skali rozmiaru, ograniczonej dla czyte
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Wyszukiwanie pliku do pobrania Cockpit…</translation>
+    </message>
+</context>
+<context>
+    <name>ApprovalInbox</name>
+    <message>
+        <source>%1 (PID %2) on %3 requests %4.
+%5
+Expires %6</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Access request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Allow workflow %1 on %2 to read %3 from %4 once?
+Expires %5</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Approval requires the enrolled biometric device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Approve once</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bundle %1
+Sender scope %2
+Broker %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Decision unconfirmed. Refresh before retrying.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dismiss instructions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Request unavailable or changed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Review access</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The host must also complete PAM authentication.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>
