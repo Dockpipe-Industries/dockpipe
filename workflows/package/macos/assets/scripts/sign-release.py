@@ -129,6 +129,12 @@ def unpack_cli(archive, cli):
     cli.chmod(0o755)
 
 
+def verify_architecture(binary, arch):
+    cpu = {"amd64": "x86_64", "arm64": "arm64"}[arch]
+    # Xcode lipo treats every argument after -verify_arch as an architecture.
+    run("lipo", binary, "-verify_arch", cpu)
+
+
 def main():
     values = signing_inputs()
     version = os.environ["RELEASE_VERSION"]
@@ -154,9 +160,8 @@ def main():
         run("codesign", "--verify", "--strict", "--deep", app)
 
         # Cross-sign without executing either candidate on the credentialed host.
-        cpu = {"amd64": "x86_64", "arm64": "arm64"}[arch]
         for binary in (cli, app / "Contents/MacOS/DockPipe"):
-            run("lipo", "-verify_arch", cpu, binary)
+            verify_architecture(binary, arch)
 
         with signing_keychain(work, values) as (application, installer, key):
             env = dict(os.environ, DOCKPIPE_MAC_APP_IDENTITY=application,
