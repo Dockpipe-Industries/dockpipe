@@ -24,6 +24,10 @@ type HostApproval struct {
 
 func hostInstructions(platform, permission string) (string, bool) {
 	switch platform + "/" + permission {
+	case "linux/pam-user":
+		return "Authenticate once for the signed-in user's dockpipe-user PAM service. This decision replaces local verification for this request only. No system login or elevation.", false
+	case "linux/dockpipe-auth", "darwin/dockpipe-auth", "windows/dockpipe-auth":
+		return "Authenticate once for Dockpipe on this host instead of local verification. This does not unlock the host or grant system permissions.", false
 	case "linux/pam":
 		return "Approve one dockpipe-forward PAM check. The host must still complete its configured PAM stack.", false
 	case "linux/polkit":
@@ -53,6 +57,10 @@ func (b *Broker) EnableHostApprovals(node string, policy DesktopForwarding) erro
 	if a == nil || !contract.ValidID(node) || policy.Review != nil || policy.Local {
 		return errAccessDenied
 	}
+	if policy.TrustedPhoneAuth && (policy.AllowNetwork || policy.StepUp != nil || !policy.Enroll && policy.BiometricKey == "") {
+		return errAccessDenied
+	}
+
 	if policy.Enroll {
 		if policy.Approver != "" || policy.BiometricKey != "" {
 			return errAccessDenied
@@ -91,6 +99,10 @@ func (a *SecurityAuthority) beginHostReview(pid int, requester, permission strin
 	defer a.mutex.Unlock()
 	policy := a.desktopForward
 	instructions, local := hostInstructions(runtime.GOOS, permission)
+	if alternativeAuth(permission) && (!policy.TrustedPhoneAuth || policy.BiometricKey == "" || policy.AllowNetwork || policy.StepUp != nil) {
+		return nil, policy, errAccessDenied
+	}
+
 	if pid <= 0 || a.approvalHost.Node == "" || a.hostReview != nil || policy.Enroll || policy.Approver == "" ||
 		instructions == "" || permission == "pam" && policy.StepUp == nil ||
 		a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
@@ -146,6 +158,7 @@ func (a *SecurityAuthority) requestHostApproval(ctx context.Context, pid int, pe
 	}
 	defer func() {
 		a.mutex.Lock()
+		state.finish(false)
 		if a.hostReview == state {
 			a.hostReview = nil
 		}
@@ -171,7 +184,13 @@ func (a *SecurityAuthority) requestHostApproval(ctx context.Context, pid int, pe
 		return errAccessDenied
 	}
 
-	if permission == "pam" {
+	if alternativeAuth(permission) {
+		// This is a separate application authentication contract. Existing
+		// platform checks and mandatory step-up never enter this branch.
+		if state.delegated || state.biometric == nil || !policy.TrustedPhoneAuth {
+			return errAccessDenied
+		}
+	} else if permission == "pam" {
 		if policy.StepUp(ctx) != nil {
 			return errAccessDenied
 		}
@@ -189,7 +208,7 @@ func (a *SecurityAuthority) requestHostApproval(ctx context.Context, pid int, pe
 	}
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	if ctx.Err() != nil || a.hostReview != state || a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
+	if ctx.Err() != nil || !a.now().Before(state.review.Expires) || a.hostReview != state || a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
 		return errAccessDenied
 	}
 	return nil

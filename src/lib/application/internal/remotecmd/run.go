@@ -39,7 +39,9 @@ const usage = `dockpipe remote <command> [options]
           [--forward-project <absolute-directory> --forward-scope <sender-scope>]
           [--forward-local] [--forward-enroll | --forward-approver network | --forward-approver <scoped-client-fingerprint> [--forward-biometric <key-fingerprint>]] [--forward-pam] [--allow-network-approvals]
   forward-identity                               Show the scoped client fingerprint
-  serve --approval-host <registered-node> (--forward-enroll | --forward-approver network) [--forward-pam]
+  serve --approval-host <registered-node> (--forward-enroll | --forward-approver network | --forward-approver <device> --forward-biometric <key>)
+          [--forward-pam | --trusted-phone-auth]
+  review-local                                   Decide one pending alternative authentication request locally
   request-approval --permission <operation>      Request a local host check through the foreground broker
   approval-inbox                                 Check for a pending decision without opening it
   forward-review                                 Inspect a pending workflow decision from the enrolled device
@@ -237,6 +239,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	forwardBiometric := flags.String("forward-biometric", "", "require the enrolled per-use biometric signing key fingerprint")
 	pushConfig := flags.String("approval-push", "", "absolute path to private provider configuration")
 	allowNetwork := flags.Bool("allow-network-approvals", false, "also allow explicitly granted network clients alongside QR enrollment")
+	trustedPhone := flags.Bool("trusted-phone-auth", false, "allow pinned biometric or local OS verification for dedicated application authentication requests")
 	approvalHost := flags.String("approval-host", "", "registered host for local permission checks")
 	permission := flags.String("permission", "", "host permission operation")
 	forwardApprover := flags.String("forward-approver", "", "require a signed decision from a scoped client fingerprint or network approval delegates")
@@ -378,6 +381,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if (command == "request-approval") != (*permission != "") {
 		return errors.New("request-approval requires --permission")
+	}
+	if *trustedPhone && (*approvalHost == "" || *requireForwardPAM || *allowNetwork || !*forwardEnroll && !biometricRequested) {
+		return errors.New("--trusted-phone-auth requires --approval-host and --forward-enroll or both pins, without network delegation or --forward-pam")
 	}
 	if *approvalHost != "" {
 		if command != "serve" || !contract.ValidID(*approvalHost) || *forwardProject != "" || *forwardScope != "" ||
@@ -545,12 +551,28 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("remote worker-service requires an explicit absolute worker state directory")
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Local authentication uses the account's canonical IPC endpoint and
+	// needs no project or state directory. PAM may provide no HOME.
+	switch command {
+	case "review-local":
+		return reviewLocal(ctx)
+	case "request-approval":
+		if *permission == "pam-user" {
+			if err := validateUserPAM(); err != nil {
+				return err
+			}
+		}
+		_, err := remoteio.CallSecurity(ctx, remoteio.SecurityRequest{Action: "host-approval", Permission: *permission})
+		return err
+	}
+
 	root, err := stateRoot(*state)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	ctx = context.WithValue(ctx, hardwareInteractionModeKey{}, *interaction)
 	ctx = context.WithValue(ctx, remoteAuthenticationKey{}, *authentication == "auto")
 	// Setup hands the terminal to dependency installers and provider authentication.
@@ -561,9 +583,6 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
 		switch command {
-		case "request-approval":
-			_, err := remoteio.CallSecurity(ctx, remoteio.SecurityRequest{Action: "host-approval", Permission: *permission})
-			return err
 		case "approval-inbox", "forward-identity", "forward-review", "forward-approve", "forward-deny":
 			return bindingReviewCommand(ctx, root, command, *reviewDigest)
 		case "guest-status":
@@ -667,6 +686,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 					}
 				}
 
+				policy.TrustedPhoneAuth = *trustedPhone
 				policy.Local = *forwardLocal
 				policy.PushConfig = *pushConfig
 				policy.AllowNetwork = *allowNetwork

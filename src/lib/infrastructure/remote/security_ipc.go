@@ -33,6 +33,7 @@ type SecurityRequest struct {
 }
 
 type SecurityResponse struct {
+	Review    *BindingReview  `json:"review,omitempty"`
 	Ticket    string          `json:"ticket,omitempty"`
 	ErrorCode string          `json:"error_code,omitempty"`
 	Status    *SecurityStatus `json:"status,omitempty"`
@@ -188,9 +189,10 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		ctx = bindConsolePrompt(ctx, connection, peerPID)
 	}
 	response := SecurityResponse{}
+	localDecision := request.Action == "local-approve" || request.Action == "local-deny"
 	if (request.Action == "host-approval") != (request.Permission != "") {
 		err = errAccessDenied
-	} else if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
+	} else if request.Action != "sign" && (request.Audience != "" || request.Path != "" || localDecision != (request.Digest != "")) {
 		err = errors.New("unexpected fields in remote security request")
 	} else if (request.Action == "forward" || request.Action == "forward-desktop") != (request.Forward != nil) {
 		err = errors.New("unexpected binding request")
@@ -198,6 +200,10 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		err = errors.New("unexpected security policy")
 	} else {
 		switch request.Action {
+		case "local-review":
+			response.Review, err = authority.pendingLocalReview()
+		case "local-approve", "local-deny":
+			err = authority.decideLocalReview(ctx, peerPID, request.Digest, request.Action == "local-approve")
 		case "host-approval":
 			err = authority.requestHostApproval(ctx, peerPID, request.Permission)
 		case "forward":

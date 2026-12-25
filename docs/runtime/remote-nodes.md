@@ -1420,6 +1420,72 @@ or report success. The requesting application must check the actual OS state.
 Only explicit Dockpipe requests are routed. There is no global monitoring of
 other applications' PAM calls or system prompts.
 
+#### Phone or local authentication for Dockpipe
+
+To offer the two methods for a dedicated application request, start an
+unlocked foreground broker with an enrolled host and a trusted phone.
+
+```bash
+dockpipe remote serve --approval-host "$LOCAL_NODE" --forward-enroll \
+  --trusted-phone-auth --approval-push "$PRIVATE_PUSH_CONFIG"
+```
+
+Enroll once and compare the codes. For an already pinned phone supply
+`--forward-approver` and `--forward-biometric` together in place of
+`--forward-enroll`. Push delivery is optional. Keep the host session unlocked.
+The option is incompatible with network delegation and mandatory
+`--forward-pam`. It leaves existing host checks, workflow binding policy,
+broker unlock and provider authentication unchanged.
+
+On Linux, Windows or macOS a same-user client can run
+`dockpipe remote request-approval --permission dockpipe-auth`. This asks
+for one Dockpipe application authentication. Review the client process,
+PID, host and operation on the phone. Approve with a fresh biometric check
+or deny. Alternatively, run `dockpipe remote review-local` on the requesting
+machine while the request is pending. Check the details and enter `approve`
+to use the existing OS prompt (polkit, Windows Hello or macOS authentication),
+or `deny` to close the request. The first valid decision wins. Leaving the
+local review without a decision keeps the phone option available until the
+90-second deadline. A stale decision cannot authorize another request.
+
+The requesting process receives only its own result. This grants no OS rights,
+issues no reusable ticket and does not intercept login, sudo, UAC or privacy
+dialogs. Keep the host's own access checks for those operations.
+
+##### Isolated Linux PAM service
+
+A nonprivileged same-account application can use the dedicated
+`dockpipe-user` service through Linux-PAM's `pam_start_confdir`. The test
+builds the following private service with an absolute, trusted CLI path.
+
+```text
+auth required pam_exec.so quiet /absolute/path/to/dockpipe remote request-approval --permission pam-user
+account required pam_localuser.so
+```
+
+The application controls the service directory, executable and clean PAM
+environment. The helper receives no password. It rejects root, mismatched
+accounts, remote hosts and other services. PAM environment fields are
+context only. The broker independently verifies the enrolled phone's
+signature or local OS authentication. The application must also call
+`pam_acct_mgmt` and enforce all required factors. The same-user broker
+is not a trust boundary for system login or privilege escalation. Do not
+add this example to system, login or sudo stacks.
+
+With Linux-PAM development headers installed, run the private integration
+test from the repository root as an ordinary user.
+
+```bash
+scratch=$(mktemp -d)
+cc src/dockpipe-mobile/testnet/pamprobe/main.c -lpam -o "$scratch/probe"
+DOCKPIPE_TEST_USER_PAM_PROBE="$scratch/probe" \
+  go test -count=1 ./src/lib/infrastructure/remote -run '^TestTrustedUserPAM$'
+```
+
+This uses an isolated broker and synthetic signing key. It checks both
+approval paths, a phone denial and a mandatory account denial without
+writing system PAM configuration.
+
 #### Optional push delivery
 
 Add `--approval-push /absolute/private/providers.json` to an approval-enabled

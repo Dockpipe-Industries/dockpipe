@@ -7,7 +7,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"os"
 	"os/exec"
@@ -27,48 +26,8 @@ func (f *bindingFixture) reviewClient(t *testing.T) *Client {
 }
 
 func (f *bindingFixture) namedReviewClient(t *testing.T, node string) *Client {
-	t.Helper()
-	device := remoteidentityMustNew(t)
-	client := remoteidentityMustNew(t)
-	token, err := Secret()
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := contract.ConnectionMember{Node: node, Fingerprint: remoteidentity.Fingerprint(device.PublicKey)}
-	rule := contract.AccessRule{
-		ClientKey: client.PublicKey, ClientTokenHash: Hash(token), Source: source,
-		Destination: contract.ConnectionMember{Node: f.job.Node, Fingerprint: f.job.Target.Fingerprint},
-		Grants:      []contract.AccessGrant{{Feature: "terminal.restricted", Scope: "limit", Roots: []string{"project"}}},
-	}
-	policy := contract.AccessPolicy{Name: "fixture", Rules: []contract.AccessRule{rule}}
-	if err := policy.Validate(); err != nil {
-		t.Fatal(err)
-	}
-
-	f.broker.mutex.Lock()
-	f.broker.state.Nodes[source.Node] = Enrollment{TokenHash: Hash("fixture"), MachineKey: device.PublicKey}
-	if f.broker.state.AccessPolicy == nil {
-		f.broker.state.AccessPolicy = &policy
-	} else {
-		f.broker.state.AccessPolicy.Rules = append(f.broker.state.AccessPolicy.Rules, rule)
-	}
-	f.broker.mutex.Unlock()
-
-	reviewer, err := NewWorkerClient(contract.WorkerConfig{
-		Endpoint: f.config.Endpoint, Token: token, MachineKey: client.PublicKey,
-		MachinePrivateKey: client.PrivateKey, BrokerKey: f.config.BrokerKey,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(reviewer.HTTP.CloseIdleConnections)
-
-	var session ScopedSession
-	if err := reviewer.Call(t.Context(), ScopedSignInPath, struct{}{}, &session); err != nil {
-		t.Fatal(err)
-	}
-	reviewer.Token = session.Token
-	return reviewer
+	host := contract.ConnectionMember{Node: f.job.Node, Fingerprint: f.job.Target.Fingerprint}
+	return scopedReviewClient(t, f.broker, f.config.Endpoint, host, node)
 }
 
 func TestBindingDeviceReview(t *testing.T) {
@@ -268,22 +227,4 @@ func isolatedBindingPAM(ctx context.Context, probe string, deny bool) error {
 		return err
 	}
 	return exec.CommandContext(ctx, probe, directory).Run()
-}
-
-func signFixtureReview(t *testing.T, key *ecdsa.PrivateKey, review BindingReview) *BindingProof {
-	t.Helper()
-	payload, err := review.BindingSigningBytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := sha256.Sum256(payload)
-	signature, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	publicKey, err := key.PublicKey.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &BindingProof{PublicKey: publicKey, Signature: signature}
 }

@@ -8,6 +8,8 @@ on:
       - src/dockpipe-mobile/**
       - src/lib/domain/remote/mobile_approval.go
       - src/lib/infrastructure/remote/binding_*.go
+      - src/lib/infrastructure/remote/host_approval.go
+      - src/lib/infrastructure/remote/trusted_*.go
 
 permissions:
   contents: read
@@ -28,6 +30,8 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Verify macOS host and paired authentication decisions
+        run: go test -count=1 ./src/lib/infrastructure/remote -run '^TestTrusted(PlatformAuth|HostAuth|AuthPolicy)$'
       - name: Prepare Qt host tools and iOS kit
         run: |
           python3 -m venv "$RUNNER_TEMP/aqt"

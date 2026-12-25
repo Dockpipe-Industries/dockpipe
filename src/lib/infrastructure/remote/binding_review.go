@@ -50,15 +50,16 @@ type BindingDecision struct {
 // Lives with the one-use lease. Only a signed, currently enrolled session
 // can read the challenge or decide it. Neither operation extends its expiry.
 type bindingReviewState struct {
-	biometric    *contract.PendingMobileApproval
-	review       BindingReview
-	session      string
-	readers      map[string]bool
-	delegated    bool
-	allowNetwork bool
-	approved     bool
-	finished     bool
-	done         chan struct{}
+	biometric          *contract.PendingMobileApproval
+	review             BindingReview
+	session            string
+	readers            map[string]bool
+	delegated          bool
+	allowNetwork       bool
+	localAuthenticated bool
+	approved           bool
+	finished           bool
+	done               chan struct{}
 }
 
 func (state *bindingReviewState) finish(approved bool) {
@@ -237,6 +238,11 @@ func (b *Broker) bindingDecision(session, key, path string, raw []byte) (any, er
 func (b *Broker) bindingReviewerCurrent(state *bindingReviewState) bool {
 	if state == nil {
 		return true
+	}
+
+	if state.localAuthenticated {
+		host := state.review.Host
+		return state.approved && host != nil && alternativeAuth(host.Permission) && b.accessEnrollment(host.Host)
 	}
 
 	record, ok := b.scopedSessions[state.session]
