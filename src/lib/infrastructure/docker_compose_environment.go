@@ -14,10 +14,11 @@ import (
 )
 
 // Never request command lines, environment variables or arbitrary labels.
-const composeInventoryFormat = `{"id":{{json .ID}},"state":{{json .State}},"health":{{json .HealthStatus}},"service":{{json (.Label "com.docker.compose.service")}},"project":{{json (.Label "com.docker.compose.project")}},"files":{{json (.Label "com.docker.compose.project.config_files")}},"oneoff":{{json (.Label "com.docker.compose.oneoff")}},"owner":{{json (.Label "com.dockpipe.environment.instance")}}}`
+const composeInventoryFormat = `{"id":{{json .ID}},"state":{{json .State}},"status":{{json .Status}},"service":{{json (.Label "com.docker.compose.service")}},"project":{{json (.Label "com.docker.compose.project")}},"files":{{json (.Label "com.docker.compose.project.config_files")}},"oneoff":{{json (.Label "com.docker.compose.oneoff")}},"owner":{{json (.Label "com.dockpipe.environment.instance")}}}`
 
 type composeRow struct {
 	managedenvironment.ComposeService
+	Status  string
 	Project string
 	Files   string
 	OneOff  string
@@ -62,6 +63,7 @@ func composeServices(project managedenvironment.ComposeProject, output []byte) (
 	return validateComposeRows(project, rows)
 }
 
+const composeOneOffLabel = "com.docker.compose.oneoff"
 const composeFilesDigest = "com.dockpipe.compose.files-sha256"
 
 func composeFileIdentity(files string) string {
@@ -89,6 +91,9 @@ func PairedComposeServices(project managedenvironment.ComposeProject, snapshot t
 		if item.Labels["com.docker.compose.project"] != project.Project {
 			continue
 		}
+		if item.Labels[composeOneOffLabel] == "true" {
+			continue
+		}
 		if item.Labels[composeFilesDigest] != composeFileIdentity(files) {
 			return nil, errors.New("unverified worker project")
 		}
@@ -98,15 +103,13 @@ func PairedComposeServices(project managedenvironment.ComposeProject, snapshot t
 			ID:      container.ID,
 			State:   container.State,
 		}
-		switch {
-		case strings.HasSuffix(container.Status, "(healthy)"):
-			service.Health = "healthy"
-		case strings.HasSuffix(container.Status, "(unhealthy)"):
-			service.Health = "unhealthy"
-		case strings.HasSuffix(container.Status, "(health: starting)"):
-			service.Health = "starting"
-		}
-		rows = append(rows, composeRow{ComposeService: service, Project: project.Project, Files: files, OneOff: "false"})
+		rows = append(rows, composeRow{
+			ComposeService: service,
+			Status:         container.Status,
+			Project:        project.Project,
+			Files:          files,
+			OneOff:         "false",
+		})
 	}
 	return validateComposeRows(project, rows)
 }
@@ -128,11 +131,18 @@ func validateComposeRows(project managedenvironment.ComposeProject, rows []compo
 		default:
 			return nil, errors.New("unknown compose service state")
 		}
-		switch row.Health {
-		case "", "none", "healthy", "unhealthy", "starting":
+
+		switch {
+		case strings.HasSuffix(row.Status, "(healthy)"):
+			row.Health = "healthy"
+		case strings.HasSuffix(row.Status, "(unhealthy)"):
+			row.Health = "unhealthy"
+		case strings.HasSuffix(row.Status, "(health: starting)"):
+			row.Health = "starting"
 		default:
-			return nil, errors.New("unknown compose service health")
+			row.Health = ""
 		}
+
 		services = append(services, row.ComposeService)
 	}
 	return services, nil

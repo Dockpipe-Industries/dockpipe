@@ -178,8 +178,12 @@ func collectDockerInventory(ctx context.Context, query func(context.Context, ...
 			}
 		}
 		// Keep host paths and private environment identity on the worker.
-		if allowed["com.docker.compose.project"] != "" && labels["owner"] == "" && strings.EqualFold(labels["oneoff"], "false") && labels["files"] != "" {
-			allowed[composeFilesDigest] = composeFileIdentity(labels["files"])
+		if allowed["com.docker.compose.project"] != "" {
+			if strings.EqualFold(labels["oneoff"], "true") {
+				allowed[composeOneOffLabel] = "true"
+			} else if strings.EqualFold(labels["oneoff"], "false") && labels["owner"] == "" && labels["files"] != "" {
+				allowed[composeFilesDigest] = composeFileIdentity(labels["files"])
+			}
 		}
 		result.Topology[index].Labels = allowed
 	}
