@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -76,6 +77,7 @@ func (err *UnconfirmedRevocationError) Error() string { return err.cause.Error()
 func (err *UnconfirmedRevocationError) Unwrap() error { return err.cause }
 
 type Session struct {
+	alertsEnabled         atomic.Bool
 	client                *remote.Client
 	origin                string
 	enrollmentFingerprint string
@@ -355,6 +357,7 @@ func signInWithPolicy(ctx context.Context, origin string, data []byte,
 		client: client, origin: invitation.Endpoint, enrollmentFingerprint: fingerprintEnrollment(data),
 		expiresAt: issued.ExpiresAt, hostApprovalPlatform: platform,
 	}
+	session.alertsEnabled.Store(issued.AlertsEnabled)
 	environments, err := session.Environments(ctx)
 	if err != nil {
 		defer client.HTTP.CloseIdleConnections()
@@ -488,9 +491,17 @@ func (session *Session) ClearHostedReviewConnection() {
 }
 
 func (session *Session) SignOut(ctx context.Context) error {
+	return session.endSession(ctx, false)
+}
+
+func (session *Session) LockForBackground(ctx context.Context) error {
+	return session.endSession(ctx, session.alertsEnabled.Load())
+}
+
+func (session *Session) endSession(ctx context.Context, keepAlerts bool) error {
 	session.ClearHostedReviewConnection()
 	defer session.client.HTTP.CloseIdleConnections()
-	if err := session.client.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
+	if err := session.client.Call(ctx, remote.ScopedSignOutPath, remote.SessionLock{KeepAlerts: keepAlerts}, nil); err != nil {
 		identity := session.RevocationIdentity()
 		return &UnconfirmedRevocationError{
 			Origin:                identity.Origin,

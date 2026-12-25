@@ -1,3 +1,4 @@
+#include "ApprovalAlerts.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 
@@ -50,11 +51,18 @@ void matchAndroidSystemBars(const QColor &background)
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
+#ifdef DOCKPIPE_APPROVAL_ALERTS
+    ApprovalAlerts::initialize();
+#endif
     QCoreApplication::setApplicationName(QStringLiteral("Dockpipe"));
     QCoreApplication::setApplicationVersion(QStringLiteral(DOCKPIPE_MOBILE_BUILD_LABEL));
     QCoreApplication::setOrganizationName(QStringLiteral("Dockpipe"));
     QQmlApplicationEngine engine;
+#ifdef DOCKPIPE_BIOMETRIC_CHECK
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Dockpipe/Mobile/BindingCheck.qml")));
+#else
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Dockpipe/Mobile/Main.qml")));
+#endif
     if (engine.rootObjects().isEmpty())
         return 1;
 

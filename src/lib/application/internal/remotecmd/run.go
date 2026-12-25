@@ -16,6 +16,7 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/domain/secretenv"
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/osauth"
 	"dockpipe/src/lib/infrastructure/process"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
@@ -35,6 +36,16 @@ const usage = `dockpipe remote <command> [options]
   info [--services]                              Show configuration and optionally inspect local services
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
+          [--forward-project <absolute-directory> --forward-scope <sender-scope>]
+          [--forward-local] [--forward-enroll | --forward-approver network | --forward-approver <scoped-client-fingerprint> [--forward-biometric <key-fingerprint>]] [--forward-pam] [--allow-network-approvals]
+  forward-identity                               Show the scoped client fingerprint
+  serve --approval-host <registered-node> (--forward-enroll | --forward-approver network | --forward-approver <device> --forward-biometric <key>)
+          [--forward-pam | --trusted-phone-auth [--host-prompt both|on-demand]]
+  review-local                                   Decide one pending alternative authentication request locally
+  request-approval --permission <operation>      Request a local host check through the foreground broker
+  approval-inbox                                 Check for a pending decision without opening it
+  forward-review                                 Inspect a pending workflow decision from the enrolled device
+  forward-approve | forward-deny --review-digest <digest>
   backup --output <new-file> [--state <directory>]  Export encrypted local broker state while stopped
   backup-restore --input <file> --destination <new-directory>
                                                  Restore local broker state to a new directory
@@ -62,6 +73,7 @@ const usage = `dockpipe remote <command> [options]
   pair    --invite <file> --allow-delivery        Trust this broker to send workflows
           [--profiles <json-file>]                Or approve installed profiles
   worker [--allow-binding-grant <sha256> ...]     Run the outbound worker with optional process-local binding grants
+          [--local-bindings-for <desktop-uid-or-sid>]  Dedicated loopback workflow worker
   job-log --id <job>                             Read the bounded live workflow log preview
   monitoring --system --docker                    Opt in locally on a paired worker
              --disable                           Stop sharing machine snapshots
@@ -107,7 +119,7 @@ const usage = `dockpipe remote <command> [options]
           --dry-run --expected-fingerprint <sha256> [--expected-generation <sha256>]
                                                  Preview worker binding grant and, with generation, sender scope
           --expected-fingerprint <sha256> --expected-generation <sha256>
-          --approve-forward <sender-scope> [--lease <duration>] | --reuse-forward
+          --approve-forward <sender-scope> [--lease <duration>] | --reuse-forward | --broker-forward <sender-scope>
                                                  Authorize this forwarding scope or use an approved local lease
   revoke-forward                                 Revoke all forwarding leases in the local broker
   submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
@@ -221,7 +233,23 @@ func Run(args []string, checkDependencies func(string) error) error {
 	expectedGeneration := flags.String("expected-generation", "", "require the captured worker generation for remote delivery")
 	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for remote delivery")
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
+	localOwner := flags.String("local-bindings-for", "", "dedicated loopback worker for the desktop operator UID or SID")
+	forwardLocal := flags.Bool("forward-local", false, "require a dedicated local worker under another OS account")
+	forwardEnroll := flags.Bool("forward-enroll", false, "confirm a paired biometric approver on this foreground terminal")
+	forwardBiometric := flags.String("forward-biometric", "", "require the enrolled per-use biometric signing key fingerprint")
+	pushConfig := flags.String("approval-push", "", "absolute path to private provider configuration")
+	allowNetwork := flags.Bool("allow-network-approvals", false, "also allow explicitly granted network clients alongside QR enrollment")
+	hostPrompt := flags.String("host-prompt", "", "native prompt for trusted phone authentication on this host: both (default) or on-demand")
+	trustedPhone := flags.Bool("trusted-phone-auth", false, "allow pinned biometric or local OS verification for dedicated application authentication requests")
+	approvalHost := flags.String("approval-host", "", "registered host for local permission checks")
+	permission := flags.String("permission", "", "host permission operation")
+	forwardApprover := flags.String("forward-approver", "", "require a signed decision from a scoped client fingerprint or network approval delegates")
+	requireForwardPAM := flags.Bool("forward-pam", false, "also require the Linux dockpipe-forward PAM service")
+	reviewDigest := flags.String("review-digest", "", "exact reviewed device decision digest")
+	forwardProject := flags.String("forward-project", "", "trusted desktop project directory for one reviewed workflow")
+	forwardScope := flags.String("forward-scope", "", "reviewed sender scope for desktop resolution")
 	var forwarding forwardingOptions
+	flags.StringVar(&forwarding.brokerScope, "broker-forward", "", "request one desktop resolution of a reviewed workflow scope")
 	flags.StringVar(&forwarding.approval, "approve-forward", "", "approve the reviewed sender scope for this forwarding operation")
 	flags.DurationVar(&forwarding.lease, "lease", 0, "allow forwarding scope reuse for a fixed duration of 1s to 1h")
 	flags.BoolVar(&forwarding.reuse, "reuse-forward", false, "require an existing approved local lease for this forwarding scope")
@@ -297,7 +325,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("--auth must be auto or never")
 	}
 
-	var terminalRequested, approvalRequested bool
+	var biometricRequested, enrollmentRequested bool
+	var approverRequested, decisionRequested, localOwnerRequested bool
+	var terminalRequested, approvalRequested, desktopRequested, brokerRequested bool
 	securityChanges := map[string]bool{}
 	flags.Visit(func(flag *flag.Flag) {
 		switch flag.Name {
@@ -305,12 +335,72 @@ func Run(args []string, checkDependencies func(string) error) error {
 			securityChanges[flag.Name] = true
 		case "terminal-command":
 			terminalRequested = true
+		case "local-bindings-for":
+			localOwnerRequested = true
+		case "review-digest":
+			decisionRequested = true
+		case "forward-biometric":
+			biometricRequested = true
+			approverRequested = true
+			desktopRequested = true
+		case "forward-enroll":
+			enrollmentRequested = true
+			desktopRequested = true
+		case "forward-approver", "forward-pam":
+			approverRequested = true
+			desktopRequested = true
+		case "forward-project", "forward-scope", "forward-local":
+			desktopRequested = true
+		case "broker-forward":
+			brokerRequested = true
 		case "approve-forward":
 			approvalRequested = true
 		case "lease":
 			forwarding.leaseRequested = true
 		}
 	})
+	if (command == "forward-approve" || command == "forward-deny") != decisionRequested || decisionRequested && !validForwardingDigest(*reviewDigest) {
+		return errors.New("forward-approve and forward-deny require --review-digest")
+	}
+	if biometricRequested && !validForwardingDigest(*forwardBiometric) {
+		return errors.New("--forward-biometric requires a pinned device key fingerprint")
+	}
+	if enrollmentRequested && (!*forwardEnroll || *forwardApprover != "" || biometricRequested) {
+		return errors.New("--forward-enroll requires interactive enrollment without existing pins")
+	}
+	if *pushConfig != "" && (command != "serve" || !filepath.IsAbs(*pushConfig) || !*forwardEnroll && *forwardApprover == "") {
+		return errors.New("--approval-push requires foreground serve with an approver and an absolute configuration path")
+	}
+	if *allowNetwork && !*forwardEnroll {
+		return errors.New("--allow-network-approvals requires --forward-enroll")
+	}
+	if *forwardApprover == "network" && biometricRequested {
+		return errors.New("network delegation cannot replace a pinned biometric approver")
+	}
+	if approverRequested && !*forwardEnroll && *forwardApprover != "network" && !validForwardingDigest(*forwardApprover) {
+		return errors.New("--forward-approver requires the enrolled scoped client fingerprint")
+	}
+	if (command == "request-approval") != (*permission != "") {
+		return errors.New("request-approval requires --permission")
+	}
+	if *hostPrompt != "" && (!*trustedPhone || *hostPrompt != "both" && *hostPrompt != "on-demand") {
+		return errors.New("--host-prompt requires --trusted-phone-auth and either both or on-demand")
+	}
+	if *trustedPhone && (*approvalHost == "" || *requireForwardPAM || *allowNetwork || !*forwardEnroll && !biometricRequested) {
+		return errors.New("--trusted-phone-auth requires --approval-host and --forward-enroll or both pins, without network delegation or --forward-pam")
+	}
+	if *approvalHost != "" {
+		if command != "serve" || !contract.ValidID(*approvalHost) || *forwardProject != "" || *forwardScope != "" ||
+			*forwardLocal || !*forwardEnroll && *forwardApprover == "" {
+			return errors.New("--approval-host requires a standalone foreground serve with an approval policy")
+		}
+	} else if desktopRequested && (command != "serve" || !filepath.IsAbs(*forwardProject) || !validForwardingDigest(*forwardScope) || forwardingDisabled(false)) {
+		return errors.New("desktop forwarding requires remote serve with --forward-project (absolute), --forward-scope (sender_scope) and enabled vault injection")
+	}
+	if brokerRequested && (*workflow == "" || forwarding.brokerScope == "") {
+		return errors.New("--broker-forward requires --workflow-file and a reviewed sender_scope")
+	}
+
 	if approvalRequested && forwarding.approval == "" {
 		return errors.New("--approve-forward requires the reviewed sender_scope digest")
 	}
@@ -338,6 +428,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if len(terminalArgv) != 0 && forwarding.selection == nil {
 		return errors.New("--terminal-command requires --secret-environment and at least one --forward-binding")
+	}
+	if localOwnerRequested && (*localOwner == "" || command != "worker" || len(workerGrants) == 0) {
+		return errors.New("--local-bindings-for requires worker with --allow-binding-grant")
 	}
 	if len(workerGrants) != 0 {
 		if command != "worker" {
@@ -462,12 +555,28 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("remote worker-service requires an explicit absolute worker state directory")
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Local authentication uses the account's canonical IPC endpoint and
+	// needs no project or state directory. PAM may provide no HOME.
+	switch command {
+	case "review-local":
+		return reviewLocal(ctx)
+	case "request-approval":
+		if *permission == "pam-user" {
+			if err := validateUserPAM(); err != nil {
+				return err
+			}
+		}
+		_, err := remoteio.CallSecurity(ctx, remoteio.SecurityRequest{Action: "host-approval", Permission: *permission})
+		return err
+	}
+
 	root, err := stateRoot(*state)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	ctx = context.WithValue(ctx, hardwareInteractionModeKey{}, *interaction)
 	ctx = context.WithValue(ctx, remoteAuthenticationKey{}, *authentication == "auto")
 	// Setup hands the terminal to dependency installers and provider authentication.
@@ -478,6 +587,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
 		switch command {
+		case "approval-inbox", "forward-identity", "forward-review", "forward-approve", "forward-deny":
+			return bindingReviewCommand(ctx, root, command, *reviewDigest)
 		case "guest-status":
 			return guestStatus(ctx, root, *node)
 		case "guest-grant", "guest-grant-revoke", "guest-prepare", "guest-enroll", "guest-release":
@@ -569,6 +680,33 @@ func Run(args []string, checkDependencies func(string) error) error {
 		case "setup":
 			return setup(ctx, root, *listen, *resolver, *hostname, *workdir, checkDependencies)
 		case "serve":
+			if desktopRequested {
+				policy := remoteio.DesktopForwarding{ApprovalHost: *approvalHost}
+				var err error
+				if *approvalHost == "" {
+					policy, err = desktopForwardingPolicy(*forwardProject, *forwardScope)
+					if err != nil {
+						return err
+					}
+				}
+
+				policy.TrustedPhoneAuth = *trustedPhone
+				policy.LocalPromptOnDemand = *hostPrompt == "on-demand"
+				policy.Local = *forwardLocal
+				policy.PushConfig = *pushConfig
+				policy.AllowNetwork = *allowNetwork
+				policy.Enroll = *forwardEnroll
+				policy.Approver = *forwardApprover
+				policy.BiometricKey = *forwardBiometric
+				if *requireForwardPAM {
+					policy.StepUp, err = osauth.ForwardingPAM()
+					if err != nil {
+						return err
+					}
+				}
+				return serveBroker(ctx, root, func() {}, &policy)
+			}
+
 			return serve(ctx, root)
 		case "pairing-open", "pairing-close", "pairings", "approve", "deny":
 			if *pairingGrants != "" {
@@ -599,6 +737,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 			executable, err := process.Executable()
 			if err != nil {
 				return err
+			}
+			if localOwnerRequested {
+				config.LocalBindingOwner = *localOwner
+				return remoteio.RunWorkflowWorker(ctx, root, executable, config)
 			}
 			return remoteio.RunWorker(ctx, root, executable, config)
 		case "broker-boot":

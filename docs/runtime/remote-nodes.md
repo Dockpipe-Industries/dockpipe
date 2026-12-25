@@ -1184,6 +1184,356 @@ that understands forwarding for this state directory. Do not delete the field or
 restore an older snapshot, as either can lose execution history or authorization
 constraints. Use a separate broker state directory for an isolated trial.
 
+#### Desktop broker resolution for a paired workflow
+
+Use this opt-in when a restricted submitter can reach the same user's local
+security socket and broker but cannot use the desktop provider. Keep Linux
+`NoNewPrivs` and the provider's normal authentication settings intact.
+Only a trusted operator should start the broker and choose its project and
+scope. The broker must run in a session with its own working OS authentication
+agent and provider access. Login hooks that require a terminal still need one.
+
+1. Complete steps 1 and 2 above. On the trusted desktop, run the step 3 preview
+   from the trusted project with the verified live target. Review the workflow,
+   included files, worker, selected names, resolver installation and references.
+   Save the exact `sender_scope` and skip the ordinary submission.
+2. When starting the foreground broker for that same state, pin one absolute
+   project directory and the reviewed scope. Only one local broker can own the
+   security socket. These settings last for this process only.
+
+   ```bash
+   dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE"
+   ```
+
+3. Verify the worker generation is still current and unlock the local operator.
+   From the restricted client, use the same workflow array with the exact
+   captured files, fingerprint and generation. The client needs the digest and
+   selection, but can submit from a copy without the project provider config.
+
+   ```bash
+   dockpipe "${job[@]}" --id demo2 --broker-forward "$SENDER_SCOPE"
+   ```
+
+The broker verifies the project and sender scope before requesting fresh OS
+approval. It resolves the selected named bindings using its own provider session,
+including any provider challenge, and rechecks the scope and live worker before
+handoff. The local request carries no provider paths, parameters or references.
+The caller receives no binding values, approval ticket or provider diagnostics.
+The encoded binding payload must fit 8192 bytes. Only the assigned worker can
+claim it once. This mode does not accept terminal commands, leases, reuse or
+`--approve-forward`. A denied request never falls back to client resolution.
+Changes to the workflow, provider source, references or live target require
+another review. Rotating a value behind an unchanged reference does not.
+
+Keep the broker's project, resolver files, dependencies and launch environment
+outside the submitter's write access. Review what the worker can read and send.
+A workflow that discloses values or a process with unrestricted same-account
+access can defeat isolation. The submission channel requires the existing
+same-user transport and peer checks. The following two controls are independent
+and can be combined on the same foreground broker.
+
+#### Local workflows under a separate account
+
+Use a dedicated local worker on Linux, macOS or Windows. The restricted
+submitter must have no rights to inspect the worker's processes, change its
+files, replace the broker's trusted resolver or administer the worker account.
+Use a separate non-administrator account with private worker storage. If these
+conditions cannot be met, use a trusted separate machine.
+
+1. Pair the dedicated worker to the broker's numeric loopback endpoint with
+   workflow delivery only. Omit installed profiles and interactive features.
+   Verify the machine fingerprint and review the binding grant as above.
+2. In the worker account, set `DESKTOP_ACCOUNT` to the desktop broker user's
+   numeric UID on Linux and macOS or the user's SID on Windows. Start the
+   dedicated role with the approved workflow grant.
+
+   ```bash
+   dockpipe remote worker --local-bindings-for "$DESKTOP_ACCOUNT" \
+     --allow-binding-grant "$BINDING_GRANT"
+   ```
+
+3. Preview with the live worker generation. Start the reviewed broker with
+   `--forward-local` in addition to `--forward-project` and `--forward-scope`.
+   Submit using `--broker-forward` as above.
+
+The dedicated worker rejects an identical account, non-loopback endpoint,
+ordinary job or terminal command. Its signed catalog binds both installation
+keys and the intended desktop account. The broker checks the local worker
+before resolution and again at release. It trusts the enrolled worker binary
+and its operator to enforce the account boundary. This is not remote OS
+attestation. Pairing alone does not prepare an isolated worker.
+
+The reviewed host workflow runs from its captured bundle. The submitter sees
+status and exit information. No process output or artifacts are collected.
+A workflow can validate a Compose model with `docker compose config --quiet`.
+Do not inject values into Compose YAML, persistent container environment,
+build arguments or a daemon the submitter controls. Compose service lifecycle
+and any independent service grants remain outside this workflow grant.
+
+#### Require a decision from another device
+
+For a phone, start the broker in an interactive terminal with enrollment
+enabled for the reviewed scope.
+
+```bash
+dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE" \
+  --forward-enroll
+```
+
+Unlock the broker, then scan its existing pairing QR in the mobile app and
+complete normal sign-in. Choose **Set up with biometrics**. On an already
+paired phone, use **Workflows → Review secret access → Set up biometric
+approvals**. Compare both groups of digits with the foreground terminal.
+Confirm with `y` only when they match the phone you are holding. Decline
+unexpected prompts. A rejected or expired confirmation stops this foreground
+broker. Restart it to try again.
+
+The broker verifies the biometric signature in the signed session and pins
+both public identities for this process. Forwarding stays blocked until
+confirmation succeeds. Enrollment does not authorize a workflow. Restarting
+the broker requires a fresh enrollment or explicit pins. The code is valid
+for at most two minutes and cannot be used to sign in.
+
+For a desktop approver, run `dockpipe remote forward-identity` on an enrolled,
+signed-in scoped client and verify its fingerprint directly on that device. The desktop owner explicitly
+selects that key as an additional approver for one reviewed scope.
+
+```bash
+dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE" \
+  --forward-approver "$CLIENT_FINGERPRINT"
+```
+
+After submission and native desktop approval, open **Review secret access**
+again. Check the broker and worker fingerprints, generation, workflow digest,
+job, binding names, expiry and sender scope. Choose **Approve once** or **Deny**.
+Closing the dialog makes no decision. On a second desktop use the scoped client
+state and choose one of the last two commands after inspecting the review.
+
+```bash
+dockpipe remote forward-review
+dockpipe remote forward-approve --review-digest "$REVIEW_DIGEST"
+dockpipe remote forward-deny --review-digest "$REVIEW_DIGEST"
+```
+
+The review is part of the pending handoff. There is no separate approval
+database or background push. The digest includes a random challenge, exact
+operation and policy choices. The signed scoped session that read it must
+submit the decision within the existing two-minute authorization window.
+The broker rechecks the session before resolution and worker release. A
+decision receipt confirms only the decision. Locking, cancellation, expiry,
+restart, sign-out, denial or loss of the required decision prevents release.
+Reconnecting cannot restore a consumed decision.
+
+The desktop client asks for native OS authentication on approval. If using
+explicit pins instead of interactive phone enrollment, verify **both** full fingerprints directly in **Workflows → Review
+secret access**. Pin the biometric key alongside the scoped client key.
+
+```bash
+dockpipe remote serve --forward-project "$PWD" --forward-scope "$SENDER_SCOPE" \
+  --forward-approver "$CLIENT_FINGERPRINT" --forward-biometric "$KEY_FINGERPRINT"
+```
+
+Choose **Approve once with biometrics** on the enrolled phone. Each approval
+requires a fresh signature over the pending review. A signed-in session alone
+can deny but cannot approve with this policy. A desktop approval cannot
+substitute for a missing phone signature. Changes to enrollment can invalidate
+the key. Verify any replacement directly and explicitly repin it before use.
+The broker verifies the pinned signature and relies on the operator to enroll
+a trusted device. It does not perform remote hardware attestation. The provider
+retains its own authentication requirements.
+
+On Linux, add `--forward-pam` alongside `--forward-enroll` or `--forward-approver` to also require a
+host administrator's dedicated `/etc/pam.d/dockpipe-forward` service. The
+broker requires a root-owned, non-writable-by-others service and executable
+`/usr/bin/pamtester`. It requests authentication and account validation for the
+desktop user after an affirmative device decision, with a 30-second limit.
+Use a service compatible with unattended input. The phone supplies no PAM
+password. Missing dependencies, a changed service file, or a denied check
+fail closed. No PAM configuration is installed or changed by Dockpipe.
+macOS and Windows retain native authentication and reject the Linux-only flag.
+
+#### Network approval notifications
+
+The broker supports one current request per authority. An unlocked, signed-in
+scoped desktop checks the notification bell every ten seconds. On a signed-in
+phone, tap the access request banner from any page. The CLI equivalent is
+`dockpipe remote approval-inbox` followed by `dockpipe remote forward-review`.
+A hint contains only a per-device digest and expiration. The CLI exits nonzero
+when no current review is available. Use `forward-approve` or `forward-deny`
+with `--review-digest` from the fresh review. The first accepted decision closes
+the request. A decision alone does not establish execution success.
+
+The default QR policy still requires the enrolled phone. To offer an alternative
+on another machine, add `--allow-network-approvals` to `--forward-enroll`.
+Use `--forward-approver network` for network delegates alone. Use the **Approvals** tab in the access policy rule editor to configure a
+scoped client for the exact source and destination.
+The following grant fragments belong inside the rule's `grants` array.
+Replace the placeholder with a reviewed bundle digest before applying.
+
+```json
+[
+  {"feature":"approvals.bindings","bundles":["<bundle SHA-256>"]},
+  {"feature":"approvals.host","profiles":["pam","polkit"]}
+]
+```
+
+Grant only the operations needed. Workflow execution and terminal grants carry
+no approval rights. A delegate cannot review its own target machine. Eligibility
+depends on the current signed session, group permissions, user binding and
+enrollment. A pinned phone is a separate explicit owner grant. The phone still
+requires biometric proof for positive decisions. The desktop CLI asks for local
+OS verification. A network grant trusts the signed client itself, so assign
+it only to trusted devices. The broker cannot attest that a custom client
+displayed an OS dialog. Leave network alternatives off for phone-only policy.
+
+#### Host permission checks
+
+A foreground host broker can instead run in standalone approval mode. The
+operator maps this machine to its own existing network node. The broker pins
+that enrollment. Check this mapping at startup, since it is operator supplied.
+For example, on Linux with the dedicated PAM service already installed, run
+
+```bash
+dockpipe remote serve --approval-host "$LOCAL_NODE" --forward-enroll \
+  --allow-network-approvals --forward-pam
+```
+
+Unlock and enroll as above. A same-user local client can then request
+`dockpipe remote request-approval --permission pam`. The local IPC process name and PID,
+host, operation and expiry appear in the review. A positive decision starts
+the fixed PAM check. A nonzero result, cancellation or timeout is not an
+approval. Host checks expire after 90 seconds. No application password, command,
+custom prompt text or PAM service name is accepted. An IPC process ID identifies
+the immediate client only. It cannot establish which application initiated a
+system dialog elsewhere.
+
+| Platform | Permission IDs | What happens |
+| --- | --- | --- |
+| Linux | `pam`, `polkit` | Complete the dedicated PAM check or Dockpipe OS authentication on the host. Only PAM requires `--forward-pam`. |
+| macOS | `macos-auth` | Complete Dockpipe authentication on the Mac. |
+| Windows | `windows-hello` | Complete Windows Hello on the PC. |
+| macOS | `macos-accessibility`, `macos-automation`, `macos-screen`, `macos-files` | Review app-specific setup in Privacy & Security and retry the original operation. |
+| Windows | `windows-uac` | Check the publisher and respond to each UAC prompt on the PC. |
+
+The last two rows show instructions only. Dismissal does not grant permission
+or report success. The requesting application must check the actual OS state.
+Only explicit Dockpipe requests are routed. There is no global monitoring of
+other applications' PAM calls or system prompts.
+
+#### Phone or local authentication for Dockpipe
+
+To offer the two methods for a dedicated application request, start an
+unlocked foreground broker with an enrolled host and a trusted phone.
+
+```bash
+dockpipe remote serve --approval-host "$LOCAL_NODE" --forward-enroll \
+  --trusted-phone-auth --approval-push "$PRIVATE_PUSH_CONFIG"
+```
+
+Enroll once and compare the codes. For an already pinned phone supply
+`--forward-approver` and `--forward-biometric` together in place of
+`--forward-enroll`. Push delivery is optional. Keep the host session unlocked.
+The option is incompatible with network delegation and mandatory
+`--forward-pam`. It leaves existing host checks, workflow binding policy,
+broker unlock and provider authentication unchanged.
+
+On Linux, Windows or macOS a same-user client can run
+`dockpipe remote request-approval --permission dockpipe-auth`. This asks
+for one Dockpipe application authentication. Review the client process,
+PID, host and operation on the phone. Approve with a fresh biometric check
+or deny. Each foreground host chooses its own `--host-prompt` setting at
+startup. A client cannot change the prompt policy.
+
+| Setting | What the host does |
+| --- | --- |
+| `both` (default with `--trusted-phone-auth`) | Start the native prompt as the phone request becomes available. Use either method. |
+| `on-demand` | Offer phone review immediately. Run `dockpipe remote review-local` on this host for a local decision. |
+
+The native method is the host's configured Dockpipe OS check (polkit, Windows
+Hello or macOS authentication). Linux fingerprint availability depends on
+the local authentication agent and its PAM configuration. The installed
+polkit action may describe this as unlocking Dockpipe remote access.
+Verify the request before authenticating. An OS dialog that is dismissed or
+unavailable leaves the phone option open until the 90-second deadline.
+
+To inspect a pending request, run `dockpipe remote review-local`. Check the
+process, host and permission. Enter `approve` to start local verification
+when no prompt is active, or `deny` to reject the request everywhere.
+The first valid decision wins. Dockpipe cancels outstanding verification
+and rejects stale replies. A delivered notification may still be visible.
+
+The requesting process receives only its own result. This grants no OS rights,
+issues no reusable ticket and does not intercept login, sudo, UAC or privacy
+dialogs. Keep the host's own access checks for those operations.
+
+##### Isolated Linux PAM service
+
+A nonprivileged same-account application can use the dedicated
+`dockpipe-user` service through Linux-PAM's `pam_start_confdir`. The test
+builds the following private service with an absolute, trusted CLI path.
+
+```text
+auth required pam_exec.so quiet /absolute/path/to/dockpipe remote request-approval --permission pam-user
+account required pam_localuser.so
+```
+
+The application controls the service directory, executable and clean PAM
+environment. The helper receives no password. It rejects root, mismatched
+accounts, remote hosts and other services. PAM environment fields are
+context only. The broker independently verifies the enrolled phone's
+signature or local OS authentication. The application must also call
+`pam_acct_mgmt` and enforce all required factors. The same-user broker
+is not a trust boundary for system login or privilege escalation. Do not
+add this example to system, login or sudo stacks.
+
+With Linux-PAM development headers installed, run the private integration
+test from the repository root as an ordinary user.
+
+```bash
+scratch=$(mktemp -d)
+cc src/dockpipe-mobile/testnet/pamprobe/main.c -lpam -o "$scratch/probe"
+DOCKPIPE_TEST_USER_PAM_PROBE="$scratch/probe" \
+  go test -count=1 ./src/lib/infrastructure/remote -run '^TestTrustedUserPAM$'
+```
+
+This uses an isolated broker and synthetic signing key. It checks both
+approval paths, a phone denial and a mandatory account denial without
+writing system PAM configuration.
+
+#### Optional push delivery
+
+Add `--approval-push /absolute/private/providers.json` to an approval-enabled
+foreground broker. An example configuration using external file references is
+
+```json
+{
+  "apns_topic": "org.example.app",
+  "apns_sandbox": true,
+  "apns_bearer_file": "/private/path/apple-token",
+  "fcm_project": "example-project",
+  "fcm_bearer_file": "/private/path/google-token"
+}
+```
+
+Omit unused providers. Use private regular files outside the checkout. Supply
+a current APNs provider JWT or Firebase HTTP v1 OAuth access token in the
+corresponding file. The operator's credential manager must refresh it. The
+broker rereads the file for each delivery. Never include a token in command
+arguments or project configuration. Match the APNs topic and environment to
+the signed app. See the [mobile build guide](../../src/dockpipe-mobile/README.md#background-approval-notifications).
+
+Enable approval notifications in the phone menu after sign-in. A signed session
+registers a device routing token in broker memory. Explicit sign-out removes
+the route. When a saved network locks in the background, the broker invalidates
+the session but can retain delivery for up to eight hours for requests pinned
+to that phone's biometric key. The phone must sign in again to read the request
+and provide fresh biometric proof to approve it. Provider delivery is best effort, one attempt per
+registration and request. The payload carries a generic alert and an opaque
+reference. A tap fetches the signed details and compares the reference.
+Denial of push permission, stale references and provider errors grant nothing.
+The in-app banner and bell work independently. The phone needs connectivity
+to the paired broker to review and decide, even if a push already arrived.
+
 #### Optional workstation lease
 
 By default each submission resolves once. A named project environment may set

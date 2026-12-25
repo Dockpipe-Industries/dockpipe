@@ -8,6 +8,10 @@ New projects created with `dockpipe init` have no vault template or secret provi
 
 For paired host workflows and scoped terminal commands, see
 [Forward selected development bindings](remote-nodes.md#forward-selected-development-bindings).
+For a restricted submitter, [desktop broker resolution](remote-nodes.md#desktop-broker-resolution-for-a-paired-workflow)
+uses the same named secret environment resolver contract on the operator desktop.
+Provider approval remains provider-owned. Legacy vault templates are outside this path.
+
 The optional `requested_lease_seconds` field on a named environment is a preview hint only.
 It cannot enable forwarding, change local vault behavior or authorize reuse.
 

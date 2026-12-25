@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <utility>
 
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(DOCKPIPE_ANDROID_SCANNER)
 void scanDockpipePairingCode(std::function<void(QString, QString)> completion);
 #endif
 
@@ -187,7 +187,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         const bool lock = std::exchange(m_lockAfterOperation, false) && m_signedIn
             && (!m_savedNetworksKnown || currentNetworkSaved());
         if (lock) {
-            signOut();
+            endSession(true);
             return;
         }
 
@@ -211,7 +211,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
                 if (!currentNetworkSaved())
                     loadNetworkLists();
                 if (!m_savedNetworksKnown || currentNetworkSaved())
-                    signOut();
+                    endSession(true);
             }
         });
     }
@@ -437,7 +437,7 @@ void NetworkClient::connectPairingLink(const QString &link)
         const QString brokerKey = query.queryItemValue(QStringLiteral("key"), QUrl::FullyDecoded);
         const int fields = node.isEmpty() ? 2 : 3;
 
-        if (savedNetworksSupported() && address.isValid() && !address.hasFragment()
+        if ((savedNetworksSupported() || pairingScannerAvailable()) && address.isValid() && !address.hasFragment()
             && query.queryItems().size() == fields && !origin.isEmpty() && !brokerKey.isEmpty()
             && !origin.contains(QChar(u'\0')) && !node.contains(QChar(u'\0')) && !brokerKey.contains(QChar(u'\0'))
             && origin.size() <= 250 && node.size() <= 64 && brokerKey.size() <= 128) {
@@ -516,6 +516,15 @@ bool NetworkClient::savedNetworksSupported() const
     return SavedNetworkStore::supported();
 }
 
+void NetworkClient::unlockForAlert()
+{
+    if (m_alertOrigin.isEmpty() || m_busy || m_signedIn)
+        return;
+
+    const auto origin = std::exchange(m_alertOrigin, QString{});
+    unlockSavedNetwork(origin);
+}
+
 void NetworkClient::unlockSavedNetwork(const QString &origin)
 {
     if (m_busy || m_signedIn || m_scanningPairingCode || !m_savedNetworks.contains(origin))
@@ -571,7 +580,7 @@ QString NetworkClient::canonicalDeviceOrigin(const QString &origin) const
 
 void NetworkClient::startDevicePairing(const QString &origin, const QString &node, const QString &brokerKey)
 {
-    if (!savedNetworksSupported() || m_busy || m_signedIn || m_scanningPairingCode)
+    if ((!savedNetworksSupported() && !pairingScannerAvailable()) || m_busy || m_signedIn || m_scanningPairingCode)
         return;
 
     const QString address = canonicalDeviceOrigin(origin);
@@ -665,6 +674,13 @@ void NetworkClient::usePendingDevice(const QString &origin, bool activate)
         if (!credential)
             return result;
 
+        if (!SavedNetworkStore::supported()) {
+            // The Android session already owns its credential. Keep no saved copy.
+            DockpipeMobileFreeEnrollment(credential, size);
+            SavedNetworkStore::remove(origin, SavedNetworkStore::Record::PendingDevice);
+            return result;
+        }
+
         return finishEnrollment(std::move(result), origin, credential, size);
     });
 }
@@ -687,7 +703,7 @@ void NetworkClient::pastePairingLink()
 
 bool NetworkClient::pairingScannerAvailable() const
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(DOCKPIPE_ANDROID_SCANNER)
     return true;
 #else
     return false;
@@ -696,7 +712,7 @@ bool NetworkClient::pairingScannerAvailable() const
 
 void NetworkClient::scanPairingCode()
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(DOCKPIPE_ANDROID_SCANNER)
     if (m_busy || m_signedIn || m_scanningPairingCode)
         return;
 
@@ -728,6 +744,11 @@ void NetworkClient::refresh()
 
 void NetworkClient::signOut()
 {
+    endSession(false);
+}
+
+void NetworkClient::endSession(bool background)
+{
     if (!m_signedIn || m_busy)
         return;
 
@@ -738,7 +759,12 @@ void NetworkClient::signOut()
     m_hostApprovalTestAvailable = false;
     m_hostApprovalPlatform.clear();
     m_approvalSession = 0;
-    start([origin] {
+    if (background && m_savedNetworks.contains(origin))
+        m_alertOrigin = origin;
+    else
+        m_alertOrigin.clear();
+
+    start([origin, background] {
         const auto preparation = readResult(DockpipeMobilePrepareSignOut());
         const auto generation = preparation.value(QStringLiteral("signOutGeneration")).toString().toULongLong();
         const auto identity = pendingRevocationIdentity(preparation);
@@ -751,7 +777,8 @@ void NetworkClient::signOut()
             warningSaved = settings.status() == QSettings::NoError && saveRevocationRecords(settings, records);
         }
 
-        auto view = readResult(DockpipeMobileSignOut(generation));
+        auto view = readResult(background ? DockpipeMobileLockForBackground(generation)
+                                          : DockpipeMobileSignOut(generation));
         QString message = view.value(QStringLiteral("message")).toString();
         if (message.isEmpty()) {
             if (identity.isValid())

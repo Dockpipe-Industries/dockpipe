@@ -50,6 +50,19 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 	if config.Schema != contract.Version || !contract.ValidID(config.Node) || len(config.Token) != 64 {
 		return errors.New("invalid worker identity")
 	}
+	if config.LocalBindingOwner != "" {
+		owner, err := operatorSecurityOwner()
+		if err != nil {
+			return err
+		}
+		if _, err := localBindingWorker(config, owner); err != nil {
+			return err
+		}
+		if interactive || local.execute != nil || local.superviseNetwork {
+			return errors.New("local bindings require a dedicated workflow worker")
+		}
+	}
+
 	if !interactive {
 		config.Features = false
 	}
@@ -207,6 +220,8 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			profile, approved := config.Profiles[job.Profile]
 			if job.CancelRequested {
 				journal.Result = &contract.Result{Status: "cancelled", ExitCode: -1}
+			} else if config.LocalBindingOwner != "" && (job.BindingGrant == "" || job.Root != "") {
+				journal.Result = &contract.Result{Status: "failure", ExitCode: -1}
 			} else if job.BindingGrant != "" {
 				result := executeWithHeartbeatUsing(ctx, client, job.ID, job.Session, func(runCtx context.Context, _ *boundedLog) contract.Result {
 					return executeBindingDelivery(runCtx, client, root, executable, config, instance, *job)

@@ -159,7 +159,7 @@ func readSecurityReply(ctx context.Context, connection net.Conn, serverPID int, 
 	}
 	id := strings.TrimSuffix(string(frame[len(promptPrefix):]), "\n")
 	session, err := sessionOf(serverPID)
-	if err != nil || session != 0 || !validPromptID(id) || (action != "unlock" && action != "policy" && action != "forward") {
+	if err != nil || session != 0 || !validPromptID(id) || (action != "unlock" && action != "policy" && action != "forward" && action != "host-approval" && action != "local-approve") {
 		return nil, errors.New("unexpected Windows console authentication request")
 	}
 	executable, err := os.Executable()

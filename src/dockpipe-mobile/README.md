@@ -140,7 +140,8 @@ GOWORK=off go run ./src/dockpipe-mobile/testnet \
 
 For a phone test, use a reachable test origin and pass its interface and port
 with `--listen`. Render the private `pairing-qr.txt` as a QR code and choose
-**Scan pairing code** on iOS. On a device without the in-app scanner, copy the
+**Scan pairing code** on iOS or Android. Android uses Google Code Scanner
+through Google Play services. If the scanner is unavailable, copy the
 link and choose **Paste pairing link**. The code expires after 15 minutes and
 can be redeemed once. The test link pins the server certificate for its HTTPS
 origin. iOS remembers the validated enrollment in Keychain after a successful
@@ -224,6 +225,44 @@ Use `x86_64` with the matching Qt kit for an x86-64 Android emulator.
 The script builds a Go transport shared library and a debug APK for each chosen
 ABI in a separate build directory. Install the APK with `adb install`.
 
+## Signed workflow decisions
+
+When a foreground broker has `--forward-enroll` enabled, signing in after
+QR pairing offers **Set up with biometrics**. The phone signs an enrollment
+challenge with its hardware key. Compare the two groups of digits on both
+devices, then confirm on the desktop only if they match. Never send the QR
+or enter a fingerprint. Each workflow still needs a separate approval.
+Android keeps a single pending owner pairing in memory until connection,
+discard or process exit. A new session needs pairing again after sign-out.
+
+**Workflows → Review secret access** shows the signed-in scoped client
+fingerprint and requests the current broker review. The owner must pin
+that fingerprint for an exact sender scope. Follow the
+[broker setup and decision procedure](../../docs/runtime/remote-nodes.md#require-a-decision-from-another-device).
+Verify the target, source, environment and binding names before deciding.
+Approval requires the broker to pin the biometric key as well as the client
+fingerprint. Each affirmative decision includes a signature bound to that
+review. Denial only requires the signed session. Cancellation, expiry and
+unavailable hardware cannot authorize execution.
+
+### Offline biometric check
+
+Use separate build directories and a development signing team for iPhone.
+The diagnostic uses a separate application ID and synthetic challenges.
+It needs no broker, pairing, workflow or vault.
+
+```bash
+DOCKPIPE_BIOMETRIC_CHECK=ON bash src/dockpipe-mobile/build-ios.sh iphoneos "$IOS_QT_CMAKE" "$PWD/build/check-ios"
+DOCKPIPE_BIOMETRIC_CHECK=ON bash src/dockpipe-mobile/build-android.sh arm64-v8a "$ANDROID_QT_CMAKE" "$PWD/build/check-android"
+```
+
+On an enrolled phone, tap **Run one check** three times. Approve the first
+two independent prompts and cancel the third. Expect **2 of 3 checks verified**.
+A missing prompt or a successful third check fails qualification. Android
+requires a hardware-backed key with strong per-use authentication. A software
+emulator can exercise refusal but cannot qualify physical hardware. Test the
+paired decision separately with a disposable workflow and both pins.
+
 ## Device approval design
 
 The phone should show the exact operation, target, and requested access before
@@ -286,14 +325,29 @@ policies, and the macOS and Windows authorization integrations remain open.
 
 ## Background approval notifications
 
-On iOS, use Apple Push Notification service (APNs) for requests delivered
-while the app is in the background. The app needs a provisioning profile
-with the Push Notifications capability. The broker needs delivery credentials
-and a device token tied to the signed-in device. Keep the alert generic
-and include only an opaque pending-request reference. Opening it should
-retrieve the request through the authenticated broker session and display the
-exact host and operation before asking for Face ID. Delivery itself confers
-no authorization.
+Foreground review uses the signed network session on every build. For native
+alerts, see [operator configuration](../../docs/runtime/remote-nodes.md#optional-push-delivery).
+Choose **Enable approval notifications** in the signed-in phone menu. This
+registers a route in broker memory. Background lock ends the session but can
+keep alerts for your enrolled biometric key for up to eight hours. Tap the
+notification and unlock the paired network to review the request. Approving
+requires a fresh biometric check. Sign out explicitly to stop delivery.
+
+- **iOS** — For a dedicated signed build, set `DOCKPIPE_APNS_ENTITLEMENTS` to
+  an absolute external entitlements file with the correct `aps-environment`.
+  Use a matching App ID and provisioning profile with Push Notifications.
+- **Android** — Set `DOCKPIPE_FIREBASE_RESOURCES` to an external Firebase
+  Android string resources XML for the application ID, including
+  `google_app_id`, `google_api_key`, `gcm_defaultSenderId` and `project_id`.
+  Use client resources only. Provider credentials belong on the broker.
+
+The build scripts pass these settings through to CMake. Use a fresh build
+directory when switching projects or disabling push. The offline biometric
+diagnostic excludes registration. Qualify a real device with the app in the
+foreground, background and terminated. Test notification denial, expiry, a
+different account and a desktop decision before tapping. Only a fresh matching
+request may display action buttons. Verify biometric cancellation and OS
+denial separately from provider delivery.
 
 ## Native macOS approval preview
 
