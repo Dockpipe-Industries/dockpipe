@@ -31,14 +31,22 @@ func RunNetworkWorker(parent context.Context, root string, config contract.Worke
 }
 
 func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot, trustRefreshInterval time.Duration) error {
-	return runNetworkWorkerSession(parent, root, config, client, ready, NewDesktopSessionFence(platform).Check, platform, trustRefreshInterval)
+	return runNetworkWorkerSession(parent, root, config, client, ready, NewDesktopSessionFence(platform).Check, platform, trustRefreshInterval, false)
 }
 
 func runNetworkWorkerWithFence(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, checkSession func(context.Context) error, platform DesktopSessionSnapshot) error {
-	return runNetworkWorkerSession(parent, root, config, client, ready, checkSession, platform, networkTrustRefresh)
+	return runNetworkWorkerSession(parent, root, config, client, ready, checkSession, platform, networkTrustRefresh, false)
 }
 
-func runNetworkWorkerSession(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, checkSession func(context.Context) error, platform DesktopSessionSnapshot, trustRefreshInterval time.Duration) error {
+func runNetworkWorkerSession(parent context.Context,
+	root string,
+	config contract.WorkerConfig,
+	client *Client,
+	ready func() error,
+	checkSession func(context.Context) error,
+	platform DesktopSessionSnapshot,
+	trustRefreshInterval time.Duration,
+	supervised bool) error {
 	if client == nil || client.Identity == nil {
 		return errors.New("network worker requires paired machine identity")
 	}
@@ -54,30 +62,80 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 	if frozen.Validate() != nil || !frozen.Enabled || (frozen.ShareTLSTrust && platform == nil) {
 		return errNetworkGrantUnavailable
 	}
+
+	session := networkSession{
+		root:                 root,
+		config:               config,
+		client:               client,
+		platform:             platform,
+		checkSession:         checkSession,
+		trustRefreshInterval: trustRefreshInterval,
+		frozen:               frozen,
+	}
+
+	for {
+		err = session.runGeneration(parent, ready)
+		if !supervised || !transientNetworkDial(err) || parent.Err() != nil {
+			return err
+		}
+
+		session.delay = nextNetworkDelay(session.delay)
+		fmt.Fprintf(os.Stderr, "Remote TCP network broker dial failed; checking for a fresh advertisement in %s.\n", session.delay)
+		if err := session.waitForRecovery(parent); err != nil {
+			return err
+		}
+	}
+}
+
+type networkSession struct {
+	delay                time.Duration
+	root                 string
+	config               contract.WorkerConfig
+	client               *Client
+	platform             DesktopSessionSnapshot
+	checkSession         func(context.Context) error
+	trustRefreshInterval time.Duration
+	frozen               contract.NetworkPermissions
+}
+
+// runGeneration cancels and joins every stream before returning to the supervisor.
+func (session *networkSession) runGeneration(parent context.Context,
+	ready func() error) error {
+	recovering := session.delay > 0
 	instance, err := Secret()
 	if err != nil {
 		return err
 	}
-	if err = checkSession(parent); err != nil {
+	if err = session.checkSession(parent); err != nil {
 		return fmt.Errorf("%w: %w", errNetworkSessionUnavailable, err)
 	}
-	target := contract.FeatureTarget{Node: config.Node, Fingerprint: remoteidentity.Fingerprint(config.MachineKey), Generation: Hash(instance)}
-	material := collectNetworkTrust(parent, root, platform, target, frozen.ShareTLSTrust)
+	target := contract.FeatureTarget{Node: session.config.Node, Fingerprint: remoteidentity.Fingerprint(session.config.MachineKey), Generation: Hash(instance)}
+	material := collectNetworkTrust(parent, session.root, session.platform, target, session.frozen.ShareTLSTrust)
 	if err := parent.Err(); err != nil {
 		return err
 	}
-	permissionBytes, _ := json.Marshal(frozen)
+	if recovering && session.frozen.ShareTLSTrust && material.snapshot == nil {
+		return errors.New("network trust unavailable during recovery")
+	}
+
+	permissionBytes, _ := json.Marshal(session.frozen)
 	target.Generation = Hash(instance + string(permissionBytes) + material.summary.State + material.summary.Digest)
 	catalog := contract.NetworkCatalog{
-		Schema: contract.NetworkVersion, Enabled: true, Target: target, BrowserRenderer: frozen.BrowserRenderer,
+		Schema: contract.NetworkVersion, Enabled: true, Target: target, BrowserRenderer: session.frozen.BrowserRenderer,
 	}
-	if frozen.ShareTLSTrust {
+	if session.frozen.ShareTLSTrust {
 		catalog.TLSTrust = &material.summary
 		if material.snapshot != nil {
+			if recovering {
+				if err := session.verifyRecovery(parent); err != nil {
+					return err
+				}
+			}
+
 			material.snapshot.Target = target
 			publication, stop := context.WithTimeout(parent, 5*time.Second)
 			var accepted contract.NetworkTrustSummary
-			err = client.Call(publication, "/v1/network-trust-publish", material.snapshot, &accepted)
+			err = session.client.Call(publication, "/v1/network-trust-publish", material.snapshot, &accepted)
 			stop()
 			if err != nil {
 				return err
@@ -88,24 +146,32 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 		}
 	}
 
+	// Trust collection and publication can block. Check again before the
+	// first catalog exchange, while the periodic monitors are not running.
+	if recovering {
+		if err := session.verifyRecovery(parent); err != nil {
+			return err
+		}
+	}
+
 	ctx, cancel := context.WithCancelCause(parent)
 	var workers sync.WaitGroup
 	defer workers.Wait()
 	defer cancel(nil)
 	// Separate fence checks cancel a stalled exchange/dial rather than waiting
 	// through its network timeout after a worker lock or grant change.
-	if frozen.ShareTLSTrust {
+	if session.frozen.ShareTLSTrust {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			ticker := time.NewTicker(trustRefreshInterval)
+			ticker := time.NewTicker(session.trustRefreshInterval)
 			defer ticker.Stop()
 			for {
 				select {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					current := collectNetworkTrust(ctx, root, platform, target, true)
+					current := collectNetworkTrust(ctx, session.root, session.platform, target, true)
 					if ctx.Err() != nil {
 						return
 					}
@@ -127,13 +193,8 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				current, permissionErr := LoadNetworkPermissions(root)
-				if permissionErr != nil || current != frozen {
-					cancel(errNetworkGrantUnavailable)
-					return
-				}
-				if checkSession(ctx) != nil {
-					cancel(errNetworkSessionUnavailable)
+				if err := session.checkFences(ctx); err != nil {
+					cancel(err)
 					return
 				}
 			}
@@ -144,12 +205,12 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 	for {
 		var tickets []contract.NetworkTicket
 		exchange, stop := context.WithTimeout(ctx, 3*time.Second)
-		err = client.Call(exchange, "/v1/network-worker", catalog, &tickets)
+		err = session.client.Call(exchange, "/v1/network-worker", catalog, &tickets)
 		stop()
 		if catalog.BrowserRenderer != "" && brokerRejectedCatalog(err) {
 			catalog.BrowserRenderer = ""
 			exchange, stop = context.WithTimeout(ctx, 3*time.Second)
-			err = client.Call(exchange, "/v1/network-worker", catalog, &tickets)
+			err = session.client.Call(exchange, "/v1/network-worker", catalog, &tickets)
 			stop()
 		}
 		if err != nil {
@@ -174,7 +235,7 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 			go func(ticket contract.NetworkTicket) {
 				defer workers.Done()
 				defer func() { <-slots }()
-				_ = client.ServeNetworkTCP(ctx, ticket, frozen)
+				_ = session.client.ServeNetworkTCP(ctx, ticket, session.frozen)
 			}(ticket)
 		}
 		if !announced {
@@ -183,6 +244,7 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 					return err
 				}
 			}
+			session.delay = 0
 			announced = true
 		}
 		select {
@@ -193,7 +255,7 @@ func runNetworkWorkerSession(parent context.Context, root string, config contrac
 	}
 }
 
-// A normal worker supervises the explicit local grant, not network retries.
+// The outer supervisor observes grant transitions after a lifetime stops.
 // After an uncertain/locked lifetime ends, a new observed enable transition or
 // service restart is required. No destination open is replayed automatically.
 func runNetworkService(ctx context.Context, root string, start func(context.Context) error) {
