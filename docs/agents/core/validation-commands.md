@@ -57,15 +57,10 @@ Run these checks in the external package checkout with absolute `DOCKPIPE_BIN`,
 "$DOCKPIPE_BIN" package compile resolvers --workdir "$PACKAGE_REPOSITORY" --from "$PACKAGE_SOURCE" --force
 ```
 
-## DorkPipe Skills
+## Dockpipe skills
 
-Install the external DorkPipe package before invoking its skill renderer. It is not bundled source.
-
-```bash
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --list
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target codex --dry-run
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target claude --output /tmp/dorkpipe-claude-skills --dry-run
-```
+Follow [skill discovery](../docs/skills.md) to check the `dockpipe-skills` catalog
+without installing files. Skip export during docs-only validation.
 
 ## Search
 

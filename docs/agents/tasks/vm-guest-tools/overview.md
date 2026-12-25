@@ -37,7 +37,7 @@ Objective contract:
 ```yaml
 objective_id: TASK-045
 state: executing
-execution_skill: dorkpipe-objective-execution
+execution_skill: dockpipe-objective-execution
 execution_authority: explicit_user_request
 authorized_objective: Finish native Windows validation, then build a Qt Guest Tools application inside the VM with durable automatic provisioning and a host VM tab activated through participating package contracts.
 done_when:
