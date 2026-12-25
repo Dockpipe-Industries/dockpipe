@@ -31,7 +31,11 @@ jobs:
           go-version: '1.26.12'
           cache: false
       - name: Verify macOS host and paired authentication decisions
-        run: go test -count=1 ./src/lib/infrastructure/remote -run '^TestTrusted(PlatformAuth|HostAuth|AuthPolicy)$'
+        run: |
+          # Keep Darwin socket paths short and avoid the /var symlink.
+          auth_tmp="$(mktemp -d /private/tmp/dockpipe-auth.XXXXXXXX)"
+          TMPDIR="$auth_tmp" go test -count=1 ./src/lib/infrastructure/remote -run '^TestTrusted(PlatformAuth|HostAuth|AuthPolicy)$'
+          rmdir "$auth_tmp"
       - name: Prepare Qt host tools and iOS kit
         run: |
           python3 -m venv "$RUNNER_TEMP/aqt"
