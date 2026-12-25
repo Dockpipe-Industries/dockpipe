@@ -44,6 +44,7 @@ struct ScopeField {
 };
 
 constexpr ScopeField folders{"roots", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Folder grant IDs")};
+constexpr ScopeField permissions{"profiles", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Host permission IDs")};
 constexpr ScopeField profiles{"profiles", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Workflow profile names")};
 constexpr ScopeField bundles{"bundles", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Workflow bundle SHA-256 values")};
 constexpr ScopeField containers{"containers", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Full container IDs")};
@@ -70,6 +71,8 @@ constexpr Feature features[]{
     {"terminal.host", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Full terminal access"), 2, {folders}},
     {"terminal.restricted", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Open a restricted terminal"), 2, {folders}},
     {"terminal.container", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Open a container terminal"), 2, {containers}},
+    {"approvals.host", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Review host permissions"), 5, {permissions}},
+    {"approvals.bindings", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Approve workflow secret access"), 5, {bundles}},
     {"workflows.run", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Run workflows"), 3, {profiles, bundles, folders}},
     {"browser.connect", QT_TRANSLATE_NOOP("AccessMatrixDialog", "Connect to a browser service"), 4, {addresses}},
     {"monitoring.system", QT_TRANSLATE_NOOP("AccessMatrixDialog", "View system monitoring"), 4},
@@ -80,6 +83,7 @@ constexpr const char *tabNames[]{
     QT_TRANSLATE_NOOP("AccessMatrixDialog", "Files & Git"), QT_TRANSLATE_NOOP("AccessMatrixDialog", "Desktop"),
     QT_TRANSLATE_NOOP("AccessMatrixDialog", "Containers & Terminal"), QT_TRANSLATE_NOOP("AccessMatrixDialog", "Workflows"),
     QT_TRANSLATE_NOOP("AccessMatrixDialog", "Browser & Monitoring"),
+    QT_TRANSLATE_NOOP("AccessMatrixDialog", "Approvals"),
 };
 
 QString scopeText(const QJsonArray &values)
@@ -210,7 +214,7 @@ public:
                 if (!scope.key)
                     break;
                 const auto scopeKey = QString::fromLatin1(scope.key);
-                if (!controls.picker && key != QStringLiteral("terminal.host")) {
+                if (!controls.picker && key != QStringLiteral("terminal.host") && !key.startsWith("approvals.")) {
                     controls.picker = new AccessScopePicker(key, scopeKey, saved.value(key), catalog, [this] {
                         return qMakePair(m_destination->text().trimmed(), m_destinationFingerprint->text().trimmed());
                     }, group);
@@ -233,6 +237,14 @@ public:
                 };
                 controls.picker->setSelectionChanged(updateScopeFields);
                 updateScopeFields();
+            }
+            if (key.startsWith("approvals.")) {
+                const auto message = key == "approvals.host"
+                    ? label("Use only the required IDs. Linux supports pam and polkit. macOS supports macos-auth, macos-screen, macos-files, macos-accessibility and macos-automation. Windows supports windows-hello and windows-uac. Privacy and UAC prompts stay on the machine.")
+                    : label("This device can approve access to secret values for the listed workflow bundles. Grant only to a trusted reviewer.");
+                auto *notice = new QLabel(message, group);
+                notice->setWordWrap(true);
+                scopeForm->addRow(notice);
             }
             if (key == QStringLiteral("desktop.administrator-input")) {
                 auto *notice = new QLabel(label("Requires desktop view and control. The Windows computer still approves each request."), group);

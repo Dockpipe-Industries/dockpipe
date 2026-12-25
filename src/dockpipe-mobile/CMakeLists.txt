@@ -3,9 +3,19 @@ project(DockpipeMobile VERSION 0.1.0 LANGUAGES CXX)
 set(DOCKPIPE_MOBILE_BUILD_NUMBER 5 CACHE STRING "Dockpipe mobile bundle build number")
 option(DOCKPIPE_MOBILE_PREVIEW_BUILD "Enable test-network pairing in Debug mobile qualification builds" OFF)
 
+set(DOCKPIPE_APNS_ENTITLEMENTS "" CACHE FILEPATH "Private signing entitlements for an APNs-enabled iOS build")
+set(DOCKPIPE_FIREBASE_RESOURCES "" CACHE FILEPATH "Private Android Firebase string resources XML")
+option(DOCKPIPE_BIOMETRIC_CHECK "Build the offline biometric diagnostic only" OFF)
+if(DOCKPIPE_BIOMETRIC_CHECK AND NOT DOCKPIPE_MOBILE_PREVIEW_BUILD)
+    message(FATAL_ERROR "The offline biometric check requires a Debug preview transport")
+endif()
+
 set(mobile_build_mode "normal")
 if(DOCKPIPE_MOBILE_PREVIEW_BUILD)
     set(mobile_build_mode "preview")
+    if(DOCKPIPE_BIOMETRIC_CHECK)
+        set(mobile_build_mode "biometric-check")
+    endif()
 endif()
 if(DEFINED DOCKPIPE_MOBILE_CONFIGURED_BUILD_MODE)
     if(NOT DOCKPIPE_MOBILE_CONFIGURED_BUILD_MODE STREQUAL mobile_build_mode)
@@ -67,7 +77,7 @@ qt_add_qml_module(dockpipe-mobile
     URI Dockpipe.Mobile
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    QML_FILES Main.qml RemoteAppsPage.qml RemoteResourcesPage.qml RemoteWorkflowsPage.qml
+    QML_FILES Main.qml RemoteAppsPage.qml RemoteResourcesPage.qml RemoteWorkflowsPage.qml BindingReviewDialog.qml BindingEnrollmentDialog.qml
               RemoteBrowserPage.qml RenderedBrowserPane.qml MobileDesktopPane.qml MobileTerminalPane.qml DockpipeActionButton.qml
               DockpipeTargetPicker.qml RemoteContainersPage.qml RemoteSystemMetrics.qml MobileNavigationGlyph.qml
               DockpipeSectionTab.qml MobileGitDiff.qml MobileGitChanges.qml MobileGitHistory.qml MobileSubnav.qml MobileWorkspaceHeading.qml
@@ -127,16 +137,34 @@ set_target_properties(dockpipe-mobile PROPERTIES
     QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
     QT_ANDROID_VERSION_CODE ${DOCKPIPE_MOBILE_BUILD_NUMBER}
 )
+if(DOCKPIPE_BIOMETRIC_CHECK)
+    target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_BIOMETRIC_CHECK)
+    qt_target_qml_sources(dockpipe-mobile QML_FILES BindingCheck.qml)
+    set_target_properties(dockpipe-mobile PROPERTIES
+        MACOSX_BUNDLE_GUI_IDENTIFIER com.dockpipe.mobile.bindingcheck
+        MACOSX_BUNDLE_BUNDLE_NAME "Dockpipe Check"
+        QT_ANDROID_PACKAGE_NAME com.dockpipe.mobile.bindingcheck
+        QT_ANDROID_APP_NAME "Dockpipe Check")
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     enable_language(OBJCXX)
+    if(NOT DOCKPIPE_BIOMETRIC_CHECK)
+        target_sources(dockpipe-mobile PRIVATE ApprovalAlertsIOS.mm)
+        set_source_files_properties(ApprovalAlertsIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_link_libraries(dockpipe-mobile PRIVATE "-framework UserNotifications")
+        if(DOCKPIPE_APNS_ENTITLEMENTS)
+            set_target_properties(dockpipe-mobile PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${DOCKPIPE_APNS_ENTITLEMENTS}")
+            target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_APPROVAL_ALERTS)
+        endif()
+    endif()
     set_target_properties(dockpipe-mobile PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES)
     target_sources(dockpipe-mobile PRIVATE SavedNetworkStoreIOS.mm HostedReviewIOS.mm
         ../dockpipe-app/resources/hosted-review/hosted-review.qrc)
     set_source_files_properties(HostedReviewIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(dockpipe-mobile PRIVATE "-framework WebKit" "-framework SafariServices")
     set_source_files_properties(SavedNetworkStoreIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_sources(dockpipe-mobile PRIVATE FaceIdApprovalTest.mm PairingScanner.mm)
-    set_source_files_properties(FaceIdApprovalTest.mm PairingScanner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_sources(dockpipe-mobile PRIVATE BindingBiometricsIOS.mm FaceIdApprovalTest.mm PairingScanner.mm)
+    set_source_files_properties(BindingBiometricsIOS.mm FaceIdApprovalTest.mm PairingScanner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(dockpipe-mobile PRIVATE "-framework LocalAuthentication" "-framework Security" "-framework AVFoundation" "-framework UIKit")
     target_compile_definitions(dockpipe-mobile PRIVATE $<$<AND:$<BOOL:${DOCKPIPE_MOBILE_PREVIEW_BUILD}>,$<CONFIG:Debug>>:DOCKPIPE_MOBILE_APPROVAL_TEST>)
     option(DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER "Enable the interactive WebKit qualification build" OFF)
@@ -159,6 +187,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
             "Dockpipe uses the camera to scan network pairing QR codes."
         XCODE_ATTRIBUTE_INFOPLIST_KEY_NSFaceIDUsageDescription
             "Dockpipe uses Face ID to unlock saved networks and approve operations you review.")
+
+    if(DOCKPIPE_BIOMETRIC_CHECK)
+        set_target_properties(dockpipe-mobile PROPERTIES
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Dockpipe Check"
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_NSFaceIDUsageDescription
+                "Verify a new offline test signature each time you run a check.")
+    endif()
 else()
     target_sources(dockpipe-mobile PRIVATE SavedNetworkStore.cpp)
 endif()
@@ -170,6 +205,24 @@ if(ANDROID)
     string(REPLACE "android:name=\"org.qtproject.qt.android.bindings.QtActivity\""
         "android:name=\"org.qtproject.qt.android.bindings.QtActivity\"\n            android:windowSoftInputMode=\"adjustResize\""
         android_manifest "${android_manifest}")
+    if(DOCKPIPE_BIOMETRIC_CHECK)
+        # The offline diagnostic uses no network, storage or pairing features.
+        string(REPLACE "<!-- %%INSERT_PERMISSIONS -->"
+            "<uses-permission android:name=\"android.permission.USE_BIOMETRIC\" />"
+            android_manifest "${android_manifest}")
+    endif()
+    if(DOCKPIPE_FIREBASE_RESOURCES AND NOT DOCKPIPE_BIOMETRIC_CHECK)
+        target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_APPROVAL_ALERTS)
+        target_sources(dockpipe-mobile PRIVATE ApprovalAlertsAndroid.cpp)
+        qt_add_android_permission(dockpipe-mobile NAME android.permission.POST_NOTIFICATIONS)
+        string(REPLACE "org.qtproject.qt.android.bindings.QtActivity" "com.dockpipe.mobile.ApprovalActivity"
+            android_manifest "${android_manifest}")
+        string(REPLACE "</application>" "<meta-data android:name=\"firebase_messaging_auto_init_enabled\" android:value=\"false\" /></application>"
+            android_manifest "${android_manifest}")
+        set(alert_activity "src/com/dockpipe/mobile/ApprovalActivity.java")
+        configure_file("android/${alert_activity}" "${android_package_source}/${alert_activity}" COPYONLY)
+        configure_file("${DOCKPIPE_FIREBASE_RESOURCES}" "${android_package_source}/res/values/firebase.xml" COPYONLY)
+    endif()
     file(CONFIGURE OUTPUT "${android_package_source}/AndroidManifest.xml" CONTENT "${android_manifest}" @ONLY)
     add_custom_target(dockpipe-mobile-syntax-assets
         COMMAND ${CMAKE_COMMAND} -E make_directory "${android_package_source}/assets"
@@ -182,6 +235,27 @@ if(ANDROID)
     add_dependencies(dockpipe-mobile dockpipe-mobile-syntax-assets)
     set_property(TARGET dockpipe-mobile PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR "${android_package_source}")
     set_property(TARGET dockpipe-mobile APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${transport_library}")
-    qt_add_android_permission(dockpipe-mobile NAME android.permission.INTERNET)
+    target_sources(dockpipe-mobile PRIVATE BindingBiometricsAndroid.cpp)
+    set(biometric_java_path "src/com/dockpipe/mobile/BindingBiometrics.java")
+    configure_file("android/${biometric_java_path}" "${android_package_source}/${biometric_java_path}" COPYONLY)
+    qt_add_android_permission(dockpipe-mobile NAME android.permission.USE_BIOMETRIC)
+    if(NOT DOCKPIPE_BIOMETRIC_CHECK)
+        qt_add_android_permission(dockpipe-mobile NAME android.permission.INTERNET)
+        target_sources(dockpipe-mobile PRIVATE PairingScannerAndroid.cpp)
+        target_compile_definitions(dockpipe-mobile PRIVATE DOCKPIPE_ANDROID_SCANNER)
+        set(scanner_path "src/com/dockpipe/mobile/PairingScanner.java")
+        configure_file("android/${scanner_path}" "${android_package_source}/${scanner_path}" COPYONLY)
+        file(READ "${QT6_INSTALL_PREFIX}/src/android/templates/build.gradle" android_gradle)
+        string(APPEND android_gradle [=[
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
+]=])
+        if(DOCKPIPE_FIREBASE_RESOURCES)
+            string(APPEND android_gradle "\ndependencies { implementation 'com.google.firebase:firebase-messaging:24.1.2' }\n")
+        endif()
+        file(WRITE "${android_package_source}/build.gradle" "${android_gradle}")
+    endif()
 endif()
 qt_finalize_executable(dockpipe-mobile)

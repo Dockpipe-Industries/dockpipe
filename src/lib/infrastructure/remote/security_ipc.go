@@ -23,15 +23,17 @@ func (broker *Broker) OperatorAuthority() *SecurityAuthority {
 }
 
 type SecurityRequest struct {
-	Forward  *bindingRequest                `json:"forward,omitempty"`
-	Action   string                         `json:"action"`
-	Audience string                         `json:"audience,omitempty"`
-	Path     string                         `json:"path,omitempty"`
-	Digest   string                         `json:"digest,omitempty"`
-	Policy   *contract.RemoteSecurityPolicy `json:"policy,omitempty"`
+	Permission string                         `json:"permission,omitempty"`
+	Forward    *bindingRequest                `json:"forward,omitempty"`
+	Action     string                         `json:"action"`
+	Audience   string                         `json:"audience,omitempty"`
+	Path       string                         `json:"path,omitempty"`
+	Digest     string                         `json:"digest,omitempty"`
+	Policy     *contract.RemoteSecurityPolicy `json:"policy,omitempty"`
 }
 
 type SecurityResponse struct {
+	Review    *BindingReview  `json:"review,omitempty"`
 	Ticket    string          `json:"ticket,omitempty"`
 	ErrorCode string          `json:"error_code,omitempty"`
 	Status    *SecurityStatus `json:"status,omitempty"`
@@ -69,6 +71,16 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	authority.checkLocalBinding = func(job contract.Submission) bool {
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		return broker.localBindingTarget(job)
+	}
+	authority.checkReviewer = func(state *bindingReviewState) bool {
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		return broker.bindingReviewerCurrent(state)
+	}
 	authority.checkTarget = func(submission contract.Submission) bool {
 		broker.mutex.Lock()
 		defer broker.mutex.Unlock()
@@ -173,18 +185,31 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 	defer cancel()
 	// A closed client or extra request bytes cancel an in-progress OS dialog.
 	go func() { _, _ = reader.ReadByte(); cancel() }()
-	ctx = bindConsolePrompt(ctx, connection, peerPID)
+	if request.Action != "forward-desktop" {
+		ctx = bindConsolePrompt(ctx, connection, peerPID)
+	}
 	response := SecurityResponse{}
-	if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
+	localDecision := request.Action == "local-approve" || request.Action == "local-deny"
+	if (request.Action == "host-approval") != (request.Permission != "") {
+		err = errAccessDenied
+	} else if request.Action != "sign" && (request.Audience != "" || request.Path != "" || localDecision != (request.Digest != "")) {
 		err = errors.New("unexpected fields in remote security request")
-	} else if (request.Action == "forward") != (request.Forward != nil) {
+	} else if (request.Action == "forward" || request.Action == "forward-desktop") != (request.Forward != nil) {
 		err = errors.New("unexpected binding request")
 	} else if request.Action != "policy" && request.Policy != nil {
 		err = errors.New("unexpected security policy")
 	} else {
 		switch request.Action {
+		case "local-review":
+			response.Review, err = authority.pendingLocalReview()
+		case "local-approve", "local-deny":
+			err = authority.decideLocalReview(ctx, peerPID, request.Digest, request.Action == "local-approve")
+		case "host-approval":
+			err = authority.requestHostApproval(ctx, peerPID, request.Permission)
 		case "forward":
 			response.Ticket, err = authority.prepareBindings(ctx, peerPID, *request.Forward)
+		case "forward-desktop":
+			err = authority.forwardFromDesktop(ctx, peerPID, *request.Forward)
 		case "revoke-forward":
 			authority.mutex.Lock()
 			authority.forwardRevision++

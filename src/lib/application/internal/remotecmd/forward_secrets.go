@@ -23,6 +23,7 @@ import (
 
 type forwardingOptions struct {
 	selection          *secretenv.Selection
+	brokerScope        string
 	approval           string
 	lease              time.Duration
 	leaseRequested     bool
@@ -32,10 +33,14 @@ type forwardingOptions struct {
 }
 
 func (options forwardingOptions) hasAuthorization() bool {
-	return options.approval != "" || options.reuse || options.leaseRequested
+	return options.brokerScope != "" || options.approval != "" || options.reuse || options.leaseRequested
 }
 
 func (options forwardingOptions) validateAuthorization() error {
+	if options.brokerScope != "" && (!validForwardingDigest(options.brokerScope) || options.reuse || options.approval != "" || options.leaseRequested) {
+		return errors.New("--broker-forward requires a reviewed sender_scope without --reuse-forward, --approve-forward or --lease")
+	}
+
 	if options.reuse && (options.approval != "" || options.leaseRequested) {
 		return errors.New("--reuse-forward cannot be combined with --approve-forward or --lease")
 	}
@@ -62,6 +67,15 @@ type forwardingPlan struct {
 func planForwarding(bundle *contract.Bundle,
 	workdir string,
 	cli *secretenv.Selection) (*forwardingPlan, error) {
+	selection, err := forwardingSelection(bundle, cli)
+	if err != nil || selection == nil {
+		return nil, err
+	}
+
+	return projectBindingPlan(workdir, selection)
+}
+
+func forwardingSelection(bundle *contract.Bundle, cli *secretenv.Selection) (*secretenv.Selection, error) {
 	entry := &workflow.Workflow{}
 	if len(bundle.TerminalArgv) == 0 {
 		// Bundle validation already rejects duplicate case-folded paths.
@@ -116,7 +130,7 @@ func planForwarding(bundle *contract.Bundle,
 		return nil, err
 	}
 
-	return projectBindingPlan(workdir, selection)
+	return selection, nil
 }
 
 func projectBindingPlan(workdir string, selection *secretenv.Selection) (*forwardingPlan, error) {
@@ -275,6 +289,10 @@ func (plan forwardingPlan) authorize(ctx context.Context,
 	submission contract.Submission,
 	scope string,
 	options forwardingOptions) error {
+	if options.brokerScope != "" {
+		return remoteio.RequestDesktopForwarding(ctx, client, submission, plan.selection, scope)
+	}
+
 	if !options.reuse {
 		closeAgent, err := startTerminalSecurityAgent(ctx)
 		if err != nil {

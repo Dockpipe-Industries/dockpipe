@@ -40,6 +40,8 @@ type BrokerState struct {
 }
 
 type Broker struct {
+	lockedAlerts         map[string]lockedAlertRoute
+	push                 *approvalPushConfig
 	oidc                 *NetworkOIDC
 	builtinOIDC          atomic.Pointer[BuiltinOIDC]
 	builtinConnector     *NetworkOIDC
@@ -226,7 +228,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = MaxMonitoringBytes
 	}
 	switch r.URL.Path {
-	case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCRedeemPath:
+	case ApprovalPushPath, BindingEnrollmentPath, ApprovalInboxPath, BindingReviewPath, BindingDecisionPath, contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCRedeemPath:
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
@@ -312,6 +314,12 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if record, ok := b.scopedSessions[session]; ok && b.scopedSessionCurrent(record) {
 			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, true, func() (any, error) {
 				switch r.URL.Path {
+				case ApprovalPushPath:
+					return b.registerPush(session, body)
+				case BindingEnrollmentPath:
+					return b.bindingEnrollment(session, record.key, body)
+				case ApprovalInboxPath, BindingReviewPath, BindingDecisionPath:
+					return b.bindingDecision(session, record.key, r.URL.Path, body)
 				case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath:
 					if b.mobileApprovals == nil {
 						return nil, errAccessDenied
@@ -320,8 +328,12 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				case ScopedStatusPath:
 					return struct{}{}, nil
 				case ScopedSignOutPath:
-					if Decode(body, &struct{}{}) != nil {
+					var options SessionLock
+					if Decode(body, &options) != nil {
 						return nil, errAccessDenied
+					}
+					if options.KeepAlerts {
+						b.rememberLockedRoute(session, record)
 					}
 					delete(b.scopedSessions, session)
 					b.revokeScopedConnections()

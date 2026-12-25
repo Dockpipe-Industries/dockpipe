@@ -71,6 +71,8 @@ cp "$transport_directory/libdockpipe_mobile_transport.h" "$transport_directory/d
 
 "$qt_cmake" -S "$mobile_directory" -B "$build_directory/preview-app" \
     -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CONFIGURATION_TYPES=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
+    "-DDOCKPIPE_FIREBASE_RESOURCES=${DOCKPIPE_FIREBASE_RESOURCES:-}" \
+    "-DDOCKPIPE_BIOMETRIC_CHECK=${DOCKPIPE_BIOMETRIC_CHECK:-OFF}" \
     "-DANDROID_ABI=$abi" "-DANDROID_PLATFORM=android-$minimum_api" \
     "-DANDROID_SDK_ROOT=$sdk" "-DANDROID_NDK_ROOT=$ndk" "-DQT_HOST_PATH=$qt_host_path" \
     -DQT_ANDROID_BUILD_ALL_ABIS=OFF "-DDOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY=$transport"

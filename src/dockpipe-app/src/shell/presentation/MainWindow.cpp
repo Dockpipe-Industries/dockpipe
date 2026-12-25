@@ -26,6 +26,7 @@
 #include "RemoteAccessMonitor.h"
 #include "RemoteCommand.h"
 #include "RemoteWorkflowMonitor.h"
+#include "ApprovalInbox.h"
 #include "NotificationBell.h"
 #include <QDateTime>
 #include <QToolBar>
@@ -644,6 +645,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     };
     connect(m_remoteAccess, &RemoteAccessMonitor::changed, m_remoteWidget, updatePairingNotifications);
     updatePairingNotifications();
+    attachApprovalInbox(*m_notifications, *m_remoteAccess);
 
     connect(m_remoteWidget, &RemoteWidget::pendingPairingsChanged, m_notifications, [this](const QJsonArray &requests) {
         QVector<NotificationBell::PendingAction> actions;

@@ -1,0 +1,58 @@
+name: iPhone build qualification
+
+on:
+  pull_request:
+    branches: [dev, staging, master]
+    paths:
+      - .github/workflows/mobile-ios.yml
+      - src/dockpipe-mobile/**
+      - src/lib/domain/remote/mobile_approval.go
+      - src/lib/infrastructure/remote/binding_*.go
+      - src/lib/infrastructure/remote/host_approval.go
+      - src/lib/infrastructure/remote/trusted_*.go
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  unsigned-iphone:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Verify macOS host and paired authentication decisions
+        run: |
+          # Keep Darwin socket paths short and avoid the /var symlink.
+          auth_tmp="$(mktemp -d /private/tmp/dockpipe-auth.XXXXXXXX)"
+          TMPDIR="$auth_tmp" go test -count=1 ./src/lib/infrastructure/remote -run '^TestTrusted(PlatformAuth|HostAuth|AuthPolicy)$'
+          rmdir "$auth_tmp"
+      - name: Prepare Qt host tools and iOS kit
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/python" -m pip install aqtinstall==3.3.0
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop 6.9.3 clang_64 -O "$RUNNER_TEMP/Qt"
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac ios 6.9.3 ios -O "$RUNNER_TEMP/Qt"
+      - name: Compile phone diagnostic without signing
+        env:
+          DOCKPIPE_BIOMETRIC_CHECK: 'ON'
+        run: |
+          bash src/dockpipe-mobile/build-ios.sh iphoneos \
+            "$RUNNER_TEMP/Qt/6.9.3/ios/bin/qt-cmake" "$RUNNER_TEMP/phone"
+      - name: Compile notification support without signing
+        run: |
+          entitlements="$RUNNER_TEMP/approval-check.entitlements"
+          plutil -create xml1 "$entitlements"
+          plutil -insert aps-environment -string development "$entitlements"
+          DOCKPIPE_APNS_ENTITLEMENTS="$entitlements" \
+            bash src/dockpipe-mobile/build-ios.sh iphoneos \
+              "$RUNNER_TEMP/Qt/6.9.3/ios/bin/qt-cmake" "$RUNNER_TEMP/notification-check"

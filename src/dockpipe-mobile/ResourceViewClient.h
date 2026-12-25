@@ -21,6 +21,10 @@ public:
     Q_INVOKABLE void request(const QVariantMap &intent);
     Q_INVOKABLE void requestTerminal(const QVariantMap &intent);
     Q_INVOKABLE void requestApp(const QVariantMap &intent);
+    Q_INVOKABLE bool alertsSupported() const;
+    Q_INVOKABLE void enableAlerts();
+    Q_INVOKABLE QString takeAlert();
+    Q_INVOKABLE bool registerAlerts();
     Q_INVOKABLE void requestWorkflow(const QVariantMap &intent);
     Q_INVOKABLE void reset();
     Q_INVOKABLE bool presentHostedReview();

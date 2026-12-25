@@ -138,6 +138,22 @@
         <source>Browser &amp; Monitoring</source>
         <translation>Browser &amp; Monitoring</translation>
     </message>
+    <message>
+        <source>Approvals</source>
+        <translation>Approvals</translation>
+    </message>
+    <message>
+        <source>Approve workflow secret access</source>
+        <translation>Approve workflow secret access</translation>
+    </message>
+    <message>
+        <source>Host permission IDs</source>
+        <translation>Host permission IDs</translation>
+    </message>
+    <message>
+        <source>Review host permissions</source>
+        <translation>Review host permissions</translation>
+    </message>
 </context>
 <context>
     <name>ActivityWidget</name>
@@ -17770,6 +17786,67 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Looking for the Cockpit download…</translation>
+    </message>
+</context>
+<context>
+    <name>ApprovalInbox</name>
+    <message>
+        <source>%1 (PID %2) on %3 requests %4.
+%5
+Expires %6</source>
+        <translation>%1 (PID %2) on %3 requests %4.
+%5
+Expires %6</translation>
+    </message>
+    <message>
+        <source>Access request</source>
+        <translation>Access request</translation>
+    </message>
+    <message>
+        <source>Allow workflow %1 on %2 to read %3 from %4 once?
+Expires %5</source>
+        <translation>Allow workflow %1 on %2 to read %3 from %4 once?
+Expires %5</translation>
+    </message>
+    <message>
+        <source>Approval requires the enrolled biometric device.</source>
+        <translation>Approval requires the enrolled biometric device.</translation>
+    </message>
+    <message>
+        <source>Approve once</source>
+        <translation>Approve once</translation>
+    </message>
+    <message>
+        <source>Bundle %1
+Sender scope %2
+Broker %3</source>
+        <translation>Bundle %1
+Sender scope %2
+Broker %3</translation>
+    </message>
+    <message>
+        <source>Decision unconfirmed. Refresh before retrying.</source>
+        <translation>Decision unconfirmed. Refresh before retrying.</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Deny</translation>
+    </message>
+    <message>
+        <source>Dismiss instructions</source>
+        <translation>Dismiss instructions</translation>
+    </message>
+    <message>
+        <source>Request unavailable or changed.</source>
+        <translation>Request unavailable or changed.</translation>
+    </message>
+    <message>
+        <source>Review access</source>
+        <translation>Review access</translation>
+    </message>
+    <message>
+        <source>The host must also complete PAM authentication.</source>
+        <translation>The host must also complete PAM authentication.</translation>
     </message>
 </context>
 </TS>

@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: page
 
+    signal enrollRequested()
+
     required property var theme
     required property bool active
     required property bool signedIn
@@ -136,6 +138,8 @@ Item {
     }
 
     onActiveChanged: {
+        if (!active)
+            bindingDialog.close()
         refreshPending = active
         refreshWhenReady()
     }
@@ -144,6 +148,7 @@ Item {
         if (!signedIn) {
             cancelIntent = null
             confirmCancel.close()
+            bindingDialog.close()
             choices = []
             runs = []
             unconfirmedRuns = ({})
@@ -174,6 +179,20 @@ Item {
             const reply = transport.result
             page.message = reply.message || ""
             switch (page.action) {
+            case "binding-review":
+                if (page.active && reply.device) {
+                    bindingDialog.review = reply.review || null
+                    bindingDialog.device = reply.device
+                    bindingDialog.signingKey = reply.signingKey || ""
+                    bindingDialog.digest = reply.digest || ""
+                    bindingDialog.open()
+                }
+                break
+            case "binding-approve":
+            case "binding-deny":
+                if (!reply.message)
+                    page.message = qsTr("Decision recorded. Check the desktop for the execution result.")
+                break
             case "catalog":
                 page.replaceListEntries(reply.choices || [], false)
                 if (page.selected && !page.run && !reply.message) {
@@ -244,6 +263,15 @@ Item {
         anchors.topMargin: page.theme.gutter
         anchors.bottomMargin: page.theme.gutter
         spacing: page.theme.pageSpacing
+
+        WorkflowButton {
+            objectName: "reviewWorkflowBindings"
+            Layout.fillWidth: true
+            visible: !page.viewingDetails && page.signedIn
+            enabled: page.refreshAvailable
+            text: qsTr("Review secret access…")
+            onClicked: page.request({ action: "binding-review" })
+        }
 
         TabBar {
             id: workflowTabs
@@ -488,6 +516,18 @@ Item {
                 confirmCancel.intent = { action: "cancel", id: page.run.id, machine: page.run.machine }
                 confirmCancel.open()
             }
+        }
+    }
+
+    BindingReviewDialog {
+        id: bindingDialog
+
+        onEnrollRequested: page.enrollRequested()
+
+        theme: page.theme
+        available: page.active && page.signedIn && page.refreshAvailable
+        onDecided: function(action, digest) {
+            page.request({ action: action, id: digest })
         }
     }
 

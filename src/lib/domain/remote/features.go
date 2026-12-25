@@ -128,6 +128,7 @@ func (root FeatureRoot) AllowsWorkspaceFeature(action string) bool {
 type FeatureCatalog struct {
 	// TerminalOnly marks broker-local discovery without a live feature publication.
 	TerminalOnly             bool                         `json:"-"`
+	LocalBindingAudience     string                       `json:"local_binding_audience,omitempty"`
 	BindingGrants            []string                     `json:"binding_grants,omitempty"`
 	Apps                     []RemoteApp                  `json:"apps,omitempty"`
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`
@@ -164,6 +165,9 @@ func (catalog FeatureCatalog) Validate() error {
 }
 
 func (catalog FeatureCatalog) validate() error {
+	if catalog.LocalBindingAudience != "" && (!featureDigest(catalog.LocalBindingAudience) || !catalog.WorkflowOnly || len(catalog.BindingGrants) == 0 || len(catalog.WorkflowProfiles) != 0) {
+		return errors.New("invalid local binding worker")
+	}
 	if !validAccessValues(catalog.BindingGrants, featureDigest) || len(catalog.BindingGrants) > MaxProfiles ||
 		len(catalog.BindingGrants) != 0 && !catalog.WorkflowDelivery {
 		return errors.New("invalid binding delivery grants")
