@@ -263,7 +263,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "outputs"
-            for base, dry_run in (("e7ef8ba91624003c07438cccf6310a79dbd66f9e", "true"), ("b" * 40, "false")):
+            for base, dry_run in (("c39a098a76ac8f9d5af04005e4d214b20b51a20a", "true"), ("b" * 40, "false")):
                 output.write_text("")
                 environment = dict(os.environ, GITHUB_REF="refs/heads/staging", GITHUB_EVENT_NAME="push",
                                    RELEASE_ENABLED="true", GITHUB_SHA="a" * 40, GITHUB_RUN_ID="1234",
