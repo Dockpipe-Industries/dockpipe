@@ -40,7 +40,7 @@ const usage = `dockpipe remote <command> [options]
           [--forward-local] [--forward-enroll | --forward-approver network | --forward-approver <scoped-client-fingerprint> [--forward-biometric <key-fingerprint>]] [--forward-pam] [--allow-network-approvals]
   forward-identity                               Show the scoped client fingerprint
   serve --approval-host <registered-node> (--forward-enroll | --forward-approver network | --forward-approver <device> --forward-biometric <key>)
-          [--forward-pam | --trusted-phone-auth]
+          [--forward-pam | --trusted-phone-auth [--host-prompt both|on-demand]]
   review-local                                   Decide one pending alternative authentication request locally
   request-approval --permission <operation>      Request a local host check through the foreground broker
   approval-inbox                                 Check for a pending decision without opening it
@@ -239,6 +239,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	forwardBiometric := flags.String("forward-biometric", "", "require the enrolled per-use biometric signing key fingerprint")
 	pushConfig := flags.String("approval-push", "", "absolute path to private provider configuration")
 	allowNetwork := flags.Bool("allow-network-approvals", false, "also allow explicitly granted network clients alongside QR enrollment")
+	hostPrompt := flags.String("host-prompt", "", "native prompt for trusted phone authentication on this host: both (default) or on-demand")
 	trustedPhone := flags.Bool("trusted-phone-auth", false, "allow pinned biometric or local OS verification for dedicated application authentication requests")
 	approvalHost := flags.String("approval-host", "", "registered host for local permission checks")
 	permission := flags.String("permission", "", "host permission operation")
@@ -381,6 +382,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if (command == "request-approval") != (*permission != "") {
 		return errors.New("request-approval requires --permission")
+	}
+	if *hostPrompt != "" && (!*trustedPhone || *hostPrompt != "both" && *hostPrompt != "on-demand") {
+		return errors.New("--host-prompt requires --trusted-phone-auth and either both or on-demand")
 	}
 	if *trustedPhone && (*approvalHost == "" || *requireForwardPAM || *allowNetwork || !*forwardEnroll && !biometricRequested) {
 		return errors.New("--trusted-phone-auth requires --approval-host and --forward-enroll or both pins, without network delegation or --forward-pam")
@@ -687,6 +691,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 				}
 
 				policy.TrustedPhoneAuth = *trustedPhone
+				policy.LocalPromptOnDemand = *hostPrompt == "on-demand"
 				policy.Local = *forwardLocal
 				policy.PushConfig = *pushConfig
 				policy.AllowNetwork = *allowNetwork

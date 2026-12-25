@@ -29,9 +29,10 @@ func trustedFixture(t *testing.T) (*bindingFixture, *Client, *ecdsa.PrivateKey) 
 	}
 
 	policy := DesktopForwarding{
-		TrustedPhoneAuth: true,
-		Approver:         remoteidentity.Fingerprint(phone.Identity.PublicKey),
-		BiometricKey:     pin,
+		TrustedPhoneAuth:    true,
+		LocalPromptOnDemand: true,
+		Approver:            remoteidentity.Fingerprint(phone.Identity.PublicKey),
+		BiometricKey:        pin,
 	}
 	if err := f.broker.EnableHostApprovals(f.job.Node, policy); err != nil {
 		t.Fatal(err)
@@ -154,6 +155,7 @@ func TestTrustedHostAuth(t *testing.T) {
 func TestTrustedAuthPolicy(t *testing.T) {
 	f := desktopBindingFixture(t)
 	for _, policy := range []DesktopForwarding{
+		{LocalPromptOnDemand: true, Enroll: true},
 		{TrustedPhoneAuth: true, Approver: "network"},
 		{TrustedPhoneAuth: true, Approver: Hash("phone")},
 		{TrustedPhoneAuth: true, Enroll: true, AllowNetwork: true},

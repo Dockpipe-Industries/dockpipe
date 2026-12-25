@@ -17,7 +17,7 @@ import (
 // Exercise the host collector and signed session on each native runner.
 // The local authenticator is a fixture, so CI never opens OS prompts.
 func TestTrustedPlatformAuth(t *testing.T) {
-	for _, decision := range []string{"local", "phone", "deny"} {
+	for _, decision := range []string{"local", "phone", "deny", "dismissed"} {
 		t.Run(decision, func(t *testing.T) {
 			_, broker, _, server := testBroker(t)
 			a := broker.security
@@ -51,6 +51,25 @@ func TestTrustedPlatformAuth(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
+			platform := a.platform.(*securityFixturePlatform)
+			promptStarted := make(chan struct{})
+			promptStopped := make(chan struct{})
+			approveLocally := make(chan struct{})
+			platform.authenticate = func(prompt context.Context) error {
+				close(promptStarted)
+				defer close(promptStopped)
+
+				if decision == "dismissed" {
+					return context.Canceled
+				}
+				select {
+				case <-approveLocally:
+					return nil
+				case <-prompt.Done():
+					return prompt.Err()
+				}
+			}
+
 			result := make(chan error, 1)
 			go func() {
 				result <- a.requestHostApproval(ctx, os.Getpid(), "dockpipe-auth")
@@ -61,11 +80,17 @@ func TestTrustedPlatformAuth(t *testing.T) {
 				t.Fatal("wrong native review")
 			}
 
+			select {
+			case <-promptStarted:
+			case <-ctx.Done():
+				t.Fatal("native prompt did not start automatically")
+			}
+
 			if decision == "local" {
-				err = a.decideLocalReview(ctx, os.Getpid(), review.Digest(), true)
+				close(approveLocally)
 			} else {
 				reply := BindingDecision{Digest: review.Digest(), Decision: "deny"}
-				if decision == "phone" {
+				if decision != "deny" {
 					reply.Decision = "approve"
 					reply.Proof = signFixtureReview(t, key, review)
 				}
@@ -76,6 +101,14 @@ func TestTrustedPlatformAuth(t *testing.T) {
 			}
 			if err := <-result; (err == nil) != (decision != "deny") {
 				t.Fatal("unexpected host outcome", err)
+			}
+			select {
+			case <-promptStopped:
+			default:
+				t.Fatal("native authentication still running after decision")
+			}
+			if _, err := phone.ApprovalInbox(ctx); err == nil {
+				t.Fatal("phone could still review a completed request")
 			}
 		})
 	}

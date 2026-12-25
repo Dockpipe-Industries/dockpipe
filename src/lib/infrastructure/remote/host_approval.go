@@ -57,6 +57,9 @@ func (b *Broker) EnableHostApprovals(node string, policy DesktopForwarding) erro
 	if a == nil || !contract.ValidID(node) || policy.Review != nil || policy.Local {
 		return errAccessDenied
 	}
+	if policy.LocalPromptOnDemand && !policy.TrustedPhoneAuth {
+		return errAccessDenied
+	}
 	if policy.TrustedPhoneAuth && (policy.AllowNetwork || policy.StepUp != nil || !policy.Enroll && policy.BiometricKey == "") {
 		return errAccessDenied
 	}
@@ -167,6 +170,12 @@ func (a *SecurityAuthority) requestHostApproval(ctx context.Context, pid int, pe
 
 	ctx, cancel := context.WithDeadline(ctx, state.review.Expires)
 	defer cancel()
+
+	if alternativeAuth(permission) && policy.TrustedPhoneAuth && !policy.LocalPromptOnDemand {
+		stopPrompt := a.startLocalPrompt(ctx, pid, state)
+		defer stopPrompt()
+	}
+
 	select {
 	case <-ctx.Done():
 		return errAccessDenied

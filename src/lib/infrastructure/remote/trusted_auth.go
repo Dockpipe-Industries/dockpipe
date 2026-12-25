@@ -28,6 +28,31 @@ func (a *SecurityAuthority) pendingLocalReview() (*BindingReview, error) {
 	return &review, nil
 }
 
+// Start only after the request is visible to the enrolled phone. Native
+// unavailability or dismissal leaves the other method available. An explicit
+// Dockpipe denial closes both. Join before returning to the IPC client.
+func (a *SecurityAuthority) startLocalPrompt(ctx context.Context, pid int, state *bindingReviewState) func() {
+	a.mutex.Lock()
+	if !a.localReviewCurrent(state) {
+		a.mutex.Unlock()
+		return func() {}
+	}
+	digest := state.review.Digest()
+	a.mutex.Unlock()
+
+	prompt, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		_ = a.decideLocalReview(prompt, pid, digest, true)
+	}()
+
+	return func() {
+		cancel()
+		<-stopped
+	}
+}
+
 func (a *SecurityAuthority) decideLocalReview(ctx context.Context, pid int, digest string, approve bool) error {
 	a.mutex.Lock()
 	state := a.hostReview
@@ -44,8 +69,7 @@ func (a *SecurityAuthority) decideLocalReview(ctx context.Context, pid int, dige
 	}
 	a.mutex.Unlock()
 
-	// The OS prompt is opt-in. An unattended workstation should not prompt
-	// just because the user is handling the request on a paired phone.
+	// A decision on another surface cancels this native prompt.
 	prompt, cancel := context.WithDeadline(ctx, state.review.Expires)
 	defer cancel()
 	go func() {

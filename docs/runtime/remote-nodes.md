@@ -1441,12 +1441,26 @@ On Linux, Windows or macOS a same-user client can run
 `dockpipe remote request-approval --permission dockpipe-auth`. This asks
 for one Dockpipe application authentication. Review the client process,
 PID, host and operation on the phone. Approve with a fresh biometric check
-or deny. Alternatively, run `dockpipe remote review-local` on the requesting
-machine while the request is pending. Check the details and enter `approve`
-to use the existing OS prompt (polkit, Windows Hello or macOS authentication),
-or `deny` to close the request. The first valid decision wins. Leaving the
-local review without a decision keeps the phone option available until the
-90-second deadline. A stale decision cannot authorize another request.
+or deny. Each foreground host chooses its own `--host-prompt` setting at
+startup. A client cannot change the prompt policy.
+
+| Setting | What the host does |
+| --- | --- |
+| `both` (default with `--trusted-phone-auth`) | Start the native prompt as the phone request becomes available. Use either method. |
+| `on-demand` | Offer phone review immediately. Run `dockpipe remote review-local` on this host for a local decision. |
+
+The native method is the host's configured Dockpipe OS check (polkit, Windows
+Hello or macOS authentication). Linux fingerprint availability depends on
+the local authentication agent and its PAM configuration. The installed
+polkit action may describe this as unlocking Dockpipe remote access.
+Verify the request before authenticating. An OS dialog that is dismissed or
+unavailable leaves the phone option open until the 90-second deadline.
+
+To inspect a pending request, run `dockpipe remote review-local`. Check the
+process, host and permission. Enter `approve` to start local verification
+when no prompt is active, or `deny` to reject the request everywhere.
+The first valid decision wins. Dockpipe cancels outstanding verification
+and rejects stale replies. A delivered notification may still be visible.
 
 The requesting process receives only its own result. This grants no OS rights,
 issues no reusable ticket and does not intercept login, sudo, UAC or privacy
