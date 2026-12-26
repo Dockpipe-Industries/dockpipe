@@ -9,7 +9,7 @@ Objective contract:
 
 - objective_id: forgepipe-spatial-ecosystem-extraction-2026-10-16
 - state: executing
-- execution_skill: dorkpipe-objective-execution
+- execution_skill: dockpipe-objective-execution
 - execution_authority: user-approved implementation and continuation; current publication scope is package candidates and Dockpipe staging only
 - authorized_objective: inventory-first extraction into ForgePipe, MesaMoto, SpatialPipe,
   Spatial-Web and the existing optional Cockpit package
