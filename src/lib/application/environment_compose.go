@@ -121,7 +121,7 @@ func reconcileCompose(definition managedenvironment.Definition, service, expecte
 
 	current, _, err := remotecmd.ComposeReview(ctx, definition, service, "")
 	if err != nil || current != digest {
-		return errors.New("Compose sources changed during review")
+		return errors.New("the Compose source files changed during review")
 	}
 	return infrastructure.ReconcileCompose(ctx, *project, service, id, values)
 }

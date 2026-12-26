@@ -55,7 +55,7 @@ func ComposeReview(ctx context.Context, definition managedenvironment.Definition
 		return digest, nil, nil
 	}
 	if digest != approval {
-		return "", nil, errors.New("Compose scope changed; review the service again")
+		return "", nil, errors.New("the Compose scope changed; review the service again")
 	}
 	if plan == nil {
 		return digest, nil, nil
@@ -63,7 +63,7 @@ func ComposeReview(ctx context.Context, definition managedenvironment.Definition
 
 	values, err := plan.resolve(ctx, contract.Submission{}, scope.Provider)
 	if err != nil {
-		return "", nil, errors.New("Compose binding resolution failed; check local provider approval")
+		return "", nil, errors.New("cannot resolve Compose bindings; check local provider approval")
 	}
 	return digest, values, nil
 }

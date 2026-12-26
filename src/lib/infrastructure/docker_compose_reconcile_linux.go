@@ -31,7 +31,7 @@ func ReconcileCompose(ctx context.Context, project managedenvironment.ComposePro
 	}
 	id, err := ComposeServiceID(existing, service)
 	if err != nil || id != expected {
-		return errors.New("Compose container changed during review")
+		return errors.New("the Compose container changed during review")
 	}
 
 	var input bytes.Buffer
@@ -81,7 +81,7 @@ func ReconcileCompose(ctx context.Context, project managedenvironment.ComposePro
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errors.New("Compose update failed; inspect status before retrying")
+		return errors.New("the Compose update failed; inspect status before retrying")
 	}
 	return nil
 }

@@ -55,7 +55,7 @@ func ComposeSnapshot(ctx context.Context, worker contract.ConnectionMember) (tel
 	}
 	operation, err := awaitFeature(ctx, client, request)
 	if err != nil || operation.Status != "success" || operation.Result == nil || json.Unmarshal(operation.Result.Payload, &snapshot) != nil {
-		return telemetry.DockerSnapshot{}, target, errors.New("Compose worker inventory unavailable")
+		return telemetry.DockerSnapshot{}, target, errors.New("cannot load the Compose worker inventory")
 	}
 	return snapshot, target, nil
 }
