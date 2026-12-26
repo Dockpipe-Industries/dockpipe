@@ -3,7 +3,7 @@
 Objective contract:
 - objective_id: staging-release-channel
 - state: waiting_for_user
-- execution_skill: dorkpipe-objective-execution
+- execution_skill: dockpipe-objective-execution
 - execution_authority: approved_objective_creation
 - authorized_objective: independently version package output; automatically build and publish an installable staging candidate after successful staging CI; prepare isolated Terraform infrastructure through the existing package.
 - done_when: focused version/cache, release admission/publication and infrastructure isolation checks pass; staging infrastructure and publication credentials are ready; the full release path is prepared for activation and end-to-end qualification after the required Git checkpoint/promotion approval.

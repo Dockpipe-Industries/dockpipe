@@ -1,6 +1,6 @@
 # Objective Execution And Session Handoffs
 
-Use `dorkpipe-objective-execution` for a bounded outcome that requires multiple checkpoints. Keep
+Use `dockpipe-objective-execution` for a bounded outcome that requires multiple checkpoints. Keep
 one objective in the current task until its observable `done_when` passes, it is genuinely blocked,
 required verification fails, or the user cancels it. Do not ask for a new approval or create a task
 after each edit, test, audit, deployment step, credential check, failure, or retry.
@@ -40,12 +40,12 @@ automatically because the conversation is long or because an external action is 
 
 ## User-requested handoff
 
-Use `dorkpipe-task-handoff` only after the user requests a fresh task or continuation. It has one
+Use `dockpipe-task-handoff` only after the user requests a fresh task or continuation. It has one
 mode: `continue_objective`.
 
 The handoff transports the same objective id, authority, `done_when`, invariants, exclusions,
 dirty-tree ownership, completed proof, effect and retry evidence, and next checkpoint. It grants no
-new execution scope. Follow the rendered skill's delivery instructions: create exactly one fresh
+new execution scope. Follow the installed skill's delivery instructions: create exactly one fresh
 task when supported, or return one paste-ready prompt for the user to open a fresh chat. Preserve
 the active checkout or managed worktree and its owned state, then stop the old task.
 

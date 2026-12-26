@@ -11,7 +11,7 @@ Route tasks to the smallest sufficient context set while preserving repo-specifi
 - `AGENTS.md` is the short router.
 - `docs/agents/index.yaml` is the machine-readable map.
 - `docs/agents/*.md` are focused rule files.
-- DorkPipe skills hold reusable assistant behavior.
+- The `dockpipe-skills` package holds reusable assistant behavior.
 - Canonical docs hold deeper reference material.
 
 ## Canonical Rule
