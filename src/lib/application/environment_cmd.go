@@ -15,11 +15,13 @@ import (
 	"syscall"
 
 	"dockpipe/src/lib/application/internal/remotecmd"
+	"dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/model/managedenvironment"
 )
 
 const environmentUsage = `Usage:
+  dockpipe environment generate --kind compose --name NAME --project PROJECT --compose-file ABSOLUTE_PATH... [--node NODE --fingerprint HASH] [--file PATH | --personal]
   dockpipe environment generate --name NAME --kind vm|container --workflow NAME [--package NAME] [--storage-profile NAME] [--file PATH | --personal]
   dockpipe environment create   --name NAME --kind vm|container --workflow NAME [--package NAME] [--storage-profile NAME] [--file PATH] [--workdir DIR] [-- WORKFLOW_ARGS...]
   dockpipe environment generate --name NAME --kind container (--image IMAGE | --preset PRESET) [CONTAINER_OPTIONS] [--file PATH | --personal]
@@ -30,6 +32,8 @@ const environmentUsage = `Usage:
   dockpipe environment apply    (--file PATH | --name NAME) [--workdir DIR] [-- WORKFLOW_ARGS...]
   dockpipe environment apply    (--file PATH | --name NAME) [--approve PREVIEW_DIGEST]
   dockpipe environment show     (--file PATH | --name NAME)
+  dockpipe environment reconcile (--name NAME | --file PATH) --service SERVICE [--container-id ID] [--approve DIGEST] [--profile PROFILE --job-id ID]
+  dockpipe environment start|stop|restart (--name NAME | --file PATH) --container-id FULL_ID
   dockpipe environment status   (--file PATH | --name NAME)
   dockpipe environment administrator-input --file PATH [--rule INDEX --expected-sha256 HASH --setting allow|deny]
 ` + environmentAccessMatrixUsage + `
@@ -82,10 +86,13 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	name := flags.String("name", "", "Environment name")
 	var definition managedenvironment.Definition
 	var kind string
+	var project managedenvironment.ComposeProject
+	var worker remote.ConnectionMember
 	var personal bool
 	var printPath bool
 	var workdir string
 	var approval string
+	var containerID, service, profile, jobID string
 	var definitionRoot string
 	var expectedDefinition string
 	var reviewedWorkflow string
@@ -98,6 +105,13 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	var hostPort, containerPort uint
 	switch command {
 	case "generate", "create":
+		flags.StringVar(&project.Project, "project", "", "Existing Compose project")
+		flags.StringVar(&worker.Node, "node", "", "Paired worker")
+		flags.StringVar(&worker.Fingerprint, "fingerprint", "", "Paired fingerprint")
+		flags.Func("compose-file", "Ordered Compose file", func(value string) error {
+			project.Files = append(project.Files, value)
+			return nil
+		})
 		flags.StringVar(&kind, "kind", "", "Environment kind")
 		flags.StringVar(&workflow.Workflow, "workflow", "", "Provisioning workflow")
 		flags.StringVar(&workflow.Package, "package", "", "Optional workflow package")
@@ -119,9 +133,18 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		flags.UintVar(&vm.DiskGiB, "disk-gib", 0, "New VM disk size in GiB")
 		flags.StringVar(&vm.InstallerISO, "installer-iso", "", "VM installer ISO")
 		flags.StringVar(&vm.Resolver, "vm-resolver", "", "Installed VM resolver")
-	case "apply", "show", "status":
+	case "reconcile", "apply", "show", "status", "start", "stop", "restart":
 	default:
 		return fmt.Errorf("unknown environment command %q", command)
+	}
+	if command == "reconcile" || command == "start" || command == "stop" || command == "restart" {
+		flags.StringVar(&containerID, "container-id", "", "Reviewed Compose container ID")
+	}
+	if command == "reconcile" {
+		flags.StringVar(&service, "service", "", "One existing Compose service")
+		flags.StringVar(&approval, "approve", "", "Reviewed Compose scope")
+		flags.StringVar(&profile, "profile", "", "Installed worker CLI profile")
+		flags.StringVar(&jobID, "job-id", "", "Unique remote job identity")
 	}
 	if command == "generate" {
 		flags.BoolVar(&personal, "personal", false, "Save in the Dockpipe user scope")
@@ -163,6 +186,22 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		flags.Visit(func(current *flag.Flag) {
 			provided[current.Name] = true
 		})
+		if kind == "compose" || provided["project"] || provided["compose-file"] || provided["node"] || provided["fingerprint"] {
+			if command != "generate" || kind != "compose" {
+				return errors.New("compose settings require environment generate --kind compose")
+			}
+			for option := range provided {
+				switch option {
+				case "kind", "name", "project", "compose-file", "node", "fingerprint", "file", "personal", "print-path":
+				default:
+					return errors.New("unexpected option for compose")
+				}
+			}
+			if provided["node"] || provided["fingerprint"] {
+				project.Worker = &worker
+			}
+			input.Compose = &project
+		}
 		if provided["host-port"] || provided["container-port"] {
 			container.Publish = &managedenvironment.LocalPort{Host: uint16(hostPort), Container: uint16(containerPort)}
 		}
@@ -222,7 +261,7 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 			}
 			return nil
 		}
-	case "apply", "show", "status":
+	case "reconcile", "apply", "show", "status", "start", "stop", "restart":
 		if (path == "") == (*name == "") {
 			return errors.New("choose exactly one of --file or --name")
 		}
@@ -248,6 +287,12 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		if *name != "" && *name != definition.Name {
 			return errors.New("personal environment name differs from its saved definition")
 		}
+		if command == "start" || command == "stop" || command == "restart" {
+			return controlComposeService(definition.Compose, command, containerID)
+		}
+		if command == "reconcile" {
+			return reconcileCompose(definition, service, containerID, approval, profile, jobID)
+		}
 		if command == "show" {
 			return writeEnvironment(os.Stdout, definition)
 		}
@@ -258,6 +303,9 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 
 	if (reviewedWorkflow != "" || expectedWorkflow != "") && (expectedDefinition == "" || definition.Provision == nil) {
 		return errors.New("reviewed workflow identity requires a reviewed workflow-backed definition")
+	}
+	if definition.Compose != nil {
+		return errors.New("compose observation does not authorize lifecycle changes")
 	}
 	if definition.Kind == managedenvironment.AccessPolicy {
 		if len(workflowArgs) != 0 {

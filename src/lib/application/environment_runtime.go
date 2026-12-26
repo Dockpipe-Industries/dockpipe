@@ -132,7 +132,7 @@ func writeEnvironmentStatus(path string, definition managedenvironment.Definitio
 		return json.NewEncoder(os.Stdout).Encode(status)
 	}
 
-	status := observeEnvironmentRuntime(ctx, definition.Kind, observedEnvironmentInstanceID(path))
+	status := observeDefinition(ctx, definition, observedEnvironmentInstanceID(path))
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -245,5 +245,32 @@ func observeEnvironmentVM(ctx context.Context, instanceID string) environmentRun
 	status.Reason = ""
 	status.RunID = reply.RunID
 	status.Workdir = record.Workdir
+	return status
+}
+
+func observeDefinition(ctx context.Context, definition managedenvironment.Definition, instanceID string) environmentRuntimeStatus {
+	if definition.Compose == nil {
+		return observeEnvironmentRuntime(ctx, definition.Kind, instanceID)
+	}
+
+	status := environmentRuntimeStatus{Schema: environmentRuntimeSchema, State: "unverified"}
+	services, _, err := composeInventory(ctx, *definition.Compose)
+	if err != nil {
+		status.Reason = "compose-inventory-unverified"
+		return status
+	}
+	if len(services) == 0 {
+		status.Reason = "no-compose-services"
+		return status
+	}
+
+	status.Services = services
+	status.State = "stopped"
+	for _, service := range services {
+		if service.State == "running" {
+			status.State = "running"
+			break
+		}
+	}
 	return status
 }

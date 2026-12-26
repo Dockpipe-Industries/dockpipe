@@ -1,6 +1,6 @@
 # Environments
 
-An environment definition describes a VM, a container, or a blue/green target. A VM can declare its
+An environment definition describes a VM, a container, an [existing Compose project](compose-environments.md), or a blue/green target. A VM can declare its
 guest OS and hardware, and a Docker container can declare its image and settings.
 A workflow-backed definition uses
 normal project and package workflow resolution, with the workflow provider

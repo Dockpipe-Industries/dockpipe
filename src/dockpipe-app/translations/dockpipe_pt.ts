@@ -4447,12 +4447,12 @@ Selecione uma linha para começar.</translation>
 <context>
     <name>EnvironmentsPage</name>
     <message>
-        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+104"/>
+        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+128"/>
         <source>← Environments</source>
         <translation>← Ambiente</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+16"/>
         <source>Canvas</source>
         <translation>Tela</translation>
     </message>
@@ -4468,12 +4468,12 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+368"/>
+        <location line="+474"/>
         <source>Add Environment</source>
         <translation>Adicionar ambiente</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-434"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>ambiente</translation>
@@ -4485,19 +4485,19 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+31"/>
+        <location line="+62"/>
         <source>Details</source>
         <translation>Detalhes</translation>
     </message>
     <message>
-        <location line="-10"/>
-        <location line="+467"/>
-        <location line="+133"/>
+        <location line="-21"/>
+        <location line="+531"/>
+        <location line="+140"/>
         <source>Name</source>
         <translation>Nome</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-671"/>
         <source>Type</source>
         <translation>Tipo</translation>
     </message>
@@ -4512,35 +4512,35 @@ Selecione uma linha para começar.</translation>
         <translation>Estado</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+372"/>
         <source>Reading environment definitions…</source>
         <translation>Leia as definições ambientais</translation>
     </message>
     <message>
-        <location line="+1123"/>
+        <location line="+1372"/>
         <source>Remote machine</source>
         <translation>Máquina remota</translation>
     </message>
     <message>
-        <location line="-1098"/>
-        <location line="+1094"/>
-        <location line="+74"/>
+        <location line="-1336"/>
+        <location line="+1330"/>
+        <location line="+76"/>
         <source>Virtual machine</source>
         <translation>Máquina Virtual</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1406"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>Escolha um sistema operacional e configure um VM.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1169"/>
+        <location line="+1407"/>
         <source>Container</source>
         <translation>Contêiner</translation>
     </message>
     <message>
-        <location line="-1169"/>
+        <location line="-1407"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>Escolha uma imagem e configure um container Docker.</translation>
     </message>
@@ -4555,12 +4555,12 @@ Selecione uma linha para começar.</translation>
         <translation>Definições ambientais existentes.</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>Add Virtual Machine</source>
         <translation>Adicionar máquina virtual</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>Runs on this computer’s VM provider.</source>
         <translation>Corre sobre o provedor de VM deste computador.</translation>
     </message>
@@ -4571,42 +4571,42 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+963"/>
+        <location line="+1200"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-962"/>
-        <location line="+962"/>
+        <location line="-1199"/>
+        <location line="+1199"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-1198"/>
+        <location line="+1198"/>
         <source>Fedora</source>
         <translation>A Fedora</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+961"/>
+        <location line="-1197"/>
+        <location line="+1198"/>
         <source>Other Linux</source>
         <translation>Outros Linux</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-1197"/>
+        <location line="+1197"/>
         <source>Windows 11</source>
         <translation>Windows 11</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-1192"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>GIB</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Installer ISO file</source>
         <translation>Instalar arquivo ISO</translation>
     </message>
@@ -4616,7 +4616,7 @@ Selecione uma linha para começar.</translation>
         <translation>Procurar…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Select Installer ISO</source>
         <translation>Selecione Instalar ISO</translation>
     </message>
@@ -4626,20 +4626,20 @@ Selecione uma linha para começar.</translation>
         <translation>Imagens ISO (*.iso *. ISO )</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+132"/>
-        <location line="+930"/>
+        <location line="+8"/>
+        <location line="+139"/>
+        <location line="+1162"/>
         <source>Personal</source>
         <translation>Pessoal</translation>
     </message>
     <message>
-        <location line="-1061"/>
-        <location line="+132"/>
+        <location line="-1300"/>
+        <location line="+139"/>
         <source>YAML file</source>
         <translation>arquivo YAML</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>Operating system</source>
         <translation>Sistema operacional</translation>
     </message>
@@ -4659,39 +4659,40 @@ Selecione uma linha para começar.</translation>
         <translation>Dimensão do disco</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-22"/>
+        <location line="+23"/>
         <source>Installer ISO</source>
         <translation>Instalação ISO</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+133"/>
+        <location line="+140"/>
         <source>Save to</source>
         <translation>Salve para</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>The ISO is optional when saving a definition. Disk size applies when the virtual disk is first created.</source>
         <translation>O ISO é opcional quando você salvar uma definição. tamanho do disco aplica-se quando o disco virtual é criado pela primeira vez.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+163"/>
+        <location line="+170"/>
         <source>Save Definition</source>
         <translation>Salvando a definição</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
         <source>Create VM</source>
         <translation>Criação de VM</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+82"/>
         <source>Add Container</source>
         <translation>Adicionar container</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Runs on this computer’s Docker engine.</source>
         <translation>Ele funciona no motor Docker deste computador.</translation>
     </message>
@@ -4752,23 +4753,23 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+797"/>
+        <location line="+1023"/>
         <source>No network</source>
         <translation>Nenhuma rede</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Standard</source>
         <translation>padrão</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+1022"/>
         <source>Restricted capabilities</source>
         <translation>Capacidades restritas</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>Ambos os perfis bloqueam a escalada privilegiada. restrito também diminui todas as capacidades do Linux.</translation>
     </message>
@@ -4788,8 +4789,8 @@ Selecione uma linha para começar.</translation>
         <translation>Startup em</translation>
     </message>
     <message>
-        <location line="-464"/>
-        <location line="+465"/>
+        <location line="-500"/>
+        <location line="+501"/>
         <source>Network</source>
         <translation>Rede</translation>
     </message>
@@ -4799,19 +4800,19 @@ Selecione uma linha para começar.</translation>
         <translation>Segurança</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+660"/>
+        <location line="-773"/>
+        <location line="+778"/>
         <source>Advanced</source>
         <translation>Avançado</translation>
     </message>
     <message>
-        <location line="-671"/>
-        <location line="+222"/>
+        <location line="-789"/>
+        <location line="+304"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-299"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4856,12 +4857,12 @@ Selecione uma linha para começar.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+107"/>
         <source>Inventory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+152"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4906,7 +4907,7 @@ Selecione uma linha para começar.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+258"/>
+        <location line="+283"/>
         <source>Open a remote host’s desktop…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4916,7 +4917,7 @@ Selecione uma linha para começar.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+180"/>
+        <location line="+191"/>
         <source>Use the image’s user</source>
         <translation>Use o usuário da imagem</translation>
     </message>
@@ -5011,19 +5012,19 @@ Selecione uma linha para começar.</translation>
         <translation>Default (permanece em funcionamento para o terminal)</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+74"/>
         <source>Save environment definition</source>
         <translation>Definição ambiental</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+148"/>
-        <location line="+200"/>
+        <location line="+179"/>
+        <location line="+286"/>
         <source>Environment definitions (*.yaml *.yml)</source>
         <translation>Definições ambientais (*.yaml *.yml)</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-459"/>
         <source>Choose a YAML file and include at most 2,048 definitions.</source>
         <translation>Escolha um arquivo YAML e inclua no máximo 2.048 definições.</translation>
     </message>
@@ -5033,7 +5034,27 @@ Selecione uma linha para começar.</translation>
         <translation>Dockpipe não poderia salvar a definição ambiental.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+79"/>
+        <source>Stop service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restart service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Start service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Review service update…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Edit YAML</source>
         <translation>Edição YAML</translation>
     </message>
@@ -5044,12 +5065,12 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+495"/>
+        <location line="+666"/>
         <source>Apply</source>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-639"/>
         <source>Include environment definition files</source>
         <translation>Incluir ficheiros de definição ambiental</translation>
     </message>
@@ -5069,17 +5090,7 @@ Selecione uma linha para começar.</translation>
         <translation>Não pode abrir a definição de ambiente selecionada.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>An access matrix operation is already running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Could not read or update the access matrix.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+32"/>
+        <location line="+154"/>
         <source>The broker did not return a valid policy preview.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5134,7 +5145,7 @@ Selecione uma linha para começar.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Save access policy as</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5176,41 +5187,106 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+39"/>
+        <location line="+43"/>
         <source>Draft saved. Preview it before applying it to the broker.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+83"/>
         <source>This machine</source>
         <translation>Esta máquina</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+13"/>
+        <location line="+21"/>
         <source>Remote</source>
         <translation>Remoto</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="-21"/>
         <source>Local</source>
         <translation>Localidade</translation>
     </message>
     <message>
-        <location line="-1175"/>
-        <location line="+1188"/>
+        <location line="-1381"/>
+        <location line="+1402"/>
         <location line="+1"/>
-        <location line="+124"/>
+        <location line="+172"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-703"/>
+        <source>Another environment operation is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>The environment operation did not complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Could not verify the service preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Review Compose service update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Compose may replace %1. Review the project files, mounts, image and bindings before continuing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Worker  %1
+Fingerprint  %2
+Container  %3
+
+Use the installed profile and the approval digest reviewed on this worker.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Worker profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approval digest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Submit update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Update service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Service update completed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+328"/>
+        <source>Container %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
+        <location line="+28"/>
         <source>No environments yet. Choose Add Environment to get started.</source>
         <translation>Não há ambientes ainda. Escolha Adicionar ambientes para começar.</translation>
     </message>
@@ -5240,7 +5316,12 @@ Selecione uma linha para começar.</translation>
         <translation>Configurações do computador</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+2"/>
+        <source>Manage service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Choose Add Environment to get started.</source>
         <translation>Escolha Adicionar ambiente para começar.</translation>
     </message>
@@ -5321,6 +5402,11 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+21"/>
+        <source>Compose service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Managing broker</source>
         <translation>Broker gerenciador</translation>
     </message>
@@ -5417,6 +5503,11 @@ Selecione uma linha para começar.</translation>
     </message>
     <message>
         <location line="+10"/>
+        <source>Compose · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Access policy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5426,12 +5517,22 @@ Selecione uma linha para começar.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
+        <source>Paired · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Selected file</source>
         <translation>arquivos selecionados</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
+        <source>running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Observed running</source>
         <translation>Observação de corrida</translation>
     </message>
@@ -5441,15 +5542,18 @@ Selecione uma linha para começar.</translation>
         <translation>Observação Parada</translation>
     </message>
     <message>
+        <location line="+2"/>
         <location line="+1"/>
         <source>Runtime unavailable</source>
         <translation>Runtime não disponível</translation>
     </message>
     <message>
+        <location line="-275"/>
         <source>%1 of %2</source>
         <translation>%1 de %2</translation>
     </message>
     <message numerus="yes">
+        <location line="-1"/>
         <source>%n environment(s)</source>
         <translation>
             <numerusform>%n ambiente</numerusform>
@@ -5457,26 +5561,32 @@ Selecione uma linha para começar.</translation>
         </translation>
     </message>
     <message>
+        <location line="-1591"/>
         <source>Environment inventory</source>
         <translation>Inventário de ambientes</translation>
     </message>
     <message>
+        <location line="-73"/>
         <source>More environment actions</source>
         <translation>Mais ações de ambientes</translation>
     </message>
     <message>
+        <location line="-1"/>
         <source>More…</source>
         <translation>Mais…</translation>
     </message>
     <message>
+        <location line="+1672"/>
         <source>No environments match your search.</source>
         <translation>Nenhum ambiente corresponde à busca.</translation>
     </message>
     <message>
+        <location line="-1612"/>
         <source>Search environments</source>
         <translation>Buscar ambientes</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>Search environments…</source>
         <translation>Buscar ambientes…</translation>
     </message>

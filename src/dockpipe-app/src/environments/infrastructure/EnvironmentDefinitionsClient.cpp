@@ -72,11 +72,21 @@ bool parseDefinitions(const QByteArray &bytes, QVector<EnvironmentDefinition> &d
             const bool directContainer = fields.contains("container");
             const bool directVm = fields.contains("vm");
             const bool blueGreen = definition.kind == "blue-green";
+            const bool compose = definition.kind == "compose";
+            if (compose) {
+                const auto project = fields.value("compose").toObject();
+                definition.composeProject = project.value("project").toString();
+                definition.composeFingerprint = project.value("worker").toObject().value("fingerprint").toString();
+                definition.composeWorker = project.value("worker").toObject().value("node").toString();
+                if (definition.composeProject.isEmpty() || project.value("files").toArray().isEmpty()
+                    || fields.contains("provision") || (project.contains("worker") && definition.composeWorker.isEmpty()))
+                    return false;
+            }
             const bool accessPolicy = definition.kind == "access-policy";
             const auto storage = fields.value("storage").toObject();
             definition.storageProfile = storage.value("profile").toString();
             if (fields.value("schema") != "dockpipe.environment/v1" || definition.name.isEmpty()
-                || (definition.kind != "vm" && definition.kind != "container" && !blueGreen && !accessPolicy)
+                || (definition.kind != "vm" && definition.kind != "container" && !blueGreen && !compose && !accessPolicy)
                 || (accessPolicy && (!fields.value("access").isArray() || fields.contains("provision") || directContainer || directVm))
                 || (blueGreen && (fields.value("members").toArray().size() != 2 || fields.contains("provision")))
                 || (directContainer && (definition.kind != "container" || fields.contains("provision")
@@ -85,7 +95,7 @@ bool parseDefinitions(const QByteArray &bytes, QVector<EnvironmentDefinition> &d
                     || definition.vm.value("os").toString().isEmpty()
                     || definition.vm.value("cpus").toInt() <= 0 || definition.vm.value("memory_gib").toInt() <= 0
                     || definition.vm.value("disk_gib").toInt() <= 0))
-                || (!directContainer && !directVm && !blueGreen && !accessPolicy && definition.workflow.isEmpty())
+                || (!directContainer && !directVm && !blueGreen && !compose && !accessPolicy && definition.workflow.isEmpty())
                 || (provision.contains("package") && !provision.value("package").isString())
                 || (fields.contains("storage") && (definition.kind != "vm" || definition.storageProfile.isEmpty()))) {
                 return false;
@@ -98,11 +108,22 @@ bool parseDefinitions(const QByteArray &bytes, QVector<EnvironmentDefinition> &d
                 const auto runtime = object.value("runtime").toObject();
                 const auto state = runtime.value("state").toString();
                 if (runtime.value("schema") != "dockpipe.environment.runtime/v1"
-                    || definition.instanceId.isEmpty() || runtime.value("instance_id") != definition.instanceId
+                    || (!compose && (definition.instanceId.isEmpty() || runtime.value("instance_id") != definition.instanceId))
                     || (state != "running" && state != "stopped" && state != "unverified")) {
                     return false;
                 }
                 definition.runtimeState = state;
+                if (compose) {
+                    const auto services = runtime.value("services").toArray();
+
+                    for (const auto &value : services) {
+                        const auto service = value.toObject();
+                        if (!containerIdPattern.match(service.value("id").toString()).hasMatch()
+                            || service.value("service").toString().isEmpty() || service.value("state").toString().isEmpty())
+                            return false;
+                    }
+                    definition.composeServices = services;
+                }
                 const auto runId = runtime.value("run_id").toString();
                 const auto containerId = runtime.value("container_id").toString();
                 if (definition.kind == "container" && state == "running" && containerIdPattern.match(containerId).hasMatch())

@@ -4447,12 +4447,12 @@ Select a row to get started.</source>
 <context>
     <name>EnvironmentsPage</name>
     <message>
-        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+104"/>
+        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+128"/>
         <source>← Environments</source>
         <translation>← 환경</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+16"/>
         <source>Canvas</source>
         <translation>캔버스</translation>
     </message>
@@ -4468,12 +4468,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+368"/>
+        <location line="+474"/>
         <source>Add Environment</source>
         <translation>환경 추가</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-434"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>주변 환경</translation>
@@ -4485,19 +4485,19 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+31"/>
+        <location line="+62"/>
         <source>Details</source>
         <translation>세부 정보</translation>
     </message>
     <message>
-        <location line="-10"/>
-        <location line="+467"/>
-        <location line="+133"/>
+        <location line="-21"/>
+        <location line="+531"/>
+        <location line="+140"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-671"/>
         <source>Type</source>
         <translation>유형</translation>
     </message>
@@ -4512,35 +4512,35 @@ Select a row to get started.</source>
         <translation>상태</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+372"/>
         <source>Reading environment definitions…</source>
         <translation>환경의 정의를 읽는 것...</translation>
     </message>
     <message>
-        <location line="+1123"/>
+        <location line="+1372"/>
         <source>Remote machine</source>
         <translation>원격 기계</translation>
     </message>
     <message>
-        <location line="-1098"/>
-        <location line="+1094"/>
-        <location line="+74"/>
+        <location line="-1336"/>
+        <location line="+1330"/>
+        <location line="+76"/>
         <source>Virtual machine</source>
         <translation>가상 기계</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1406"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>운영 체제를 선택하고 VM을 설정합니다.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1169"/>
+        <location line="+1407"/>
         <source>Container</source>
         <translation>컨테이너</translation>
     </message>
     <message>
-        <location line="-1169"/>
+        <location line="-1407"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>이미지를 선택하고 Docker 컨테이너를 설정합니다.</translation>
     </message>
@@ -4555,12 +4555,12 @@ Select a row to get started.</source>
         <translation>기존의 환경 정의에 대한 개방.</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>Add Virtual Machine</source>
         <translation>가상 기계 추가</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>Runs on this computer’s VM provider.</source>
         <translation>이 컴퓨터의 VM 공급자를 실행합니다.</translation>
     </message>
@@ -4571,42 +4571,42 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+963"/>
+        <location line="+1200"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-962"/>
-        <location line="+962"/>
+        <location line="-1199"/>
+        <location line="+1199"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-1198"/>
+        <location line="+1198"/>
         <source>Fedora</source>
         <translation>페도라</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+961"/>
+        <location line="-1197"/>
+        <location line="+1198"/>
         <source>Other Linux</source>
         <translation>다른 리눅스</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-1197"/>
+        <location line="+1197"/>
         <source>Windows 11</source>
         <translation>윈도우 11</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-1192"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>지브</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Installer ISO file</source>
         <translation>ISO 파일 설치</translation>
     </message>
@@ -4616,7 +4616,7 @@ Select a row to get started.</source>
         <translation>찾아보기…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Select Installer ISO</source>
         <translation>설치자 선택 ISO</translation>
     </message>
@@ -4626,20 +4626,20 @@ Select a row to get started.</source>
         <translation>ISO 이미지 (*.iso *. ISO )</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+132"/>
-        <location line="+930"/>
+        <location line="+8"/>
+        <location line="+139"/>
+        <location line="+1162"/>
         <source>Personal</source>
         <translation>개인적인</translation>
     </message>
     <message>
-        <location line="-1061"/>
-        <location line="+132"/>
+        <location line="-1300"/>
+        <location line="+139"/>
         <source>YAML file</source>
         <translation>YAML 파일</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>Operating system</source>
         <translation>운영 체제</translation>
     </message>
@@ -4659,39 +4659,40 @@ Select a row to get started.</source>
         <translation>디스크 크기</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-22"/>
+        <location line="+23"/>
         <source>Installer ISO</source>
         <translation>설치기 ISO</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+133"/>
+        <location line="+140"/>
         <source>Save to</source>
         <translation>저장할 수 있는</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>The ISO is optional when saving a definition. Disk size applies when the virtual disk is first created.</source>
         <translation>ISO는 정의를 저장할 때 선택적입니다. 디스크 크기는 가상 디스크가 처음 생성되었을 때 적용됩니다.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+163"/>
+        <location line="+170"/>
         <source>Save Definition</source>
         <translation>정의를 저장하기</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
         <source>Create VM</source>
         <translation>VM 만들기</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+82"/>
         <source>Add Container</source>
         <translation>컨테이너 추가</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Runs on this computer’s Docker engine.</source>
         <translation>이 컴퓨터의 Docker 엔진을 실행합니다.</translation>
     </message>
@@ -4752,23 +4753,23 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+797"/>
+        <location line="+1023"/>
         <source>No network</source>
         <translation>네트워크 없음</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Standard</source>
         <translation>표준</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+1022"/>
         <source>Restricted capabilities</source>
         <translation>제한된 능력</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>두 프로파일 모두 우선 순위 확장을 차단합니다.제한은 또한 모든 Linux 기능을 떨어 뜨립니다.</translation>
     </message>
@@ -4788,8 +4789,8 @@ Select a row to get started.</source>
         <translation>스타트업</translation>
     </message>
     <message>
-        <location line="-464"/>
-        <location line="+465"/>
+        <location line="-500"/>
+        <location line="+501"/>
         <source>Network</source>
         <translation>네트워크</translation>
     </message>
@@ -4799,19 +4800,19 @@ Select a row to get started.</source>
         <translation>보안</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+660"/>
+        <location line="-773"/>
+        <location line="+778"/>
         <source>Advanced</source>
         <translation>고급</translation>
     </message>
     <message>
-        <location line="-671"/>
-        <location line="+222"/>
+        <location line="-789"/>
+        <location line="+304"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-299"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4856,12 +4857,12 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+107"/>
         <source>Inventory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+152"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4906,7 +4907,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+258"/>
+        <location line="+283"/>
         <source>Open a remote host’s desktop…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4916,7 +4917,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+180"/>
+        <location line="+191"/>
         <source>Use the image’s user</source>
         <translation>이미지를 사용하는 사용자</translation>
     </message>
@@ -5011,19 +5012,19 @@ Select a row to get started.</source>
         <translation>지정된 (테마일을 위해 계속 실행)</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+74"/>
         <source>Save environment definition</source>
         <translation>환경의 정의를 구하라</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+148"/>
-        <location line="+200"/>
+        <location line="+179"/>
+        <location line="+286"/>
         <source>Environment definitions (*.yaml *.yml)</source>
         <translation>환경 정의 (*.yaml *.yml)</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-459"/>
         <source>Choose a YAML file and include at most 2,048 definitions.</source>
         <translation>YAML 파일을 선택하고 최대 2,048 개의 정의를 포함합니다.</translation>
     </message>
@@ -5033,7 +5034,27 @@ Select a row to get started.</source>
         <translation>Dockpipe는 환경 정의를 저장할 수 없었습니다.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+79"/>
+        <source>Stop service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restart service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Start service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Review service update…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Edit YAML</source>
         <translation>에디트 YAML</translation>
     </message>
@@ -5044,12 +5065,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+495"/>
+        <location line="+666"/>
         <source>Apply</source>
         <translation>적용</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-639"/>
         <source>Include environment definition files</source>
         <translation>환경 정의 파일 포함</translation>
     </message>
@@ -5069,17 +5090,7 @@ Select a row to get started.</source>
         <translation>선택한 환경 정의를 열 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>An access matrix operation is already running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Could not read or update the access matrix.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+32"/>
+        <location line="+154"/>
         <source>The broker did not return a valid policy preview.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5134,7 +5145,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Save access policy as</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5176,41 +5187,106 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+39"/>
+        <location line="+43"/>
         <source>Draft saved. Preview it before applying it to the broker.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+83"/>
         <source>This machine</source>
         <translation>이 기계</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+13"/>
+        <location line="+21"/>
         <source>Remote</source>
         <translation>원격</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="-21"/>
         <source>Local</source>
         <translation>현지</translation>
     </message>
     <message>
-        <location line="-1175"/>
-        <location line="+1188"/>
+        <location line="-1381"/>
+        <location line="+1402"/>
         <location line="+1"/>
-        <location line="+124"/>
+        <location line="+172"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-703"/>
+        <source>Another environment operation is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>The environment operation did not complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Could not verify the service preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Review Compose service update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Compose may replace %1. Review the project files, mounts, image and bindings before continuing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Worker  %1
+Fingerprint  %2
+Container  %3
+
+Use the installed profile and the approval digest reviewed on this worker.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Worker profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approval digest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Submit update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Update service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Service update completed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+328"/>
+        <source>Container %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
+        <location line="+28"/>
         <source>No environments yet. Choose Add Environment to get started.</source>
         <translation>아직 환경이 없습니다. 시작하기 위해 추가 환경을 선택합니다.</translation>
     </message>
@@ -5240,7 +5316,12 @@ Select a row to get started.</source>
         <translation>머신 설정</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+2"/>
+        <source>Manage service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Choose Add Environment to get started.</source>
         <translation>시작하기 위해 추가 환경을 선택합니다.</translation>
     </message>
@@ -5321,6 +5402,11 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+21"/>
+        <source>Compose service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Managing broker</source>
         <translation>관리 브로커</translation>
     </message>
@@ -5417,6 +5503,11 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+10"/>
+        <source>Compose · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Access policy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5426,12 +5517,22 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
+        <source>Paired · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Selected file</source>
         <translation>선택된 파일</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
+        <source>running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Observed running</source>
         <translation>걷는 관찰</translation>
     </message>
@@ -5441,41 +5542,50 @@ Select a row to get started.</source>
         <translation>눈에 띄는 중지</translation>
     </message>
     <message>
+        <location line="+2"/>
         <location line="+1"/>
         <source>Runtime unavailable</source>
         <translation>실행시간 불가능</translation>
     </message>
     <message>
+        <location line="-275"/>
         <source>%1 of %2</source>
         <translation>%2개 중 %1개</translation>
     </message>
     <message numerus="yes">
+        <location line="-1"/>
         <source>%n environment(s)</source>
         <translation>
             <numerusform>환경 %n개</numerusform>
         </translation>
     </message>
     <message>
+        <location line="-1591"/>
         <source>Environment inventory</source>
         <translation>환경 목록</translation>
     </message>
     <message>
+        <location line="-73"/>
         <source>More environment actions</source>
         <translation>환경 작업 더 보기</translation>
     </message>
     <message>
+        <location line="-1"/>
         <source>More…</source>
         <translation>더 보기…</translation>
     </message>
     <message>
+        <location line="+1672"/>
         <source>No environments match your search.</source>
         <translation>검색 조건에 맞는 환경이 없습니다.</translation>
     </message>
     <message>
+        <location line="-1612"/>
         <source>Search environments</source>
         <translation>환경 검색</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>Search environments…</source>
         <translation>환경 검색…</translation>
     </message>

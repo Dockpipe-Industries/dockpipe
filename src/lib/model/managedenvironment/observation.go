@@ -11,11 +11,12 @@ type DefinitionEntry struct {
 }
 
 type RuntimeStatus struct {
-	Schema      string `json:"schema"`
-	InstanceID  string `json:"instance_id,omitempty"`
-	State       string `json:"state"`
-	Reason      string `json:"reason,omitempty"`
-	RunID       string `json:"run_id,omitempty"`
-	Workdir     string `json:"workdir,omitempty"`
-	ContainerID string `json:"container_id,omitempty"`
+	Services    []ComposeService `json:"services,omitempty"`
+	Schema      string           `json:"schema"`
+	InstanceID  string           `json:"instance_id,omitempty"`
+	State       string           `json:"state"`
+	Reason      string           `json:"reason,omitempty"`
+	RunID       string           `json:"run_id,omitempty"`
+	Workdir     string           `json:"workdir,omitempty"`
+	ContainerID string           `json:"container_id,omitempty"`
 }

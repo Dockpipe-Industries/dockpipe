@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -19,4 +20,8 @@ struct EnvironmentDefinition {
     QString error;
     QJsonObject container;
     QJsonObject vm;
+    QString composeProject;
+    QString composeWorker;
+    QString composeFingerprint;
+    QJsonArray composeServices;
 };

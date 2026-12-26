@@ -5,6 +5,7 @@
   "additionalProperties": false,
   "required": ["schema", "name", "kind"],
   "oneOf": [
+    {"required": ["compose"], "properties": {"kind": {"const": "compose"}}},
     {"required": ["provision"], "not": {"anyOf": [{"required": ["container"]}, {"required": ["vm"]}]}},
     {"required": ["container"], "not": {"anyOf": [{"required": ["provision"]}, {"required": ["vm"]}]}, "properties": {"kind": {"const": "container"}}},
     {"required": ["vm"], "not": {"anyOf": [{"required": ["provision"]}, {"required": ["container"]}, {"required": ["storage"]}]}, "properties": {"kind": {"const": "vm"}}},
@@ -14,7 +15,36 @@
   "properties": {
     "schema": {"const": "dockpipe.environment/v1"},
     "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
-    "kind": {"enum": ["vm", "container", "blue-green", "access-policy"]},
+    "kind": {"enum": ["vm", "container", "compose", "blue-green", "access-policy"]},
+    "compose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "files"],
+      "properties": {
+        "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+        "files": {
+          "type": "array", "uniqueItems": true, "minItems": 1,
+          "items": {
+            "type": "string", "pattern": "^(/[^/,\u0000\r\n]+)+$",
+            "not": {"pattern": "/[.]{1,2}(/|$)"}
+          }
+        },
+        "worker": {"$ref": "#/$defs/pairedIdentity"},
+        "secrets": {
+          "type": "object", "additionalProperties": false, "required": ["environment", "bindings"],
+          "properties": {
+            "environment": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+            "bindings": {
+              "type": "array", "minItems": 1, "maxItems": 256, "uniqueItems": true,
+              "items": {
+                "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "not": {"pattern": "^([Cc][Oo][Mm][Pp][Oo][Ss][Ee]|[Dd][Oo][Cc][Kk][Ee][Rr])_"}
+              }
+            }
+          }
+        }
+      }
+    },
     "access": {
       "type": "array",
       "maxItems": 128,
@@ -148,6 +178,11 @@
     }
   },
   "allOf": [
+    {
+      "if": {"properties": {"kind": {"const": "compose"}}},
+      "then": {"required": ["compose"], "not": {"anyOf": [{"required": ["provision"]}, {"required": ["container"]}, {"required": ["vm"]}]}},
+      "else": {"not": {"required": ["compose"]}}
+    },
     {
       "if": {"anyOf": [{"required": ["access_groups"]}, {"required": ["access_group_links"]}]},
       "then": {"properties": {"kind": {"const": "access-policy"}}}

@@ -213,7 +213,9 @@ func (session *networkSession) runGeneration(parent context.Context,
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := session.checkFences(ctx); err != nil {
+				// The login fence survives broker reconnects. Let an in-flight
+				// sample finish under its own deadline when this generation ends.
+				if err := session.checkFences(parent); err != nil {
 					cancel(err)
 					return
 				}
