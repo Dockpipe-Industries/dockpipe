@@ -78,9 +78,14 @@ public Class BrowserLock {
         string body = try Commands.Run("/usr/bin/jq", ["-c", projection, path], "/", 30000, token);
         var matrix = try BrowserMatrixJsonCodec.DecodeOwned(ByteBuffer.FromUtf8(body),
             new JsonReadLimits { inputBytes = 1048576 }, true, token);
-        if (matrix.Schema != 1 || matrix.Product != "SpatialWebBrowserSDK" || matrix.QtVersion != "6.10.3" ||
-            matrix.SourceRepository != "Dockpipe-Industries/Spatial-Web" || !Format.LowerHex(matrix.SourceSha, 40) ||
-            (matrix.Version != "0.1.0" && matrix.Version != "0.2.0") || matrix.Targets.Count != 5)
+        bool pipeBrowser = matrix.Product == "PipeBrowserSDK" &&
+            matrix.SourceRepository == "Dockpipe-Industries/dockpipe-packages" && matrix.Version == "0.2.0";
+        bool spatialWeb = matrix.Product == "SpatialWebBrowserSDK" &&
+            matrix.SourceRepository == "Dockpipe-Industries/Spatial-Web" &&
+            (matrix.Version == "0.1.0" || matrix.Version == "0.2.0");
+
+        if (matrix.Schema != 1 || (!pipeBrowser && !spatialWeb) || matrix.QtVersion != "6.10.3" ||
+            !Format.LowerHex(matrix.SourceSha, 40) || matrix.Targets.Count != 5)
             return Result<void,string>.Failure("browser.invalid_identity");
 
         Array<string> names = ["darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64"];

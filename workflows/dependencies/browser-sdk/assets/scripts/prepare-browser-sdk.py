@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare an exact public Spatial-Web Browser SDK from a committed matrix lock.
+"""Prepare an exact public Browser SDK from a committed matrix lock.
 
 All three assets require publisher attestations, including --local-assets input.
 Qt remains an independently supplied exact-version runtime. This command never
@@ -23,6 +23,8 @@ from uuid import uuid4
 
 REPOSITORY = "Dockpipe-Industries/Spatial-Web"
 PRODUCT = "SpatialWebBrowserSDK"
+PIPEBROWSER_REPOSITORY = "Dockpipe-Industries/dockpipe-packages"
+PIPEBROWSER_PRODUCT = "PipeBrowserSDK"
 SDK_ABIS = {"0.1.0": "0", "0.2.0": "0.2"}
 QT_VERSION = "6.10.3"
 PLATFORMS = {"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64"}
@@ -33,6 +35,22 @@ MAX_FILES = 10000
 MAX_TAR_BYTES = MAX_INSTALLED_BYTES + MAX_FILES * 4096 + MAX_METADATA_BYTES
 TRANSFER_SECONDS = 300
 SIDECARS = {"consumer-lock.json", "consumer-receipt.json"}
+
+
+def contract(lock):
+    """Admit only the released legacy identity or the extracted 0.2.0 identity."""
+    if not isinstance(lock, dict):
+        raise ValueError("Browser SDK lock must be an object")
+
+    if lock.get("product") == PIPEBROWSER_PRODUCT:
+        if lock.get("version") != "0.2.0":
+            raise ValueError("Extracted PipeBrowser requires version 0.2.0")
+        return PIPEBROWSER_PRODUCT, PIPEBROWSER_REPOSITORY, "PipeBrowser"
+
+    if lock.get("product") != PRODUCT:
+        raise ValueError("Unsupported native Browser SDK product")
+
+    return PRODUCT, REPOSITORY, "SpatialWebBrowser"
 
 
 def launcher_browser_lock(root):
@@ -229,8 +247,9 @@ def load_lock(path, platform):
         raise ValueError("Unsupported Browser SDK platform")
     data = read_regular(path, MAX_METADATA_BYTES)
     lock = decode_json(data)
-    expected = {"schema": 1, "product": PRODUCT,
-                "qt_version": QT_VERSION, "source_repository": REPOSITORY}
+    product, repository, _ = contract(lock)
+    expected = {"schema": 1, "product": product,
+                "qt_version": QT_VERSION, "source_repository": repository}
     if (not isinstance(lock, dict) or type(lock.get("schema")) is not int
             or any(lock.get(key) != value for key, value in expected.items())):
         raise ValueError("Browser SDK lock identity differs from the supported contract")
@@ -241,14 +260,14 @@ def load_lock(path, platform):
     source_sha = lock.get("source_sha")
     if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
         raise ValueError("Browser SDK source requires an exact commit SHA")
-    release = {"repository": REPOSITORY, "tag": f"browser-sdk-{version}-staging.{source_sha}"}
+    release = {"repository": repository, "tag": f"browser-sdk-{version}-staging.{source_sha}"}
     if lock.get("release") != release:
         raise ValueError("Browser SDK requires its exact immutable source candidate tag")
     matrix = lock.get("platforms")
     if not isinstance(matrix, dict) or set(matrix) != PLATFORMS:
         raise ValueError("Browser SDK lock must bind all five exact platforms")
     for name, entry in matrix.items():
-        stem = f"{PRODUCT}-{version}-{name}"
+        stem = f"{product}-{version}-{name}"
         if not isinstance(entry, dict):
             raise ValueError("Browser SDK platform entry must be an object")
         fields = {"artifact", "metadata", "file_manifest", "compiler"}
@@ -276,7 +295,7 @@ def fetch_asset(lock, asset, destination, local_assets):
         with source_path.open("rb") as source, destination.open("xb") as output:
             copy_bounded(source, output, limit)
     else:
-        url = (f"https://github.com/{REPOSITORY}/releases/download/"
+        url = (f"https://github.com/{lock['source_repository']}/releases/download/"
                f"{quote(lock['release']['tag'], safe='')}/{quote(asset['name'], safe='')}")
         deadline = time.monotonic() + TRANSFER_SECONDS
         with open_public(url) as response, destination.open("xb") as output:
@@ -297,9 +316,9 @@ def fetch_asset(lock, asset, destination, local_assets):
         raise ValueError("Browser SDK asset differs from its pinned checksum or size")
 
 
-def verify_attestation(path, source_sha, workflow="browser-sdk.yml"):
-    command = ["gh", "attestation", "verify", str(path), "--repo", REPOSITORY,
-               "--signer-workflow", REPOSITORY + "/.github/workflows/" + workflow,
+def verify_attestation(path, source_sha, workflow="browser-sdk.yml", repository=REPOSITORY):
+    command = ["gh", "attestation", "verify", str(path), "--repo", repository,
+               "--signer-workflow", repository + "/.github/workflows/" + workflow,
                "--source-digest", source_sha, "--source-ref", "refs/heads/dev"]
     subprocess.run(command, check=True, timeout=120, stdout=sys.stderr, stderr=sys.stderr)
 
@@ -376,7 +395,12 @@ def receipt_identity(lock):
 
 def prepare(lock_path, platform, output, local_assets=None):
     lock, lock_bytes = load_lock(lock_path, platform)
-    return prepare_selected(lock, lock_bytes, platform, output, local_assets)
+    product, repository, package = contract(lock)
+    return prepare_selected(
+        lock, lock_bytes, platform, output, local_assets,
+        manifest_verifier=lambda data, reserved: verify_manifest(data, reserved, package),
+        attestation_verifier=lambda path, sha: verify_attestation(path, sha, repository=repository),
+        product=product)
 
 
 def prepare_selected(lock, lock_bytes, platform, output, local_assets=None, *,

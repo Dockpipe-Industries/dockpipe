@@ -1736,8 +1736,8 @@ and uses `find_package(DockPipeLauncherSDK 1.1.0 EXACT CONFIG REQUIRED)`.
 `DockPipe::LauncherUI` and `DockPipe::LauncherHeaders` export the host UI,
 lightweight Files graph and shared headers. The compatibility-named
 `DockPipe::HostBrowser` target contains host terminal/Mermaid helpers. Ordinary
-browsing comes from the independently installed `SpatialWeb::Browser` target;
-there is no copied browser implementation in the host SDK. The config also exposes
+browsing comes from the independently installed `PipeBrowser::Browser` target.
+The SDK retains the SpatialWeb compatibility names. The config also exposes
 `DockPipeLauncherSDK_RESOURCE_DIR` and `DockPipeLauncherSDK_LIBRARY_DIR` for
 owned installed resources and bundling. This SDK includes Dockpipe host services;
 it is not a neutral standalone browser component. Its Qt 6.10.3, C++17,

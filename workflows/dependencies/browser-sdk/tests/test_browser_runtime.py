@@ -28,6 +28,18 @@ class BrowserRuntimeTest(unittest.TestCase):
     make_candidate = FIXTURES.BrowserSDKPreparationTest.make_candidate
     prepare = FIXTURES.BrowserSDKPreparationTest.prepare
 
+    def test_pipebrowser_preserves_runtime_names_and_reads_back_the_publisher(self):
+        FIXTURES.BrowserSDKPreparationTest.use_pipebrowser(self)
+        self.payload["lib/libSpatialWebBrowser.so.0.2"] = b"runtime"
+        self.make_candidate("linux-amd64")
+        self.prepare()
+
+        destination = self.root / "runtime"
+        receipt = RUNTIME.stage(self.output, self.lock_path, "linux-amd64", destination)
+        self.assertEqual("PipeBrowserSDK", receipt["product"])
+        self.assertEqual("Dockpipe-Industries/dockpipe-packages", receipt["identity"]["source_repository"])
+        self.assertEqual(b"runtime", (destination / "libSpatialWebBrowser.so.0.2").read_bytes())
+
     def test_stages_runtime_and_notices_without_headers_cmake_or_import_libs(self):
         for platform, library in [
             ("linux-amd64", "lib/libSpatialWebBrowser.so.0.1.0"),
