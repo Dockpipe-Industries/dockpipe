@@ -30,6 +30,7 @@ public:
     enum class NetworkSignIn { Hidden, Ready, Busy, SignedIn, Unavailable };
 
     explicit EnvironmentsPage(QWidget *parent = nullptr);
+    ~EnvironmentsPage() override;
 
     void setWorkspace(const QString &workdir);
     void setActive(bool active);

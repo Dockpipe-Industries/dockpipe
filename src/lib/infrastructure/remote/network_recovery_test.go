@@ -160,6 +160,23 @@ func TestNetworkRecoveryAdvertisesFreshGeneration(t *testing.T) {
 		securityFixturePlatform: &securityFixturePlatform{snapshot: osauth.Snapshot{LockKnown: true, SleepKnown: true}},
 		anchors:                 networkTrustCertificates(t, 1, 0),
 	}
+	// Keep the first periodic sample in flight across the failed exchange.
+	// Ending one advertisement must not invalidate the worker's login.
+	samples := 0
+	platform.beforeSample = func(sample context.Context) {
+		samples++
+		if samples != 2 {
+			return
+		}
+
+		select {
+		case <-outage:
+		case <-sample.Done():
+			return
+		}
+		pause(sample, 100*time.Millisecond)
+	}
+
 	done := make(chan error, 1)
 	go func() {
 		fence := NewDesktopSessionFence(platform)

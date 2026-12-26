@@ -362,6 +362,18 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     selectDefinition({});
 }
 
+EnvironmentsPage::~EnvironmentsPage()
+{
+    // QProcess can emit finished while QWidget is deleting the page's children.
+    for (auto *process : {m_generation, m_operatorCommand}) {
+        if (!process)
+            continue;
+
+        process->disconnect(this);
+        process->kill();
+    }
+}
+
 void EnvironmentsPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);

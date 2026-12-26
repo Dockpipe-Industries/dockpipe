@@ -4457,12 +4457,12 @@ Select a row to get started.</translation>
 <context>
     <name>EnvironmentsPage</name>
     <message>
-        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+104"/>
+        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+128"/>
         <source>← Environments</source>
         <translation>← Environments</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+16"/>
         <source>Canvas</source>
         <translation>Canvas</translation>
     </message>
@@ -4478,12 +4478,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+368"/>
+        <location line="+474"/>
         <source>Add Environment</source>
         <translation>Add Environment</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-434"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>Environments</translation>
@@ -4495,19 +4495,19 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+31"/>
+        <location line="+62"/>
         <source>Details</source>
         <translation>Details</translation>
     </message>
     <message>
-        <location line="-10"/>
-        <location line="+467"/>
-        <location line="+133"/>
+        <location line="-21"/>
+        <location line="+531"/>
+        <location line="+140"/>
         <source>Name</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-671"/>
         <source>Type</source>
         <translation>Type</translation>
     </message>
@@ -4522,35 +4522,35 @@ Select a row to get started.</translation>
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+372"/>
         <source>Reading environment definitions…</source>
         <translation>Reading environment definitions…</translation>
     </message>
     <message>
-        <location line="+1123"/>
+        <location line="+1372"/>
         <source>Remote machine</source>
         <translation>Remote machine</translation>
     </message>
     <message>
-        <location line="-1098"/>
-        <location line="+1094"/>
-        <location line="+74"/>
+        <location line="-1336"/>
+        <location line="+1330"/>
+        <location line="+76"/>
         <source>Virtual machine</source>
         <translation>Virtual machine</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1406"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>Choose an operating system and configure a VM.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1169"/>
+        <location line="+1407"/>
         <source>Container</source>
         <translation>Container</translation>
     </message>
     <message>
-        <location line="-1169"/>
+        <location line="-1407"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>Choose an image and configure a Docker container.</translation>
     </message>
@@ -4565,12 +4565,12 @@ Select a row to get started.</translation>
         <translation>Open existing environment definitions.</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>Add Virtual Machine</source>
         <translation>Add Virtual Machine</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>Runs on this computer’s VM provider.</source>
         <translation>Runs on this computer’s VM provider.</translation>
     </message>
@@ -4581,42 +4581,42 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+963"/>
+        <location line="+1200"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-962"/>
-        <location line="+962"/>
+        <location line="-1199"/>
+        <location line="+1199"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-1198"/>
+        <location line="+1198"/>
         <source>Fedora</source>
         <translation>Fedora</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+961"/>
+        <location line="-1197"/>
+        <location line="+1198"/>
         <source>Other Linux</source>
         <translation>Other Linux</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-1197"/>
+        <location line="+1197"/>
         <source>Windows 11</source>
         <translation>Windows 11</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-1192"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation> GiB</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Installer ISO file</source>
         <translation>Installer ISO file</translation>
     </message>
@@ -4626,7 +4626,7 @@ Select a row to get started.</translation>
         <translation>Browse…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Select Installer ISO</source>
         <translation>Select Installer ISO</translation>
     </message>
@@ -4636,20 +4636,20 @@ Select a row to get started.</translation>
         <translation>ISO images (*.iso *.ISO)</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+132"/>
-        <location line="+930"/>
+        <location line="+8"/>
+        <location line="+139"/>
+        <location line="+1162"/>
         <source>Personal</source>
         <translation>Personal</translation>
     </message>
     <message>
-        <location line="-1061"/>
-        <location line="+132"/>
+        <location line="-1300"/>
+        <location line="+139"/>
         <source>YAML file</source>
         <translation>YAML file</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>Operating system</source>
         <translation>Operating system</translation>
     </message>
@@ -4669,39 +4669,40 @@ Select a row to get started.</translation>
         <translation>Disk size</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-22"/>
+        <location line="+23"/>
         <source>Installer ISO</source>
         <translation>Installer ISO</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+133"/>
+        <location line="+140"/>
         <source>Save to</source>
         <translation>Save to</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>The ISO is optional when saving a definition. Disk size applies when the virtual disk is first created.</source>
         <translation>The ISO is optional when saving a definition. Disk size applies when the virtual disk is first created.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+163"/>
+        <location line="+170"/>
         <source>Save Definition</source>
         <translation>Save Definition</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
         <source>Create VM</source>
         <translation>Create VM</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+82"/>
         <source>Add Container</source>
         <translation>Add Container</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Runs on this computer’s Docker engine.</source>
         <translation>Runs on this computer’s Docker engine.</translation>
     </message>
@@ -4762,23 +4763,23 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+797"/>
+        <location line="+1023"/>
         <source>No network</source>
         <translation>No network</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Standard</source>
         <translation>Standard</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+1022"/>
         <source>Restricted capabilities</source>
         <translation>Restricted capabilities</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</translation>
     </message>
@@ -4798,8 +4799,8 @@ Select a row to get started.</translation>
         <translation>Startup</translation>
     </message>
     <message>
-        <location line="-464"/>
-        <location line="+465"/>
+        <location line="-500"/>
+        <location line="+501"/>
         <source>Network</source>
         <translation>Network</translation>
     </message>
@@ -4809,19 +4810,19 @@ Select a row to get started.</translation>
         <translation>Security</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+660"/>
+        <location line="-773"/>
+        <location line="+778"/>
         <source>Advanced</source>
         <translation>Advanced</translation>
     </message>
     <message>
-        <location line="-671"/>
-        <location line="+222"/>
+        <location line="-789"/>
+        <location line="+304"/>
         <source>Sign in to network…</source>
         <translation>Sign in to network…</translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-299"/>
         <source>Connect to a network…</source>
         <translation>Connect to a network…</translation>
     </message>
@@ -4866,12 +4867,12 @@ Select a row to get started.</translation>
         <translation>Blue/green targets…</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+107"/>
         <source>Inventory</source>
         <translation>Inventory</translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+152"/>
         <source>Network status unavailable</source>
         <translation>Network status unavailable</translation>
     </message>
@@ -4916,7 +4917,7 @@ Select a row to get started.</translation>
         <translation>Network sign-in unavailable</translation>
     </message>
     <message>
-        <location line="+258"/>
+        <location line="+283"/>
         <source>Open a remote host’s desktop…</source>
         <translation>Open a remote host’s desktop…</translation>
     </message>
@@ -4926,7 +4927,7 @@ Select a row to get started.</translation>
         <translation>To create a VM on another computer, open its desktop and run this form there.</translation>
     </message>
     <message>
-        <location line="+180"/>
+        <location line="+191"/>
         <source>Use the image’s user</source>
         <translation>Use the image’s user</translation>
     </message>
@@ -5021,19 +5022,19 @@ Select a row to get started.</translation>
         <translation>Default (keep running for Terminal)</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+74"/>
         <source>Save environment definition</source>
         <translation>Save environment definition</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+148"/>
-        <location line="+200"/>
+        <location line="+179"/>
+        <location line="+286"/>
         <source>Environment definitions (*.yaml *.yml)</source>
         <translation>Environment definitions (*.yaml *.yml)</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-459"/>
         <source>Choose a YAML file and include at most 2,048 definitions.</source>
         <translation>Choose a YAML file and include at most 2,048 definitions.</translation>
     </message>
@@ -5043,7 +5044,27 @@ Select a row to get started.</translation>
         <translation>Dockpipe could not save the environment definition.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+79"/>
+        <source>Stop service container</source>
+        <translation>Stop service container</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restart service container</source>
+        <translation>Restart service container</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Start service container</source>
+        <translation>Start service container</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Review service update…</source>
+        <translation>Review service update…</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Edit YAML</source>
         <translation>Edit YAML</translation>
     </message>
@@ -5054,12 +5075,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+495"/>
+        <location line="+666"/>
         <source>Apply</source>
         <translation>Apply</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-639"/>
         <source>Include environment definition files</source>
         <translation>Include environment definition files</translation>
     </message>
@@ -5079,17 +5100,7 @@ Select a row to get started.</translation>
         <translation>Could not open the selected environment definition.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>An access matrix operation is already running.</source>
-        <translation>An access matrix operation is already running.</translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Could not read or update the access matrix.</source>
-        <translation>Could not read or update the access matrix.</translation>
-    </message>
-    <message>
-        <location line="+32"/>
+        <location line="+154"/>
         <source>The broker did not return a valid policy preview.</source>
         <translation>The broker did not return a valid policy preview.</translation>
     </message>
@@ -5144,7 +5155,7 @@ Select a row to get started.</translation>
         <translation>The access matrix could not be loaded.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Save access policy as</source>
         <translation>Save access policy as</translation>
     </message>
@@ -5186,41 +5197,110 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+39"/>
+        <location line="+43"/>
         <source>Draft saved. Preview it before applying it to the broker.</source>
         <translation>Draft saved. Preview it before applying it to the broker.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+83"/>
         <source>This machine</source>
         <translation>This machine</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+13"/>
+        <location line="+21"/>
         <source>Remote</source>
         <translation>Remote</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="-21"/>
         <source>Local</source>
         <translation>Local</translation>
     </message>
     <message>
-        <location line="-1175"/>
-        <location line="+1188"/>
+        <location line="-1381"/>
+        <location line="+1402"/>
         <location line="+1"/>
-        <location line="+124"/>
+        <location line="+172"/>
         <source>Access group</source>
         <translation>Access group</translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-703"/>
+        <source>Another environment operation is already running.</source>
+        <translation>Another environment operation is already running.</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>The environment operation did not complete.</source>
+        <translation>The environment operation did not complete.</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Could not verify the service preview.</source>
+        <translation>Could not verify the service preview.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Review Compose service update</source>
+        <translation>Review Compose service update</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Compose may replace %1. Review the project files, mounts, image and bindings before continuing.</source>
+        <translation>Compose may replace %1. Review the project files, mounts, image and bindings before continuing.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Worker  %1
+Fingerprint  %2
+Container  %3
+
+Use the installed profile and the approval digest reviewed on this worker.</source>
+        <translation>Worker  %1
+Fingerprint  %2
+Container  %3
+
+Use the installed profile and the approval digest reviewed on this worker.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Worker profile</source>
+        <translation>Worker profile</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approval digest</source>
+        <translation>Approval digest</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Submit update</source>
+        <translation>Submit update</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Update service</source>
+        <translation>Update service</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Service update completed.</source>
+        <translation>Service update completed.</translation>
+    </message>
+    <message>
+        <location line="+328"/>
+        <source>Container %1</source>
+        <translation>Container %1</translation>
+    </message>
+    <message>
+        <location line="+90"/>
+        <location line="+28"/>
         <source>No environments yet. Choose Add Environment to get started.</source>
         <translation>No environments yet. Choose Add Environment to get started.</translation>
     </message>
@@ -5250,7 +5330,12 @@ Select a row to get started.</translation>
         <translation>Machine settings</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+2"/>
+        <source>Manage service</source>
+        <translation>Manage service</translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Choose Add Environment to get started.</source>
         <translation>Choose Add Environment to get started.</translation>
     </message>
@@ -5331,6 +5416,11 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+21"/>
+        <source>Compose service</source>
+        <translation>Compose service</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Managing broker</source>
         <translation>Managing broker</translation>
     </message>
@@ -5427,6 +5517,11 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+10"/>
+        <source>Compose · %1</source>
+        <translation>Compose · %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Access policy</source>
         <translation>Access policy</translation>
     </message>
@@ -5436,12 +5531,22 @@ Select a row to get started.</translation>
         <translation>Blue/green target</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
+        <source>Paired · %1</source>
+        <translation>Paired · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Selected file</source>
         <translation>Selected file</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
+        <source>running</source>
+        <translation>running</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Observed running</source>
         <translation>Observed running</translation>
     </message>
@@ -5451,15 +5556,18 @@ Select a row to get started.</translation>
         <translation>Observed stopped</translation>
     </message>
     <message>
+        <location line="+2"/>
         <location line="+1"/>
         <source>Runtime unavailable</source>
         <translation>Runtime unavailable</translation>
     </message>
     <message>
+        <location line="-275"/>
         <source>%1 of %2</source>
         <translation>%1 of %2</translation>
     </message>
     <message numerus="yes">
+        <location line="-1"/>
         <source>%n environment(s)</source>
         <translation>
             <numerusform>%n environment</numerusform>
@@ -5467,26 +5575,32 @@ Select a row to get started.</translation>
         </translation>
     </message>
     <message>
+        <location line="-1591"/>
         <source>Environment inventory</source>
         <translation>Environment inventory</translation>
     </message>
     <message>
+        <location line="-73"/>
         <source>More environment actions</source>
         <translation>More environment actions</translation>
     </message>
     <message>
+        <location line="-1"/>
         <source>More…</source>
         <translation>More…</translation>
     </message>
     <message>
+        <location line="+1672"/>
         <source>No environments match your search.</source>
         <translation>No environments match your search.</translation>
     </message>
     <message>
+        <location line="-1612"/>
         <source>Search environments</source>
         <translation>Search environments</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>Search environments…</source>
         <translation>Search environments…</translation>
     </message>

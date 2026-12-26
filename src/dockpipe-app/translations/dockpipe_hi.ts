@@ -4447,12 +4447,12 @@ Select a row to get started.</source>
 <context>
     <name>EnvironmentsPage</name>
     <message>
-        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+104"/>
+        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+128"/>
         <source>← Environments</source>
         <translation>← पर्यावरण</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+16"/>
         <source>Canvas</source>
         <translation>कैनवास</translation>
     </message>
@@ -4468,12 +4468,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+368"/>
+        <location line="+474"/>
         <source>Add Environment</source>
         <translation>पर्यावरण जोड़ें</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-434"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>पर्यावरण</translation>
@@ -4485,19 +4485,19 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+31"/>
+        <location line="+62"/>
         <source>Details</source>
         <translation>विवरण</translation>
     </message>
     <message>
-        <location line="-10"/>
-        <location line="+467"/>
-        <location line="+133"/>
+        <location line="-21"/>
+        <location line="+531"/>
+        <location line="+140"/>
         <source>Name</source>
         <translation>नाम</translation>
     </message>
     <message>
-        <location line="-600"/>
+        <location line="-671"/>
         <source>Type</source>
         <translation>प्रकार</translation>
     </message>
@@ -4512,35 +4512,35 @@ Select a row to get started.</source>
         <translation>स्थिति</translation>
     </message>
     <message>
-        <location line="+322"/>
+        <location line="+372"/>
         <source>Reading environment definitions…</source>
         <translation>पर्यावरण परिभाषाओं को पढ़ने के लिए ...</translation>
     </message>
     <message>
-        <location line="+1123"/>
+        <location line="+1372"/>
         <source>Remote machine</source>
         <translation>दूरस्थ मशीन</translation>
     </message>
     <message>
-        <location line="-1098"/>
-        <location line="+1094"/>
-        <location line="+74"/>
+        <location line="-1336"/>
+        <location line="+1330"/>
+        <location line="+76"/>
         <source>Virtual machine</source>
         <translation>आभासी मशीन</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1406"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>एक ऑपरेटिंग सिस्टम का चयन करें और एक VM सेट करें।</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1169"/>
+        <location line="+1407"/>
         <source>Container</source>
         <translation>कंटेनर</translation>
     </message>
     <message>
-        <location line="-1169"/>
+        <location line="-1407"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>एक छवि चुनें और एक Docker कंटेनर सेट करें।</translation>
     </message>
@@ -4555,12 +4555,12 @@ Select a row to get started.</source>
         <translation>मौजूदा पर्यावरण परिभाषाओं को खोलने के लिए।</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+70"/>
         <source>Add Virtual Machine</source>
         <translation>आभासी मशीन जोड़ें</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
         <source>Runs on this computer’s VM provider.</source>
         <translation>इस कंप्यूटर के वीएम प्रदाता पर चलता है।</translation>
     </message>
@@ -4571,42 +4571,42 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+963"/>
+        <location line="+1200"/>
         <source>Ubuntu</source>
         <translation>Ubuntu के बारे में</translation>
     </message>
     <message>
-        <location line="-962"/>
-        <location line="+962"/>
+        <location line="-1199"/>
+        <location line="+1199"/>
         <source>Debian</source>
         <translation>Debian के बारे में</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-1198"/>
+        <location line="+1198"/>
         <source>Fedora</source>
         <translation>Fedora के लिए</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+961"/>
+        <location line="-1197"/>
+        <location line="+1198"/>
         <source>Other Linux</source>
         <translation>अन्य Linux</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-1197"/>
+        <location line="+1197"/>
         <source>Windows 11</source>
         <translation>विंडोज 11</translation>
     </message>
     <message>
-        <location line="-955"/>
+        <location line="-1192"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>जीबी</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Installer ISO file</source>
         <translation>ISO फ़ाइल स्थापित करें</translation>
     </message>
@@ -4616,7 +4616,7 @@ Select a row to get started.</source>
         <translation>ब्राउज़ करें…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Select Installer ISO</source>
         <translation>ISO स्थापित करने का चयन करें</translation>
     </message>
@@ -4626,20 +4626,20 @@ Select a row to get started.</source>
         <translation>ISO छवियों (*.iso *. ISO )</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+132"/>
-        <location line="+930"/>
+        <location line="+8"/>
+        <location line="+139"/>
+        <location line="+1162"/>
         <source>Personal</source>
         <translation>व्यक्तिगत</translation>
     </message>
     <message>
-        <location line="-1061"/>
-        <location line="+132"/>
+        <location line="-1300"/>
+        <location line="+139"/>
         <source>YAML file</source>
         <translation>YAML फ़ाइल</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>Operating system</source>
         <translation>ऑपरेटिंग प्रणाली</translation>
     </message>
@@ -4659,39 +4659,40 @@ Select a row to get started.</source>
         <translation>डिस्क आकार</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-22"/>
+        <location line="+23"/>
         <source>Installer ISO</source>
         <translation>संपादक ISO</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+133"/>
+        <location line="+140"/>
         <source>Save to</source>
         <translation>बचाने के लिए</translation>
     </message>
     <message>
-        <location line="-130"/>
+        <location line="-137"/>
         <source>The ISO is optional when saving a definition. Disk size applies when the virtual disk is first created.</source>
         <translation>ISO एक परिभाषा को बचाने के लिए वैकल्पिक है. डिस्क का आकार तब लागू होता है जब वर्चुअल डिस्क को पहली बार बनाया जाता है.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+163"/>
+        <location line="+170"/>
         <source>Save Definition</source>
         <translation>बचाव परिभाषा</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
         <source>Create VM</source>
         <translation>VM बनाने के लिए</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+82"/>
         <source>Add Container</source>
         <translation>कंटेनर जोड़ें</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Runs on this computer’s Docker engine.</source>
         <translation>इस कंप्यूटर के Docker इंजन पर चलता है।</translation>
     </message>
@@ -4752,23 +4753,23 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+797"/>
+        <location line="+1023"/>
         <source>No network</source>
         <translation>कोई नेटवर्क</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Standard</source>
         <translation>मानक</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+1022"/>
         <source>Restricted capabilities</source>
         <translation>सीमित क्षमताएं</translation>
     </message>
     <message>
-        <location line="-795"/>
+        <location line="-1021"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>दोनों प्रोफ़ाइल प्राथमिकताओं के स्केल को अवरुद्ध करते हैं. सीमित भी सभी लिनक्स क्षमताओं को कम करता है.</translation>
     </message>
@@ -4788,8 +4789,8 @@ Select a row to get started.</source>
         <translation>स्टार्टअप</translation>
     </message>
     <message>
-        <location line="-464"/>
-        <location line="+465"/>
+        <location line="-500"/>
+        <location line="+501"/>
         <source>Network</source>
         <translation>नेटवर्क</translation>
     </message>
@@ -4799,19 +4800,19 @@ Select a row to get started.</source>
         <translation>सुरक्षा</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+660"/>
+        <location line="-773"/>
+        <location line="+778"/>
         <source>Advanced</source>
         <translation>उन्नत</translation>
     </message>
     <message>
-        <location line="-671"/>
-        <location line="+222"/>
+        <location line="-789"/>
+        <location line="+304"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-299"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4856,12 +4857,12 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+107"/>
         <source>Inventory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+152"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4906,7 +4907,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+258"/>
+        <location line="+283"/>
         <source>Open a remote host’s desktop…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4916,7 +4917,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+180"/>
+        <location line="+191"/>
         <source>Use the image’s user</source>
         <translation>इमेज के उपयोगकर्ता का उपयोग करें</translation>
     </message>
@@ -5011,19 +5012,19 @@ Select a row to get started.</source>
         <translation>डिफ़ॉल्ट (केप टर्मिनल के लिए चल रहा है)</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+74"/>
         <source>Save environment definition</source>
         <translation>पर्यावरण संरक्षण परिभाषा</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+148"/>
-        <location line="+200"/>
+        <location line="+179"/>
+        <location line="+286"/>
         <source>Environment definitions (*.yaml *.yml)</source>
         <translation>पर्यावरण परिभाषाओं (*.yaml *.yml)</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-459"/>
         <source>Choose a YAML file and include at most 2,048 definitions.</source>
         <translation>एक YAML फ़ाइल का चयन करें और अधिकतम 2,048 परिभाषाओं को शामिल करें।</translation>
     </message>
@@ -5033,7 +5034,27 @@ Select a row to get started.</source>
         <translation>Dockpipe पर्यावरण परिभाषा को बचाने में सक्षम नहीं था।</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+79"/>
+        <source>Stop service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restart service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Start service container</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Review service update…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Edit YAML</source>
         <translation>संपादित करें YAML</translation>
     </message>
@@ -5044,12 +5065,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+495"/>
+        <location line="+666"/>
         <source>Apply</source>
         <translation>लागू करें</translation>
     </message>
     <message>
-        <location line="-468"/>
+        <location line="-639"/>
         <source>Include environment definition files</source>
         <translation>पर्यावरण परिभाषा फ़ाइलों को शामिल करें</translation>
     </message>
@@ -5069,17 +5090,7 @@ Select a row to get started.</source>
         <translation>चयनित पर्यावरण परिभाषा को खोलने में सक्षम नहीं था।</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>An access matrix operation is already running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Could not read or update the access matrix.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+32"/>
+        <location line="+154"/>
         <source>The broker did not return a valid policy preview.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5134,7 +5145,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Save access policy as</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5176,41 +5187,106 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+39"/>
+        <location line="+43"/>
         <source>Draft saved. Preview it before applying it to the broker.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+83"/>
         <source>This machine</source>
         <translation>इस मशीन</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+13"/>
+        <location line="+21"/>
         <source>Remote</source>
         <translation>दूरस्थ</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="-21"/>
         <source>Local</source>
         <translation>स्थानीय</translation>
     </message>
     <message>
-        <location line="-1175"/>
-        <location line="+1188"/>
+        <location line="-1381"/>
+        <location line="+1402"/>
         <location line="+1"/>
-        <location line="+124"/>
+        <location line="+172"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-703"/>
+        <source>Another environment operation is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>The environment operation did not complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Could not verify the service preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Review Compose service update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Compose may replace %1. Review the project files, mounts, image and bindings before continuing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Worker  %1
+Fingerprint  %2
+Container  %3
+
+Use the installed profile and the approval digest reviewed on this worker.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Worker profile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approval digest</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Submit update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Update service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Service update completed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+328"/>
+        <source>Container %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
+        <location line="+28"/>
         <source>No environments yet. Choose Add Environment to get started.</source>
         <translation>अभी तक कोई पर्यावरण नहीं है. शुरू करने के लिए पर्यावरण जोड़ें चुनें.</translation>
     </message>
@@ -5240,7 +5316,12 @@ Select a row to get started.</source>
         <translation>मशीन सेटिंग्स</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+2"/>
+        <source>Manage service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>Choose Add Environment to get started.</source>
         <translation>शुरू करने के लिए पर्यावरण जोड़ें चुनें।</translation>
     </message>
@@ -5321,6 +5402,11 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+21"/>
+        <source>Compose service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Managing broker</source>
         <translation>प्रबंधन ब्रोकर</translation>
     </message>
@@ -5417,6 +5503,11 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+10"/>
+        <source>Compose · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Access policy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5426,12 +5517,22 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
+        <source>Paired · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Selected file</source>
         <translation>चयनित फ़ाइल</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
+        <source>running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Observed running</source>
         <translation>चलने का निरीक्षण</translation>
     </message>
@@ -5441,15 +5542,18 @@ Select a row to get started.</source>
         <translation>निगरानी रुक गई</translation>
     </message>
     <message>
+        <location line="+2"/>
         <location line="+1"/>
         <source>Runtime unavailable</source>
         <translation>समय उपलब्ध नहीं</translation>
     </message>
     <message>
+        <location line="-275"/>
         <source>%1 of %2</source>
         <translation>%2 में से %1</translation>
     </message>
     <message numerus="yes">
+        <location line="-1"/>
         <source>%n environment(s)</source>
         <translation>
             <numerusform>%n परिवेश</numerusform>
@@ -5457,26 +5561,32 @@ Select a row to get started.</source>
         </translation>
     </message>
     <message>
+        <location line="-1591"/>
         <source>Environment inventory</source>
         <translation>परिवेश सूची</translation>
     </message>
     <message>
+        <location line="-73"/>
         <source>More environment actions</source>
         <translation>परिवेश की और कार्रवाइयाँ</translation>
     </message>
     <message>
+        <location line="-1"/>
         <source>More…</source>
         <translation>अधिक…</translation>
     </message>
     <message>
+        <location line="+1672"/>
         <source>No environments match your search.</source>
         <translation>आपकी खोज से कोई परिवेश मेल नहीं खाता।</translation>
     </message>
     <message>
+        <location line="-1612"/>
         <source>Search environments</source>
         <translation>परिवेश खोजें</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>Search environments…</source>
         <translation>परिवेश खोजें…</translation>
     </message>

@@ -824,6 +824,10 @@ private slots:
         QVERIFY(!QFileInfo::exists(receipt));
         page.findChild<QPushButton *>("applyReviewedComposeService")->click();
         QTRY_VERIFY(QFileInfo::exists(receipt));
+
+        auto *status = page.findChild<QLabel *>("environmentDefinitionsStatus");
+        QVERIFY(status);
+        QTRY_COMPARE(status->text(), QString("Service update completed."));
     }
 
     void exactOwnerObservationIsShared_data()
