@@ -17,9 +17,9 @@ uses already downloaded assets while retaining checksum and public attestation
 verification for all three files. `gh attestation verify` requires access to public
 GitHub attestations. The helper does not use private repository credentials.
 
-The original Spatial-Web lock contains `schema: 1`,
-`product: "SpatialWebBrowserSDK"`, an exact `version`, `qt_version: "6.10.3"`,
-`source_repository: "Dockpipe-Industries/Spatial-Web"`, the exact 40-character
+The committed PipeBrowser lock contains `schema: 1`,
+`product: "PipeBrowserSDK"`, an exact `version`, `qt_version: "6.10.3"`,
+`source_repository: "Dockpipe-Industries/dockpipe-packages"`, the exact 40-character
 `source_sha`, `release`, and `platforms`. `release` contains only the source
 repository and tag `browser-sdk-<version>-staging.<source_sha>`.
 
@@ -87,12 +87,10 @@ PipeBrowser and Qt prefixes and use a fresh build directory.
 ```sh
 python3 workflows/shared/launch.py workflows/build/desktop-development/config.yml -- \
   --output /tmp/dockpipe-pipebrowser-build \
-  --configure-argument=-DDOCKPIPE_USE_PIPEBROWSER=ON \
   --target browser-test
 ```
 
-This local option is unavailable for release and Launcher SDK builds. Those
-builds select the publisher from the verified locks at the existing paths.
+Release and Launcher SDK builds select the publisher from the verified locks at the existing paths.
 Update both native and Flatpak pins from the corresponding immutable releases
 before switching distribution. The Launcher SDK records the exact CMake package
 and version selected by its own build.

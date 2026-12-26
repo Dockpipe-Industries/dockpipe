@@ -5,10 +5,8 @@ The extracted KDE profile requires `PipeBrowserFlatpakSDK` from
 through `PipeBrowserFlatpak`. Its signed release and file inventory are distinct
 from native PipeBrowser. The lock selects exactly one publisher.
 
-The original Flatpak profile uses the separately published `SpatialWebFlatpakBrowserSDK` on
-platform `linux-amd64-flatpak-kde-6.10`. It does not consume or modify the five
-native `SpatialWebBrowserSDK` pins. The two SDKs export the same public header
-and `SpatialWeb::Browser` target, through distinct CMake package names.
+The KDE build targets `linux-amd64-flatpak-kde-6.10`. Its separate lock keeps
+the distribution's Qt component versions independent of the five native pins.
 
 The committed lock is `workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json`.
 It binds the exact SDK version, one source SHA, immutable source release, three asset size/digest
