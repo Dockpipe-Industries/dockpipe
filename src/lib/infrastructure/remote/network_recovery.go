@@ -25,8 +25,7 @@ func superviseNetworkWorker(ctx context.Context,
 		return err
 	}
 
-	fence := NewDesktopSessionFence(platform)
-	return runNetworkWorkerSession(ctx, root, config, client, nil, fence.Check, platform, networkTrustRefresh, true)
+	return runNetworkWorkerSession(ctx, root, config, client, nil, nil, platform, networkTrustRefresh, true)
 }
 
 // Only a failed dial proves that the broker could not have consumed the

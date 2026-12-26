@@ -178,10 +178,22 @@ func TestNetworkWorkerDisabledGrantSingletonAndCancellation(t *testing.T) {
 				platform.snapshot.Locked = true
 				platform.mutex.Unlock()
 			}
+			if reason == "lock" {
+				// The generation must drain while its supervisor remains alive.
+				select {
+				case <-echoDone:
+				case err := <-done:
+					t.Fatal("supervisor exited on lock", err)
+				case <-time.After(2 * time.Second):
+					t.Fatal("locked worker retained the destination")
+				}
+				cancel()
+			}
+
 			wantStop := map[string]error{
 				"cancel": context.Canceled,
 				"grant":  errNetworkGrantUnavailable,
-				"lock":   errNetworkSessionUnavailable,
+				"lock":   context.Canceled,
 			}[reason]
 			select {
 			case err = <-done:

@@ -50,7 +50,7 @@ trust publication. Existing proxies and streams cannot follow the new generation
 No TCP open is replayed and there is no local fallback. Terminal runs independently.
 
 The `broker-transport` stop category alone does not establish a safe retry.
-Lock, sleep, unknown session state, changed pairing, authentication or TLS
+Changed pairing, authentication or TLS
 verification failures, HTTP errors and uncertain outcomes (including lost
 responses) stop automatic recovery. Check the cause before an observed
 disable-to-enable transition, explicit permission change or worker restart.
@@ -73,10 +73,22 @@ Both entry points share the same implementation and singleton exclusion. One
 worker lifetime per state root publishes an independent generation and services
 bounded TCP streams. The standalone command prints one `{"type":"ready"}` record
 after the first authenticated exchange; its private stdin EOF cancels that lifetime.
-A changed permission, an unknown/locked local OS session, sleep/resume or failed
-broker exchange cancels either entry point and its sockets. Its
-private `network-worker.lock` excludes competing lifetimes. Existing worker identity
-and broker identity signatures authenticate every catalog/directive exchange.
+
+Both entry points close the generation and drain its sockets on lock, wake or
+uncertain evidence. The supervisor holds `network-worker.lock` and checks the
+unchanged grant and local session every 500 ms while paused. Revocation,
+shutdown and private stdin EOF still stop the worker. Headless and unsupported
+environments without affirmative lock and sleep evidence stay unavailable.
+macOS requires the local console owner and native sleep evidence. Linux pins
+the original display login when logind identifies it.
+
+After verified return the worker checks the saved pairing, machine identity,
+broker authority and original grant again. Shared TLS trust requires a fresh
+authenticated publication. Only a new generation can accept new opens. No
+old stream, request or readiness record is replayed. The visible remote browser
+checks the catalog every five seconds while unlocked and matches the selected
+node and fingerprint. It never switches machines or uses local networking on
+failure. A stale listing can remain until broker expiry.
 
 On Linux Cinnamon, the running Cinnamon ScreenSaver service can provide the
 native lock state when logind cannot establish it alone. Dockpipe queries the

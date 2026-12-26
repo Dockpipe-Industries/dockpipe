@@ -184,6 +184,7 @@ func (platform *linuxPlatform) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	desktop, err := readDesktopSession(ctx, platform.run, session)
 	if err == nil {
+		snapshot.SessionID = session
 		snapshot.Locked, snapshot.LockKnown = desktop.locked, true
 	} else {
 		details = append(details, "OS session lock integration is unavailable.")

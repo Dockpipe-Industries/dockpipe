@@ -31,7 +31,7 @@ func RunNetworkWorker(parent context.Context, root string, config contract.Worke
 }
 
 func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot, trustRefreshInterval time.Duration) error {
-	return runNetworkWorkerSession(parent, root, config, client, ready, NewDesktopSessionFence(platform).Check, platform, trustRefreshInterval, false)
+	return runNetworkWorkerSession(parent, root, config, client, ready, nil, platform, trustRefreshInterval, false)
 }
 
 func runNetworkWorkerWithFence(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, checkSession func(context.Context) error, platform DesktopSessionSnapshot) error {
@@ -63,6 +63,15 @@ func runNetworkWorkerSession(parent context.Context,
 		return errNetworkGrantUnavailable
 	}
 
+	var login *networkLogin
+	if checkSession == nil {
+		login = &networkLogin{platform: platform}
+		checkSession = NewDesktopSessionFence(login).Check
+	}
+	if ready != nil {
+		ready = sync.OnceValue(ready)
+	}
+
 	session := networkSession{
 		root:                 root,
 		config:               config,
@@ -75,19 +84,30 @@ func runNetworkWorkerSession(parent context.Context,
 
 	for {
 		err = session.runGeneration(parent, ready)
-		if !supervised || !transientNetworkDial(err) || parent.Err() != nil {
-			return err
+		if supervised && transientNetworkDial(err) && parent.Err() == nil {
+			session.delay = nextNetworkDelay(session.delay)
+			fmt.Fprintf(os.Stderr, "Remote TCP network broker dial failed; checking for a fresh advertisement in %s.\n", session.delay)
+			err = session.waitForRecovery(parent)
+			if err == nil {
+				continue
+			}
 		}
 
-		session.delay = nextNetworkDelay(session.delay)
-		fmt.Fprintf(os.Stderr, "Remote TCP network broker dial failed; checking for a fresh advertisement in %s.\n", session.delay)
-		if err := session.waitForRecovery(parent); err != nil {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		if login == nil || !errors.Is(err, errNetworkSessionUnavailable) {
 			return err
 		}
+		if err := session.waitForLogin(parent, login); err != nil {
+			return err
+		}
+		session.returned = true
 	}
 }
 
 type networkSession struct {
+	returned             bool
 	delay                time.Duration
 	root                 string
 	config               contract.WorkerConfig
@@ -101,7 +121,7 @@ type networkSession struct {
 // runGeneration cancels and joins every stream before returning to the supervisor.
 func (session *networkSession) runGeneration(parent context.Context,
 	ready func() error) error {
-	recovering := session.delay > 0
+	recovering := session.returned || session.delay > 0
 	instance, err := Secret()
 	if err != nil {
 		return err
@@ -244,6 +264,7 @@ func (session *networkSession) runGeneration(parent context.Context,
 					return err
 				}
 			}
+			session.returned = false
 			session.delay = 0
 			announced = true
 		}
@@ -256,8 +277,7 @@ func (session *networkSession) runGeneration(parent context.Context,
 }
 
 // The outer supervisor observes grant transitions after a lifetime stops.
-// After an uncertain/locked lifetime ends, a new observed enable transition or
-// service restart is required. No destination open is replayed automatically.
+// OS transitions stay inside the singleton. No destination open is replayed.
 func runNetworkService(ctx context.Context, root string, start func(context.Context) error) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
