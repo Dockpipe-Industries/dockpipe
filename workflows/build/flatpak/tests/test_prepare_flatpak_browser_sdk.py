@@ -111,7 +111,7 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
         self.temporary.cleanup()
 
     def write_candidate(self):
-        stem = f"{SDK.PRODUCT}-{self.lock['version']}-{SDK.PLATFORM}"
+        stem = f"{self.lock['product']}-{self.lock['version']}-{SDK.PLATFORM}"
         archive = self.assets / (stem + ".tar.gz")
         with tarfile.open(archive, "w:gz") as bundle:
             for name, data in self.payload.items():
@@ -126,7 +126,7 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
         self.lock["file_manifest"] = pin(stem + ".files.json", inventory_bytes)
         self.metadata = SDK.receipt_identity(self.lock)
         self.metadata.pop("release")
-        self.metadata.update(schema=1, product=SDK.PRODUCT, version=self.lock["version"], platform=SDK.PLATFORM,
+        self.metadata.update(schema=1, product=self.lock["product"], version=self.lock["version"], platform=SDK.PLATFORM,
                              source_state="committed-snapshot", runtime_bundled=False,
                              abi={"cxx_standard": 17}, archive=self.lock["artifact"],
                              file_manifest={key: self.lock["file_manifest"][key] for key in ("name", "sha256")},
@@ -142,10 +142,32 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
     def write_lock(self):
         self.lock_path.write_bytes(encoded(self.lock))
 
+    def test_extracted_pipebrowser_flatpak_identity(self):
+        self.lock.update(product="PipeBrowserFlatpakSDK", version="0.2.0",
+                         source_repository="Dockpipe-Industries/dockpipe-packages",
+                         release={"repository": "Dockpipe-Industries/dockpipe-packages",
+                                  "tag": "flatpak-browser-sdk-0.2.0-staging." + "b" * 40})
+        for suffix in ("Config", "ConfigVersion", "Targets"):
+            self.payload[f"lib/cmake/PipeBrowserFlatpak/PipeBrowserFlatpak{suffix}.cmake"] = b"package fixture"
+
+        self.write_candidate()
+        receipt = self.prepare()
+        self.assertEqual("PipeBrowserFlatpakSDK", receipt["product"])
+        verified, _ = RUNTIME.verify(self.output, self.lock_path, SDK.PLATFORM, sdk=SDK)
+        self.assertEqual("PipeBrowserFlatpakSDK", verified["product"])
+
+        self.lock["source_repository"] = SDK.REPOSITORY
+        self.write_lock()
+        with self.assertRaises(ValueError):
+            SDK.load_lock(self.lock_path, SDK.PLATFORM)
+
     def prepare(self):
         with patch.object(SDK, "verify_attestation") as verifier:
             receipt = SDK.prepare(self.lock_path, SDK.PLATFORM, self.output, self.assets)
         self.assertEqual(3, verifier.call_count)
+        for call in verifier.call_args_list:
+            self.assertEqual(self.lock["source_repository"], call.kwargs["repository"])
+
         return receipt
 
     def test_flatpak_runtime_staging_uses_the_selected_release_version(self):

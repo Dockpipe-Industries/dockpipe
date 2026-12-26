@@ -466,8 +466,33 @@ get_filename_component(browser_lock "${browser_lock}" ABSOLUTE BASE_DIR "${CMAKE
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${browser_lock}")
 file(READ "${browser_lock}" browser_lock_json)
 string(JSON browser_sdk_version GET "${browser_lock_json}" version)
-if(NOT browser_sdk_version MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
-    message(FATAL_ERROR "Browser SDK lock requires an exact version")
+string(JSON browser_product GET "${browser_lock_json}" product)
+string(JSON browser_repository GET "${browser_lock_json}" source_repository)
+
+set(use_pipebrowser FALSE)
+if(browser_repository STREQUAL "Dockpipe-Industries/dockpipe-packages")
+    set(use_pipebrowser TRUE)
+    set(expected_product PipeBrowserSDK)
+    if(DOCKPIPE_BROWSER_ABI_PROFILE STREQUAL "flatpak-kde-6.10")
+        set(expected_product PipeBrowserFlatpakSDK)
+    endif()
+    if(NOT browser_sdk_version STREQUAL "0.2.0" OR NOT browser_product STREQUAL expected_product)
+        message(FATAL_ERROR "PipeBrowser lock does not match the selected SDK profile")
+    endif()
+elseif(NOT browser_repository STREQUAL "Dockpipe-Industries/Spatial-Web" OR
+       NOT browser_product STREQUAL "${browser_package}SDK" OR
+       NOT browser_sdk_version MATCHES "^0[.][12][.]0$")
+    message(FATAL_ERROR "Unexpected Browser SDK publisher, product or version")
+endif()
+
+set(browser_target SpatialWeb::Browser)
+if(use_pipebrowser)
+    set(browser_target PipeBrowser::Browser)
+    if(DOCKPIPE_BROWSER_ABI_PROFILE STREQUAL "native")
+        set(browser_package PipeBrowser)
+    else()
+        set(browser_package PipeBrowserFlatpak)
+    endif()
 endif()
 find_package(${browser_package} ${browser_sdk_version} EXACT CONFIG REQUIRED)
 
@@ -475,7 +500,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include(CheckCXXSourceCompiles)
     include(CMakePushCheckState)
     cmake_push_check_state(RESET)
-    set(CMAKE_REQUIRED_LIBRARIES SpatialWeb::Browser)
+    set(CMAKE_REQUIRED_LIBRARIES ${browser_target})
     # The public and private SDKs can share an ABI version. Recheck the selected SDK on reconfigure.
     unset(DOCKPIPE_BROWSER_SDK_HAS_ISOLATED_SESSIONS CACHE)
     check_cxx_source_compiles([[
@@ -569,7 +594,7 @@ target_include_directories(dockpipe-launcher-ui PUBLIC
     "$<INSTALL_INTERFACE:include/dockpipe-launcher>"
     "$<INSTALL_INTERFACE:include>"
     "$<INSTALL_INTERFACE:include/dockpipe-launcher/syntax>")
-target_link_libraries(dockpipe-launcher-ui PUBLIC Qt6::Widgets Qt6::Network SpatialWeb::Browser PRIVATE dockpipe-syntax Qt6::Concurrent Qt6::OpenGLWidgets Qt6::QuickWidgets Qt6::WebEngineWidgets)
+target_link_libraries(dockpipe-launcher-ui PUBLIC Qt6::Widgets Qt6::Network ${browser_target} PRIVATE dockpipe-syntax Qt6::Concurrent Qt6::OpenGLWidgets Qt6::QuickWidgets Qt6::WebEngineWidgets)
 if(WIN32)
     target_link_libraries(dockpipe-launcher-ui PRIVATE user32 gdi32 advapi32 shell32 ole32)
 elseif(APPLE)

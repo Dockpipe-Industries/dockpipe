@@ -14,6 +14,11 @@ public Class BrowserInstall {
         "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserConfigVersion.cmake\"," +
         "\"lib/cmake/SpatialWebBrowser/SpatialWebBrowserTargets.cmake\"] - .) == []";
 
+    public const string PipeBrowserPaths = "([\"include/SpatialWeb/Browser/BrowserWidget.h\"," +
+        "\"lib/cmake/PipeBrowser/PipeBrowserConfig.cmake\"," +
+        "\"lib/cmake/PipeBrowser/PipeBrowserConfigVersion.cmake\"," +
+        "\"lib/cmake/PipeBrowser/PipeBrowserTargets.cmake\"] - .) == []";
+
     private static Result<string,string> Sidecar(string root,
         string pinPath,
         string key,
@@ -75,12 +80,16 @@ public Class BrowserInstall {
         try Commands.Execute("jq", ["-e", "--slurpfile", "dep", browser, "--slurpfile", "files", inventory,
             "--arg", "hash", try Host.Digest(pinPath, token), receiptPolicy, receipt], token);
 
+        string requiredPaths = RequiredPaths;
+        if (Commands.Line(try Host.Execute("jq", ["-r", ".product", browser], token)) == "PipeBrowserSDK")
+            requiredPaths = PipeBrowserPaths;
+
         string policy = ".schema==1 and .artifact_class==\"sdk\" and (.files|type==\"array\" and length>0 and " +
             "length<=10000 and (map(.bytes)|add)<=536870912 and (map(.path|ascii_downcase)|unique|length)==length and " +
             "all(.[]; keys==[\"bytes\",\"path\",\"sha256\"] and (.path|length<=1024 and test(\"^[A-Za-z0-9_+./@ -]+$\") and " +
             "(split(\"/\")|all(.[]; length>0 and length<=255 and (test(\"[. ]$|^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.]|$)|" +
             "^(qt6|qtwebengine|spatialwebprojection|spatialpipe|forgepipe|libqt6)|^qt.*[.]framework$|^(plugins|qml)$\";\"i\")|not))))) " +
-            "and (map(.path)|" + RequiredPaths + "))";
+            "and (map(.path)|" + requiredPaths + "))";
         try Commands.Execute("jq", ["-e", policy, inventory], token);
 
         var names = try SdkArchive.Names(root, false, token);

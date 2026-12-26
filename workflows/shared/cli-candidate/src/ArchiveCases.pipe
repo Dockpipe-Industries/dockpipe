@@ -129,6 +129,11 @@ public Class ArchiveCases {
             "(.[1] += \"-skipped\" | (" + BrowserInstall.RequiredChecks + ") | not)";
         string pathPolicy = paths + " | (" + BrowserInstall.RequiredPaths + ") and " +
             "(.[4] += \".bak\" | (" + BrowserInstall.RequiredPaths + ") | not)";
+        string extractedPolicy = paths + " | map(gsub(\"SpatialWebBrowser\";\"PipeBrowser\")) | " +
+            "(" + BrowserInstall.PipeBrowserPaths + ") and (" + BrowserInstall.RequiredPaths + " | not)";
+        string extractedResult = try Host.Execute("jq", ["-n", extractedPolicy], token);
+        try Contracts.Check(extractedResult == "true\n", "PipeBrowser requires its own CMake exports", token);
+
         string checkResult = try Host.Execute("jq", ["-n", checkPolicy], token);
         string pathResult = try Host.Execute("jq", ["-n", pathPolicy], token);
 

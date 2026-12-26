@@ -1,14 +1,33 @@
 {
   "schema": 1,
-  "product": "SpatialWebFlatpakBrowserSDK",
+  "product": "PipeBrowserFlatpakSDK",
   "version": "0.2.0",
-  "platform": "linux-amd64-flatpak-kde-6.10",
-  "source_repository": "Dockpipe-Industries/Spatial-Web",
-  "source_sha": "fd16b286d37efea997131ba0632c0b44f49c615d",
+  "source_repository": "Dockpipe-Industries/dockpipe-packages",
+  "source_sha": "541afd3680a5d8facfc6a30fceb26e823ce85564",
+  "release": {
+    "repository": "Dockpipe-Industries/dockpipe-packages",
+    "tag": "flatpak-browser-sdk-0.2.0-staging.541afd3680a5d8facfc6a30fceb26e823ce85564"
+  },
+  "artifact": {
+    "name": "PipeBrowserFlatpakSDK-0.2.0-linux-amd64-flatpak-kde-6.10.tar.gz",
+    "size_bytes": 1025956,
+    "sha256": "6195b9cf721cf725638d86fc30cc4c5eae9b4322deea72eebffe9f7da6eaa764"
+  },
+  "metadata": {
+    "name": "PipeBrowserFlatpakSDK-0.2.0-linux-amd64-flatpak-kde-6.10.release.json",
+    "size_bytes": 1705,
+    "sha256": "b637fd4356b2a92c679fd3022288048464942c74b6faf2249e201dfab8a0c2ee"
+  },
+  "file_manifest": {
+    "name": "PipeBrowserFlatpakSDK-0.2.0-linux-amd64-flatpak-kde-6.10.files.json",
+    "size_bytes": 5447,
+    "sha256": "37e6a05d99d3d6d80ece52ded86b49e2c338bc2d2dbff0e70d465b7a5772a389"
+  },
   "compiler": {
     "id": "GNU",
     "version": "15.2.0"
   },
+  "platform": "linux-amd64-flatpak-kde-6.10",
   "qt_components": {
     "Qt6Core": "6.10.3",
     "Qt6Gui": "6.10.3",
@@ -31,24 +50,5 @@
       "ref": "app/io.qt.qtwebengine.BaseApp/x86_64/6.10",
       "commit": "dd4e9c5120bc85d02d5f68864dc838e3a17b73523bfe4e83b192f260b5d5133f"
     }
-  },
-  "release": {
-    "repository": "Dockpipe-Industries/Spatial-Web",
-    "tag": "flatpak-browser-sdk-0.2.0-staging.fd16b286d37efea997131ba0632c0b44f49c615d"
-  },
-  "artifact": {
-    "name": "SpatialWebFlatpakBrowserSDK-0.2.0-linux-amd64-flatpak-kde-6.10.tar.gz",
-    "size_bytes": 930925,
-    "sha256": "e9d706a06ed94065acd7926b2ab089668dd8fa5e9562753fc9e9274c1031361e"
-  },
-  "metadata": {
-    "name": "SpatialWebFlatpakBrowserSDK-0.2.0-linux-amd64-flatpak-kde-6.10.release.json",
-    "size_bytes": 1716,
-    "sha256": "45202d28ceb13146c9b982c5de84f12c5e21c7c42ea19f0287a9f479ee211584"
-  },
-  "file_manifest": {
-    "name": "SpatialWebFlatpakBrowserSDK-0.2.0-linux-amd64-flatpak-kde-6.10.files.json",
-    "size_bytes": 4988,
-    "sha256": "79885e814fdea2116ae6914a72e3fc1c2040627920af56a62553c0b9db44f87b"
   }
 }

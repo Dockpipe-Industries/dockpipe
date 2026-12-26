@@ -86,7 +86,7 @@ class BrowserSDKPreparationTest(unittest.TestCase):
 
     def make_candidate(self, platform, *, payload=None, members=None, metadata_update=None):
         payload = self.payload if payload is None else payload
-        stem = f"{SDK.PRODUCT}-{self.lock['version']}-{platform}"
+        stem = f"{self.lock['product']}-{self.lock['version']}-{platform}"
         archive_name = stem + ".tar.gz"
         archive_path = self.assets / archive_name
         with tarfile.open(archive_path, "w:gz") as bundle:
@@ -111,8 +111,8 @@ class BrowserSDKPreparationTest(unittest.TestCase):
             compiler_id = "MSVC"
         compiler = {"id": compiler_id, "version": "11.4.0"}
         metadata = {
-            "schema": 1, "product": SDK.PRODUCT, "version": self.lock["version"], "platform": platform,
-            "qt_version": "6.10.3", "source_repository": SDK.REPOSITORY, "source_sha": SOURCE_SHA,
+            "schema": 1, "product": self.lock["product"], "version": self.lock["version"], "platform": platform,
+            "qt_version": "6.10.3", "source_repository": self.lock["source_repository"], "source_sha": SOURCE_SHA,
             "source_state": "committed-snapshot", "runtime_bundled": False,
             "compiler": compiler, "abi": {"cxx_standard": 17},
             "msvc_runtime": "dynamic-release-/MD" if platform == "windows-amd64" else None,
@@ -135,6 +135,45 @@ class BrowserSDKPreparationTest(unittest.TestCase):
         with patch.object(SDK, "verify_attestation") as verifier:
             receipt = SDK.prepare(self.lock_path, platform, self.output, self.assets)
         return receipt, verifier
+
+    def use_pipebrowser(self):
+        self.lock.update(product="PipeBrowserSDK", version="0.2.0",
+                         source_repository="Dockpipe-Industries/dockpipe-packages",
+                         release={"repository": "Dockpipe-Industries/dockpipe-packages",
+                                  "tag": "browser-sdk-0.2.0-staging." + SOURCE_SHA})
+        for suffix in ("Config", "ConfigVersion", "Targets"):
+            self.payload[f"lib/cmake/PipeBrowser/PipeBrowser{suffix}.cmake"] = b"package fixture"
+
+        for platform in SDK.PLATFORMS:
+            self.make_candidate(platform)
+
+    def test_extracted_pipebrowser_identity_and_attestation_repository(self):
+        self.use_pipebrowser()
+        receipt, verifier = self.prepare()
+        self.assertEqual("PipeBrowserSDK", receipt["product"])
+        self.assertEqual({"Dockpipe-Industries/dockpipe-packages"},
+                         {call.kwargs["repository"] for call in verifier.call_args_list})
+        self.lock["source_repository"] = SDK.REPOSITORY
+        self.write_lock()
+        with self.assertRaises(ValueError):
+            SDK.load_lock(self.lock_path, "linux-amd64")
+
+    def test_pipebrowser_requires_its_own_export_even_with_compatibility_files(self):
+        self.use_pipebrowser()
+        del self.payload["lib/cmake/PipeBrowser/PipeBrowserTargets.cmake"]
+        self.make_candidate("linux-amd64")
+
+        with self.assertRaisesRegex(ValueError, "CMake package"):
+            self.prepare()
+        self.assertFalse(self.output.exists())
+
+    def test_legacy_version_cannot_claim_the_extracted_publisher(self):
+        self.use_pipebrowser()
+        self.lock["version"] = "0.1.0"
+        self.write_lock()
+
+        with self.assertRaisesRegex(ValueError, "requires version"):
+            SDK.load_lock(self.lock_path, "linux-amd64")
 
     def test_all_five_platforms_preserve_lock_and_receipt(self):
         for platform in sorted(SDK.PLATFORMS):
