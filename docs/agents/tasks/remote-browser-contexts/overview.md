@@ -221,3 +221,11 @@ resize, and browser reacquisition. Its ordinary parent activation is supplied by
 the fixture because Xvfb has no window manager; helper focus is not forced by the
 fixture. Proxy authentication, parent-EOF shutdown and owned-child cleanup also
 pass. These Linux checks do not qualify other platform embedding backends.
+
+## Worker unlock and wake recovery
+
+[Issue #534](https://github.com/Dockpipe-Industries/dockpipe/issues/534) tracks
+[Network generation recovery](../../../runtime/network-relay.md). Linux broker
+tests exercise simulated session transitions and fresh TCP connections.
+Physical lock, wake and user switching with an installed worker and browser
+remain to be qualified on each supported worker OS.
