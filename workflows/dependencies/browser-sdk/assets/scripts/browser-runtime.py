@@ -27,7 +27,9 @@ def verify(prefix, lock_path, platform, sdk=SDK):
             raise ValueError("Browser SDK sidecar differs from the committed pin")
     metadata = sdk.decode_json(metadata_bytes)
     sdk.verify_metadata(lock, metadata)
-    entries = sdk.verify_manifest(inventory_bytes, [lock[key]["name"] for key in ("artifact", "metadata", "file_manifest")])
+    reserved = [lock[key]["name"] for key in ("artifact", "metadata", "file_manifest")]
+    _, _, package = sdk.contract(lock)
+    entries = SDK.verify_manifest(inventory_bytes, reserved, package)
     expected = set(entries) | {lock["metadata"]["name"], lock["file_manifest"]["name"],
                                "consumer-lock.json", "consumer-receipt.json"}
     actual = set()
@@ -46,7 +48,7 @@ def verify(prefix, lock_path, platform, sdk=SDK):
     identity = sdk.receipt_identity(lock)
     if platform == "windows-amd64":
         identity["msvc_runtime"] = lock["msvc_runtime"]
-    expected_receipt = {"schema": 1, "product": sdk.PRODUCT, "version": lock["version"],
+    expected_receipt = {"schema": 1, "product": lock["product"], "version": lock["version"],
                         "selected_platform": platform, "identity": identity,
                         "lock_sha256": hashlib.sha256(lock_bytes).hexdigest(),
                         "pins": {key: lock[key] for key in ("artifact", "metadata", "file_manifest")},

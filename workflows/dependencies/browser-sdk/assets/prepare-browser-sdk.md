@@ -17,7 +17,7 @@ uses already downloaded assets while retaining checksum and public attestation
 verification for all three files. `gh attestation verify` requires access to public
 GitHub attestations. The helper does not use private repository credentials.
 
-The lock's top-level fields are `schema: 1`,
+The original Spatial-Web lock contains `schema: 1`,
 `product: "SpatialWebBrowserSDK"`, an exact `version`, `qt_version: "6.10.3"`,
 `source_repository: "Dockpipe-Industries/Spatial-Web"`, the exact 40-character
 `source_sha`, `release`, and `platforms`. `release` contains only the source
@@ -27,7 +27,7 @@ repository and tag `browser-sdk-<version>-staging.<source_sha>`.
 `darwin-arm64`, and `windows-amd64`. Each entry contains:
 
 - `artifact`, `metadata`, and `file_manifest`: exact `{name, size_bytes, sha256}`
-  pins for `SpatialWebBrowserSDK-<version>-<platform>.tar.gz`, `.release.json`, and
+  pins for `<product>-<version>-<platform>.tar.gz`, `.release.json`, and
   `.files.json` respectively.
 - `compiler`: exact producer `{id, version}`. Linux uses GNU, macOS AppleClang,
   and Windows MSVC. The lock preserves the full producer compiler version.
@@ -44,7 +44,7 @@ extraction rejects links, special files, duplicate and unsafe portable paths, an
 excessive archive, decompressed, metadata, member, or installed sizes. Installation
 uses a temporary sibling directory and publishes the fresh prefix only after all
 checks pass. Publisher attestations must bind the exact source SHA, dev ref, and
-`Spatial-Web/.github/workflows/browser-sdk.yml`.
+`.github/workflows/browser-sdk.yml` in the selected publisher repository.
 
 The prefix retains the original platform metadata and inventory, unchanged
 `consumer-lock.json`, and `consumer-receipt.json`. The same receipt is printed as
@@ -71,3 +71,28 @@ The workflow selects it with `--launcher-sdk`. The build records the selected
 lock in its source identity and the publisher verifies the same lock against the
 qualification receipt. Once the desktop uses that version, remove the candidate
 lock so Launcher SDK publication follows the desktop pin again.
+
+## Extracted PipeBrowser qualification
+
+The committed lock selects the CMake package and publisher. The new native
+profile requires `PipeBrowserSDK` version 0.2.0 from
+`Dockpipe-Industries/dockpipe-packages`. It exports `PipeBrowser::Browser` through
+`PipeBrowser`. The separately attested KDE build exports the same target through
+`PipeBrowserFlatpak`. The legacy headers and library filenames remain unchanged.
+An unavailable package or mismatched publisher stops the build.
+
+To qualify an installed SDK locally, set `CMAKE_PREFIX_PATH` to the installed
+PipeBrowser and Qt prefixes and use a fresh build directory.
+
+```sh
+python3 workflows/shared/launch.py workflows/build/desktop-development/config.yml -- \
+  --output /tmp/dockpipe-pipebrowser-build \
+  --configure-argument=-DDOCKPIPE_USE_PIPEBROWSER=ON \
+  --target browser-test
+```
+
+This local option is unavailable for release and Launcher SDK builds. Those
+builds select the publisher from the verified locks at the existing paths.
+Update both native and Flatpak pins from the corresponding immutable releases
+before switching distribution. The Launcher SDK records the exact CMake package
+and version selected by its own build.

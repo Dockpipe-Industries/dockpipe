@@ -1,6 +1,11 @@
 # Exact Flatpak Browser SDK consumer
 
-Flatpak uses the separately published `SpatialWebFlatpakBrowserSDK` on
+The extracted KDE profile requires `PipeBrowserFlatpakSDK` from
+`Dockpipe-Industries/dockpipe-packages` and exports `PipeBrowser::Browser`
+through `PipeBrowserFlatpak`. Its signed release and file inventory are distinct
+from native PipeBrowser. The lock selects exactly one publisher.
+
+The original Flatpak profile uses the separately published `SpatialWebFlatpakBrowserSDK` on
 platform `linux-amd64-flatpak-kde-6.10`. It does not consume or modify the five
 native `SpatialWebBrowserSDK` pins. The two SDKs export the same public header
 and `SpatialWeb::Browser` target, through distinct CMake package names.

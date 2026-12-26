@@ -38,13 +38,29 @@ decode_json = BASE.decode_json
 digest = BASE.digest
 
 
+def contract(lock):
+    if not isinstance(lock, dict):
+        raise ValueError("Browser SDK lock must be an object")
+
+    if lock.get("product") == "PipeBrowserFlatpakSDK":
+        if lock.get("version") != "0.2.0":
+            raise ValueError("Extracted PipeBrowser requires version 0.2.0")
+        return "PipeBrowserFlatpakSDK", BASE.PIPEBROWSER_REPOSITORY, "PipeBrowserFlatpak"
+
+    if lock.get("product") != PRODUCT:
+        raise ValueError("Unsupported Flatpak Browser SDK product")
+
+    return PRODUCT, REPOSITORY, "SpatialWebFlatpakBrowser"
+
+
 def load_lock(path, platform):
     if platform != PLATFORM:
         raise ValueError("Unsupported Flatpak Browser SDK platform")
     data = read_regular(path, MAX_METADATA_BYTES)
     lock = decode_json(data)
-    expected = {"schema": 1, "product": PRODUCT,
-                "platform": PLATFORM, "source_repository": REPOSITORY,
+    product, repository, _ = contract(lock)
+    expected = {"schema": 1, "product": product,
+                "platform": PLATFORM, "source_repository": repository,
                 "compiler": COMPILER, "qt_components": QT_COMPONENTS, "flatpak": FLATPAK}
     fields = set(expected) | {"version", "source_sha", "release", "artifact", "metadata", "file_manifest"}
     if (not isinstance(lock, dict) or set(lock) != fields
@@ -58,10 +74,10 @@ def load_lock(path, platform):
     source = lock["source_sha"]
     if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source):
         raise ValueError("Flatpak Browser SDK requires an exact source SHA")
-    release = {"repository": REPOSITORY, "tag": f"flatpak-browser-sdk-{version}-staging.{source}"}
+    release = {"repository": repository, "tag": f"flatpak-browser-sdk-{version}-staging.{source}"}
     if lock["release"] != release:
         raise ValueError("Flatpak Browser SDK requires its exact source release")
-    stem = f"{PRODUCT}-{version}-{PLATFORM}"
+    stem = f"{product}-{version}-{PLATFORM}"
     for key, suffix, limit in (("artifact", ".tar.gz", BASE.MAX_ARCHIVE_BYTES),
                                ("metadata", ".release.json", MAX_METADATA_BYTES),
                                ("file_manifest", ".files.json", MAX_METADATA_BYTES)):
@@ -76,7 +92,7 @@ def receipt_identity(lock):
 
 def verify_metadata(lock, metadata):
     expected = receipt_identity(lock)
-    expected.update(schema=1, product=PRODUCT, version=lock["version"], platform=PLATFORM,
+    expected.update(schema=1, product=lock["product"], version=lock["version"], platform=PLATFORM,
                     source_state="committed-snapshot", runtime_bundled=False,
                     abi={"cxx_standard": 17})
     # The release locator belongs to the consumer lock, not producer metadata.
@@ -99,16 +115,19 @@ def verify_manifest(data, reserved=()):
     return BASE.verify_manifest(data, reserved, package="SpatialWebFlatpakBrowser")
 
 
-def verify_attestation(path, source_sha):
-    BASE.verify_attestation(path, source_sha, workflow="flatpak-browser-sdk.yml")
+def verify_attestation(path, source_sha, repository=REPOSITORY):
+    BASE.verify_attestation(path, source_sha, workflow="flatpak-browser-sdk.yml", repository=repository)
 
 
 def prepare(lock_path, platform, output, local_assets=None):
     lock, data = load_lock(lock_path, platform)
+    product, repository, package = contract(lock)
     return BASE.prepare_selected(
         lock, data, platform, output, local_assets,
-        metadata_verifier=verify_metadata, manifest_verifier=verify_manifest,
-        attestation_verifier=verify_attestation, identity_factory=receipt_identity, product=PRODUCT)
+        metadata_verifier=verify_metadata,
+        manifest_verifier=lambda data, reserved: BASE.verify_manifest(data, reserved, package),
+        attestation_verifier=lambda path, sha: verify_attestation(path, sha, repository=repository),
+        identity_factory=receipt_identity, product=product)
 
 
 def verify_refs(lock, command=None):
