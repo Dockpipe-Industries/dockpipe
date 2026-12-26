@@ -9,9 +9,9 @@
   succeeded in ninth run `37251332865`. Production publication and dev.to were
   skipped with no pending deployment approvals. Downloaded package checksums and
   actual APT consumption passed; the redundant Release self-entry is noted below.
-- Execution skill: `dorkpipe-objective-execution`.
+- Execution skill: `dockpipe-objective-execution`.
 - Authority: on 2026-10-04 the user requested fixing the failing tests because
-  "we need everything green", and explicitly invoked `dorkpipe-task-handoff`.
+  "we need everything green", and explicitly invoked `dockpipe-task-handoff`.
   This authorizes implementation and one fresh continuation chat, preserving the
   separate commit/push and publication boundaries below.
 - Done when: the failing tests are repaired with their safety contracts intact,

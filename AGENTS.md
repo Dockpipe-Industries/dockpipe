@@ -62,40 +62,25 @@ explicit, and avoid overlapping edits or automatic fanout.
 
 | Task | Read first | Recommended skills |
 | --- | --- | --- |
-| Engine or CLI behavior | `docs/agents/core/engine-boundary.md`, `docs/agents/core/architecture.md`, `docs/agents/core/validation-commands.md` | `dorkpipe-core-review` |
-| Workflow YAML or authored surface | `docs/agents/workflows/yaml-workflows.md`, `docs/agents/runtime/safety-guardrails.md` | `dorkpipe-yaml-workflows` |
-| Path/scope/artifact migration | `docs/agents/core/path-scopes.md`, `docs/agents/workflows/yaml-workflows.md`, `docs/agents/core/core-package-model.md` | `dorkpipe-yaml-workflows`, `dorkpipe-package-authoring` |
-| Git runtime sessions or workspace lifecycle | `docs/agents/runtime/git-runtime-sessions.md`, `docs/agents/core/architecture.md`, `docs/agents/core/path-scopes.md` | `dorkpipe-core-review`, `dorkpipe-yaml-workflows` |
-| Package authoring | `docs/agents/packages/package-authoring.md`, `docs/agents/core/core-package-model.md` | `dorkpipe-package-authoring` |
-| Package promotion | `docs/agents/packages/package-promotion.md`, `docs/agents/core/validation-commands.md` | `dorkpipe-package-authoring`, `dorkpipe-core-review` |
-| Agentic/DorkPipe workflows | [DorkPipe guidance](https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/index.yaml), `docs/agents/workflows/yaml-workflows.md` for generic fields | `dorkpipe-agentic-yaml`, `dorkpipe-yaml-workflows` |
-| GUI or editor surface | `src/dockpipe-app/ARCHITECTURE.md`, `docs/agents/workflows/tooling-surfaces.md`, `docs/packages/editor-extensions.md` | `dorkpipe-core-review` |
-| Dependent pull or merge requests | `docs/agents/docs/skills.md` | `dorkpipe-pr-stacks` |
-| Docs or agent guidance | `docs/agents/docs/token-optimization.md`, `docs/agents/docs/skills.md` | `dorkpipe-token-optimization` |
-| Docs system or sync rules | `docs/agents/docs/docs-system.md`, `docs/agents/docs/token-optimization.md` | `dorkpipe-token-optimization`, `dorkpipe-core-review` |
-| Artifacts or MCP | `docs/agents/runtime/artifacts-and-mcp.md`, `docs/agents/runtime/safety-guardrails.md` | `dorkpipe-core-review` |
+| Engine or CLI behavior | `docs/agents/core/engine-boundary.md`, `docs/agents/core/architecture.md`, `docs/agents/core/validation-commands.md` | `dockpipe-core-review` |
+| Workflow YAML or authored surface | `docs/agents/workflows/yaml-workflows.md`, `docs/agents/runtime/safety-guardrails.md` | `dockpipe-yaml-workflows` |
+| Path/scope/artifact migration | `docs/agents/core/path-scopes.md`, `docs/agents/workflows/yaml-workflows.md`, `docs/agents/core/core-package-model.md` | `dockpipe-yaml-workflows`, `dockpipe-package-authoring` |
+| Git runtime sessions or workspace lifecycle | `docs/agents/runtime/git-runtime-sessions.md`, `docs/agents/core/architecture.md`, `docs/agents/core/path-scopes.md` | `dockpipe-core-review`, `dockpipe-yaml-workflows` |
+| Package authoring | `docs/agents/packages/package-authoring.md`, `docs/agents/core/core-package-model.md` | `dockpipe-package-authoring` |
+| Package promotion | `docs/agents/packages/package-promotion.md`, `docs/agents/core/validation-commands.md` | `dockpipe-package-authoring`, `dockpipe-core-review` |
+| Agentic/DorkPipe workflows | [DorkPipe guidance](https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/index.yaml), `docs/agents/workflows/yaml-workflows.md` for generic fields | `dockpipe-agentic-yaml`, `dockpipe-yaml-workflows` |
+| GUI or editor surface | `src/dockpipe-app/ARCHITECTURE.md`, `docs/agents/workflows/tooling-surfaces.md`, `docs/packages/editor-extensions.md` | `dockpipe-core-review` |
+| Dependent pull or merge requests | `docs/agents/docs/skills.md` | `dockpipe-pr-stacks` |
+| Docs or agent guidance | `docs/agents/docs/token-optimization.md`, `docs/agents/docs/skills.md` | `dockpipe-token-optimization` |
+| Docs system or sync rules | `docs/agents/docs/docs-system.md`, `docs/agents/docs/token-optimization.md` | `dockpipe-token-optimization`, `dockpipe-core-review` |
+| Artifacts or MCP | `docs/agents/runtime/artifacts-and-mcp.md`, `docs/agents/runtime/safety-guardrails.md` | `dockpipe-core-review` |
 
 ## Skill Routing
 
 Use target-independent skill ids. Do not write target-specific skill routing keys.
-Select an absolute installed or built `DOCKPIPE_BIN` and verify that the external
-DorkPipe package is available. Its renderer supports Codex, Claude and generic targets:
-
-```bash
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --list
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target codex
-```
-
-Curated skills available from the separately installed DorkPipe package (verify host availability before use):
-
-- `dorkpipe-agentic-yaml`
-- `dorkpipe-core-review`
-- `dorkpipe-pr-stacks`
-- `dorkpipe-objective-execution`
-- `dorkpipe-package-authoring`
-- `dorkpipe-task-handoff`
-- `dorkpipe-token-optimization`
-- `dorkpipe-yaml-workflows`
+Use the separately distributed [dockpipe-skills package](https://github.com/Dockpipe-Industries/dockpipe-packages/tree/master/packages/dockpipe-skills).
+Check installed IDs against [skill routing](docs/agents/index.yaml) before use.
+See [discovery and export](docs/agents/docs/skills.md) for the package commands.
 
 ## Forbidden Artifact Summary
 

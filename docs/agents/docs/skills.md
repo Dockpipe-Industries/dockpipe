@@ -1,75 +1,35 @@
-# Skills
+# Dockpipe skills
 
-Read when routing tasks to DorkPipe skills or rendering assistant-specific skill formats.
+The [dockpipe-skills package](https://github.com/Dockpipe-Industries/dockpipe-packages/tree/master/packages/dockpipe-skills) owns the portable `SKILL.md` files.
+Use the target-independent IDs in [the routing index](../index.yaml) under
+`skills.curated`. Verify local availability before invoking a skill.
 
-## Principle
+## Discovery and export
 
-Skill ids are target-independent. Codex and Claude are render targets/adapters, not Dockpipe concepts.
-
-Use:
-
-```yaml
-skills:
-  - dorkpipe-core-review
-  - dorkpipe-objective-execution
-  - dorkpipe-task-handoff
-  - dorkpipe-token-optimization
-```
-
-Do not use target-specific skill routing keys. Keep routing neutral and let the renderer adapt the
-skill for Codex, Claude, or another target.
-
-For provider-specific behavior, use the renderer's section overrides described in
-[DorkPipe Skills Renderer](https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/README.md#skills-renderer).
-Keep shared instructions in one source; replace only the sections that differ for a target.
-
-## Curated Skill IDs
-
-- `dorkpipe-agentic-yaml`
-- `dorkpipe-core-review`
-- `dorkpipe-pr-stacks`
-- `dorkpipe-objective-execution`
-- `dorkpipe-package-authoring`
-- `dorkpipe-task-handoff`
-- `dorkpipe-token-optimization`
-- `dorkpipe-yaml-workflows`
-
-These are external DorkPipe-owned sources, not a claim that every host has them installed.
-Inspect available skills or render them for the selected adapter when needed.
-
-Use [the curated stack skill](https://github.com/Dockpipe-Industries/dorkpipe/tree/67efed78ef0daf09a79490d6a5128b757d568257/packages/dorkpipe/resolvers/dorkpipe/assets/skills/dorkpipe-pr-stacks) for dependent pull or merge requests and their numbered titles.
-
-## Render Commands
-
-Select an absolute installed or built `DOCKPIPE_BIN` and install the external
-DorkPipe package before rendering. Rendering can change host skill files; docs
-routing validation should inspect paths and IDs without installing skills. Use
-`--dry-run` when checking renderer behavior.
+Select an absolute `DOCKPIPE_BIN`. From a project with the compiled workflow
+archive installed, list IDs without writing skill files. Leave
+`DOCKPIPE_SKILLS_OUTPUT` unset for discovery.
 
 ```bash
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --list
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target codex
-"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target claude --output /path/to/claude-skills
+"$DOCKPIPE_BIN" --package skills.export --workflow skills.export
 ```
 
-Codex default output:
+From the packages source checkout, use `--package dockpipe-skills` instead.
+For an explicit export, append `--var "DOCKPIPE_SKILLS_OUTPUT=$preview/skills"`
+with `preview` set to a private temporary directory. The destination must be
+new. Review the files before installation and keep backups outside discovery.
+Documentation checks only need to compare IDs and links.
 
-```text
-~/.codex/skills/<skill-name>/SKILL.md
-```
+Use `dockpipe-pr-stacks` for dependent pull or merge requests and numbered titles.
 
-Claude requires `--output` until a safe documented global install path is confirmed.
-
-## Source Of Truth
-
-Curated sources live in the [external DorkPipe skills tree](https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/resolvers/dorkpipe/assets/skills/).
+## Lifecycle
 
 New governed work uses two lifecycle roles:
 
-- `dorkpipe-objective-execution` owns the bounded outcome across implementation, explicitly
+- `dockpipe-objective-execution` owns the bounded outcome across implementation, explicitly
   authorized operations, evidence-based recovery, and verification. It respects repository and user
   boundaries without manufacturing single-use authority or blanket no-retry policy.
-- `dorkpipe-task-handoff` transports unchanged lifecycle state only when the user requests a fresh
+- `dockpipe-task-handoff` transports unchanged lifecycle state only when the user requests a fresh
   task. Context pressure is reported to the user; it never triggers automatic task creation.
 
 Legacy gate records are admitted as evidence inside the active objective. Do not install or invoke

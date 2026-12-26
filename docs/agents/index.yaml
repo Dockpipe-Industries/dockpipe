@@ -1,22 +1,18 @@
 schema: 1
-description: Machine-readable routing map for Dockpipe agent guidance. Skill ids are target-independent; renderers
-  decide Codex, Claude, or generic format.
+description: Machine-readable routing map for Dockpipe agent guidance. Skill ids are target-independent.
 skills:
   curated:
-  - dorkpipe-agentic-yaml
-  - dorkpipe-core-review
-  - dorkpipe-pr-stacks
-  - dorkpipe-objective-execution
-  - dorkpipe-package-authoring
-  - dorkpipe-task-handoff
-  - dorkpipe-token-optimization
-  - dorkpipe-yaml-workflows
-  render:
-    list: '"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --list'
-    codex: '"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target codex'
-    claude: '"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target claude --output <path>'
-  prerequisite: Select an absolute installed or built DOCKPIPE_BIN; verify the external DorkPipe package is installed.
-    Rendering is not a docs-only validation requirement.
+  - dockpipe-agentic-yaml
+  - dockpipe-core-review
+  - dockpipe-objective-execution
+  - dockpipe-package-authoring
+  - dockpipe-pr-stacks
+  - dockpipe-task-handoff
+  - dockpipe-token-optimization
+  - dockpipe-yaml-workflows
+  package: dockpipe-skills
+  list: '"$DOCKPIPE_BIN" --package skills.export --workflow skills.export'
+  prerequisite: Use an absolute DOCKPIPE_BIN with the compiled skills.export workflow installed.
 external_sources:
   packages: https://github.com/Dockpipe-Industries/dockpipe-packages
   pipelang: https://github.com/Dockpipe-Industries/pipelang
@@ -30,22 +26,22 @@ tasks:
     read:
     - docs/agents/docs/skills.md
     skills:
-    - dorkpipe-pr-stacks
+    - dockpipe-pr-stacks
   reliability_review:
     read:
     - AGENTS.md
     - docs/coding-style.md
     - docs/agents/tasks/recurring-codebase-hygiene/reliability-audit.md
     skills:
-    - dorkpipe-core-review
+    - dockpipe-core-review
   pipelang_foundation_planning:
     read:
     - AGENTS.md
     - https://github.com/Dockpipe-Industries/pipelang/blob/master/docs/agents/index.yaml
     - https://github.com/Dockpipe-Industries/pipelang/blob/master/docs/agents/tasks/pipelang-reactive-application-language/index.yaml
     skills:
-    - dorkpipe-objective-execution
-    - dorkpipe-token-optimization
+    - dockpipe-objective-execution
+    - dockpipe-token-optimization
   orientation:
     read:
     - AGENTS.md
@@ -55,7 +51,7 @@ tasks:
     optional:
     - docs/README.md
     skills:
-    - dorkpipe-token-optimization
+    - dockpipe-token-optimization
   engine_change:
     read:
     - AGENTS.md
@@ -68,8 +64,8 @@ tasks:
     - docs/concepts/architecture-model.md
     - docs/concepts/capabilities.md
     skills:
-    - dorkpipe-core-review
-    - dorkpipe-token-optimization
+    - dockpipe-core-review
+    - dockpipe-token-optimization
     escalate:
       required_for:
       - public CLI behavior
@@ -94,8 +90,8 @@ tasks:
     - src/lib/infrastructure/schema/workflow.schema.json
     - docs/packages/editor-extensions.md
     skills:
-    - dorkpipe-core-review
-    - dorkpipe-token-optimization
+    - dockpipe-core-review
+    - dockpipe-token-optimization
     escalate:
       required_for:
       - public compatibility behavior removal
@@ -120,8 +116,8 @@ tasks:
     - src/lib/infrastructure/schema/workflow.schema.json
     - docs/packages/editor-extensions.md
     skills:
-    - dorkpipe-yaml-workflows
-    - dorkpipe-token-optimization
+    - dockpipe-yaml-workflows
+    - dockpipe-token-optimization
     validation:
     - '"$DOCKPIPE_BIN" workflow validate <config.yml>'
     - python3 workflows/shared/launch.py workflows/ci/core/config.yml -- <affected-packages-and-test-arguments>
@@ -140,10 +136,10 @@ tasks:
     - src/lib/infrastructure/schema/workflow.schema.json
     - docs/packages/editor-extensions.md
     skills:
-    - dorkpipe-yaml-workflows
-    - dorkpipe-package-authoring
-    - dorkpipe-core-review
-    - dorkpipe-token-optimization
+    - dockpipe-yaml-workflows
+    - dockpipe-package-authoring
+    - dockpipe-core-review
+    - dockpipe-token-optimization
     validation:
     - '"$DOCKPIPE_BIN" workflow validate <config.yml>'
     - '"$DOCKPIPE_BIN" package test --workdir "$PACKAGE_REPOSITORY" --only <package>'
@@ -164,9 +160,9 @@ tasks:
     - docs/workflows/workflow-yaml.md
     - src/lib/infrastructure/schema/workflow.schema.json
     skills:
-    - dorkpipe-core-review
-    - dorkpipe-yaml-workflows
-    - dorkpipe-token-optimization
+    - dockpipe-core-review
+    - dockpipe-yaml-workflows
+    - dockpipe-token-optimization
     escalate:
       required_for:
       - public workspace lifecycle fields
@@ -189,8 +185,8 @@ tasks:
     - docs/packages/package-model.md
     - docs/packages/package-quickstart.md
     skills:
-    - dorkpipe-package-authoring
-    - dorkpipe-token-optimization
+    - dockpipe-package-authoring
+    - dockpipe-token-optimization
     validation:
     - '"$DOCKPIPE_BIN" package test --workdir "$PACKAGE_REPOSITORY" --only <package>'
     - '"$DOCKPIPE_BIN" package compile workflows --workdir "$PACKAGE_REPOSITORY" --from "$PACKAGE_SOURCE" --force'
@@ -206,9 +202,9 @@ tasks:
     optional:
     - docs/packages/package-model.md
     skills:
-    - dorkpipe-package-authoring
-    - dorkpipe-core-review
-    - dorkpipe-token-optimization
+    - dockpipe-package-authoring
+    - dockpipe-core-review
+    - dockpipe-token-optimization
     validation:
     - rg --files "$PACKAGE_SOURCE"
     - rg -n "<old-name>|<old-script>" docs src workflows .github -S
@@ -230,9 +226,9 @@ tasks:
     - docs/research/agentic-workflow-research-2026.md
     - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/orchestration-contract.md
     skills:
-    - dorkpipe-agentic-yaml
-    - dorkpipe-yaml-workflows
-    - dorkpipe-token-optimization
+    - dockpipe-agentic-yaml
+    - dockpipe-yaml-workflows
+    - dockpipe-token-optimization
     escalate:
       required_for:
       - cloud spend policy
@@ -252,7 +248,7 @@ tasks:
     - docs/packages/editor-extensions.md
     - docs/workflows/workflow-yaml.md
     skills:
-    - dorkpipe-core-review
+    - dockpipe-core-review
     validation:
     - Use affected GUI/editor checks from docs/agents/core/validation-commands.md; do not run unrelated package
       or provider tests.
@@ -270,8 +266,8 @@ tasks:
     - docs/workflows/workflow-yaml.md
     - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/example-brain/index.md
     skills:
-    - dorkpipe-agentic-yaml
-    - dorkpipe-token-optimization
+    - dockpipe-agentic-yaml
+    - dockpipe-token-optimization
     validation:
     - '"$DOCKPIPE_BIN" workflow validate <config.yml>'
     - rg -n "<old-name>|<old-script>" docs src workflows .github -S
@@ -285,7 +281,7 @@ tasks:
     - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe-mcp/README.md
     - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe-mcp/mcpbridge/README.md
     skills:
-    - dorkpipe-core-review
+    - dockpipe-core-review
     escalate:
       required_for:
       - MCP exec tier
@@ -301,11 +297,11 @@ tasks:
     - docs/agents/index.yaml
     - docs/agents/task-index.yaml
     skills:
-    - dorkpipe-token-optimization
-    - dorkpipe-core-review
+    - dockpipe-token-optimization
+    - dockpipe-core-review
     validation:
     - Parse changed YAML and verify local/owner routes, task identity and status consistency.
-    - Check Markdown links, anchors, stale paths and diff whitespace without rendering or installing skills.
+    - Check Markdown links, anchors, stale paths and diff whitespace without exporting or installing skills.
   backlog_or_followup_update:
     read:
     - AGENTS.md
@@ -315,26 +311,23 @@ tasks:
     optional:
     - docs/agents/core/repo-map.md
     skills:
-    - dorkpipe-token-optimization
-    - dorkpipe-core-review
+    - dockpipe-token-optimization
+    - dockpipe-core-review
     validation:
     - Verify each open task has one owning index and synchronized dispatch metadata.
     - Verify moved/closed records preserve provenance, outstanding limits and valid successor links.
-  skills_render:
+  skills_export:
     read:
     - AGENTS.md
-    - docs/agents/docs/docs-system.md
     - docs/agents/docs/skills.md
     - docs/agents/packages/package-authoring.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/workflows/skills.render/config.yml
+    - https://github.com/Dockpipe-Industries/dockpipe-packages/tree/master/packages/dockpipe-skills
     skills:
-    - dorkpipe-package-authoring
-    - dorkpipe-token-optimization
+    - dockpipe-package-authoring
+    - dockpipe-token-optimization
     validation:
-    - '"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --list'
-    - '"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target codex --dry-run'
-    - '"$DOCKPIPE_BIN" --package dorkpipe --workflow skills.render -- --target claude --output /tmp/dorkpipe-claude-skills
-      --dry-run'
+    - '"$DOCKPIPE_BIN" --package skills.export --workflow skills.export'
+    - Compare the listed IDs with skills.curated without installing any files.
   task_handoff:
     read:
     - AGENTS.md
@@ -342,11 +335,11 @@ tasks:
     - docs/agents/docs/token-optimization.md
     - docs/agents/docs/skills.md
     skills:
-    - dorkpipe-task-handoff
-    - dorkpipe-objective-execution
-    - dorkpipe-token-optimization
+    - dockpipe-task-handoff
+    - dockpipe-objective-execution
+    - dockpipe-token-optimization
     validation:
-    - Check current authority, checkout ownership, completed proof and the next boundary; do not render skills or
+    - Check current authority, checkout ownership, completed proof and the next boundary; do not export skills or
       create a chat merely to validate guidance.
   objective_execution:
     read:
@@ -356,10 +349,10 @@ tasks:
     - docs/agents/task-index.yaml
     - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/planner-promotion-model.md
     skills:
-    - dorkpipe-objective-execution
-    - dorkpipe-task-handoff
+    - dockpipe-objective-execution
+    - dockpipe-task-handoff
     validation:
-    - Check current authority, checkout ownership, completed proof and the next boundary; do not render skills or
+    - Check current authority, checkout ownership, completed proof and the next boundary; do not export skills or
       create a chat merely to validate guidance.
   safety_or_secrets:
     read:
@@ -371,8 +364,8 @@ tasks:
     optional:
     - docs/runtime/vault.md
     skills:
-    - dorkpipe-core-review
-    - dorkpipe-token-optimization
+    - dockpipe-core-review
+    - dockpipe-token-optimization
     escalate:
       required_for:
       - secret handling
