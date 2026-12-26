@@ -49,7 +49,7 @@ private:
     QString contextKey(const QJsonObject &target) const;
     void activateContext();
     void requestRefresh();
-    void refreshNetworkCatalog();
+    void refreshNetworkCatalog(bool poll = false);
     void applyNetworkCatalog(bool success, const QByteArray &bytes);
     QString unavailableMessage() const;
     void updateMachineMenu();

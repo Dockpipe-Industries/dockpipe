@@ -15,6 +15,7 @@
 #include <QSettings>
 #include <QSet>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QToolButton>
@@ -45,6 +46,15 @@ RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *pare
       m_stack(new QStackedWidget(this)), m_catalogCommand(new RemoteCommand(this))
 {
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    // The worker can rotate its network generation without changing the
+    // machine catalog. Only observe the selected remote view while in use.
+    auto *catalogTimer = new QTimer(this);
+    connect(catalogTimer, &QTimer::timeout, this, [this] {
+        if (isVisible() && !m_backgroundSuspended && !m_target.isEmpty())
+            refreshNetworkCatalog(true);
+    });
+    catalogTimer->start(5000);
+
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSizeConstraint(QLayout::SetNoConstraint);
@@ -182,7 +192,7 @@ QString RemoteBrowserWidget::unavailableMessage() const
     return tr("Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.");
 }
 
-void RemoteBrowserWidget::refreshNetworkCatalog()
+void RemoteBrowserWidget::refreshNetworkCatalog(bool poll)
 {
     if (!m_unlocked || m_catalogCommand->busy())
         return;
@@ -193,8 +203,22 @@ void RemoteBrowserWidget::refreshNetworkCatalog()
         return;
     }
 
-    m_catalogCommand->run(binary, {"remote", "network-catalog", "--auth", "never"}, [this](bool success, const QByteArray &bytes) {
+    m_catalogCommand->run(binary, {"remote", "network-catalog", "--auth", "never"}, [this, poll](bool success, const QByteArray &bytes) {
+        if (!m_unlocked)
+            return;
+
+        // A periodic check must not restart an unchanged browser or issue
+        // another nodes request. Failed discovery still clears stale routes.
+        if (poll && success && bytes.size() <= 256 * 1024) {
+            const auto document = QJsonDocument::fromJson(bytes);
+            if (document.isArray() && document.array() == m_networkCatalog)
+                return;
+        }
+
         applyNetworkCatalog(success, bytes);
+        if (poll)
+            return;
+
         QString binaryError;
         const auto binary = DockpipeChoices::operatorDockpipeBinary(&binaryError);
         if (binary.isEmpty() || !m_unlocked)
