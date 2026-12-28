@@ -1,5 +1,6 @@
 #include "RemoteBrowserWidget.h"
 #include "BrowserNetworkContext.h"
+#include "BrowserNetworkTrust.h"
 #include "BrowserWidget.h"
 #include "DockpipeChoices.h"
 #include "RemoteCommand.h"
@@ -161,7 +162,8 @@ void RemoteBrowserWidget::applyNetworkCatalog(bool success, const QByteArray &by
         for (const auto &entry : m_networkCatalog) {
             const auto catalog = entry.toObject();
             const auto target = catalog.value("target").toObject();
-            if (catalog.value("enabled").toBool() && contextKey(target) == it.key()) {
+            if (catalog.value("enabled").toBool() && browserNetworkTrustAvailable(catalog)
+                && contextKey(target) == it.key()) {
                 available = true;
                 it.value()->setTarget(target);
             }
@@ -253,7 +255,7 @@ void RemoteBrowserWidget::updateMachineMenu()
             if (target.isEmpty() || seen.contains(key) || choices.size() >= 64)
                 continue;
             seen.insert(key);
-            if (!networkSource)
+            if (!networkSource || !browserNetworkTrustAvailable(entry))
                 entry["enabled"] = false;
             choices.append(entry);
         }
@@ -315,10 +317,16 @@ void RemoteBrowserWidget::activateContext()
     }
     const auto key = contextKey(m_target);
     QJsonObject networkTarget;
+    bool trustUnavailable = false;
     for (const auto &value : m_networkCatalog) {
         const auto entry = value.toObject();
-        if (entry.value("enabled").toBool() && contextKey(entry.value("target").toObject()) == key)
+        if (!entry.value("enabled").toBool() || contextKey(entry.value("target").toObject()) != key)
+            continue;
+
+        trustUnavailable = !browserNetworkTrustAvailable(entry);
+        if (!trustUnavailable)
             networkTarget = entry.value("target").toObject();
+        break;
     }
     auto *context = m_contexts.value(key);
     if (!context) {
@@ -346,7 +354,9 @@ void RemoteBrowserWidget::activateContext()
     context->setPresentation(m_chromeVisible, m_canvasPresentation, m_canvasViewport, m_backgroundSuspended);
     m_stack->setCurrentWidget(context);
     m_refresh->setVisible(m_unlocked && networkTarget.isEmpty());
-    if (!m_unlocked || networkTarget.isEmpty()) {
+    if (m_unlocked && trustUnavailable) {
+        context->stop(tr("TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider."));
+    } else if (!m_unlocked || networkTarget.isEmpty()) {
         context->stop(unavailableMessage());
     } else {
         context->setTarget(networkTarget);

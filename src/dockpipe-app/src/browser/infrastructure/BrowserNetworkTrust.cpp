@@ -56,3 +56,12 @@ std::optional<QList<QSslCertificate>> parseBrowserNetworkTrust(
         return std::nullopt;
     return certificates;
 }
+
+bool browserNetworkTrustAvailable(const QJsonObject &catalog)
+{
+    if (!catalog.contains("tls_trust"))
+        return true;
+
+    const auto state = catalog.value("tls_trust").toObject().value("state").toString();
+    return state == "ready" || state == "disabled";
+}

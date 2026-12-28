@@ -158,6 +158,11 @@ path. This private handoff is not a generally qualified product self-updater.
 
 ## Additional remote TLS trust
 
+The fix for [#537](https://github.com/Dockpipe-Industries/dockpipe/issues/537)
+checks TLS prerequisites before saving grants and shows unavailable sharing
+in Browser. Installed Windows and macOS verification remains open. See the
+[worker trust contract](../../../runtime/network-relay.md) for setup.
+
 Owner opt-in `share_tls_trust` now publishes bounded, authenticated public SSL
 anchors bound to the exact paired identity, generation and material digest.
 The worker refreshes its source every five seconds; changes retire old streams

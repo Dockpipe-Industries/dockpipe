@@ -198,6 +198,7 @@ class BrowserNetworkHostTest final : public QObject {
 private slots:
     void rejectsMalformedPrivateRequests();
     void missingIsolatedSessionSupportPreventsRelayAndHostStartup();
+    void checksCatalogTrustBeforeConnecting();
     void verifiesIdentityBoundTrustSnapshots();
     void retainsOfflineMachineWithoutCreatingLocalBrowser();
     void explainsUnavailableNetworkForSelectedMachine();
@@ -214,6 +215,22 @@ private slots:
 private:
     void checkProductionContext(bool focus);
 };
+
+void BrowserNetworkHostTest::checksCatalogTrustBeforeConnecting()
+{
+    QJsonObject catalog{{"enabled", true}};
+    QVERIFY(browserNetworkTrustAvailable(catalog));
+
+    catalog["tls_trust"] = QJsonObject{{"state", "unavailable"}, {"count", 0}};
+    QVERIFY(!browserNetworkTrustAvailable(catalog));
+    catalog["tls_trust"] = QJsonObject{};
+    QVERIFY(!browserNetworkTrustAvailable(catalog));
+
+    catalog["tls_trust"] = QJsonObject{{"state", "disabled"}};
+    QVERIFY(browserNetworkTrustAvailable(catalog));
+    catalog["tls_trust"] = QJsonObject{{"state", "ready"}};
+    QVERIFY(browserNetworkTrustAvailable(catalog));
+}
 
 void BrowserNetworkHostTest::verifiesIdentityBoundTrustSnapshots()
 {
