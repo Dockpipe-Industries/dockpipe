@@ -39,10 +39,7 @@ func networkCommand(parent context.Context, root, command, path string) error {
 				err = decodeFeatureInput(data, &permission)
 			}
 			if err == nil {
-				err = permission.Validate()
-			}
-			if err == nil {
-				err = remoteio.WritePrivate(filepath.Join(root, "network.json"), permission)
+				err = remoteio.SaveNetworkPermissions(parent, root, permission)
 			}
 		}
 		if err != nil {
@@ -198,7 +195,7 @@ func proxyNetworkTrust(ctx context.Context, client *remoteio.Client, target cont
 			return nil, nil
 		}
 		if catalog.TLSTrust.State != "ready" {
-			return nil, errors.New("selected network TLS trust sharing is unavailable")
+			return nil, errors.New("selected network TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider")
 		}
 		snapshot, err := client.NetworkTrust(ctx, contract.NetworkTrustRequest{Schema: contract.NetworkTrustVersion, Target: target, Digest: catalog.TLSTrust.Digest})
 		if err != nil {

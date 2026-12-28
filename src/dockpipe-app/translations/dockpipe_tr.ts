@@ -11493,6 +11493,11 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>TLS güven çapaları paylaşılamıyor. Çalışan düğümün sahibinden network-trust.json dosyasını veya yerel TLS sağlayıcısını kontrol etmesini isteyin.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>Önceki tarayıcı oturumu kapatılıyor…</translation>
     </message>

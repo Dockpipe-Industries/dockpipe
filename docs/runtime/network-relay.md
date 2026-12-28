@@ -254,9 +254,18 @@ exports only explicit user/admin additional SSL anchors that pass native SSL
 assessment. Unsupported applicable restrictions or distrust yield an unavailable
 result, never a partially accepted set or flattened hostname/application policy.
 Default system roots and their trust-asset policies are not projected. Other
-platforms without an equivalent provider need the explicit file above when
-sharing is requested. Native verification and certificate collection are
-read-only.
+platforms without an equivalent provider, including Windows and Linux, need
+the explicit file above when sharing is requested.
+
+Before replacing a grant that requests sharing, `network-config` validates the
+explicit file or, if absent, checks for a native provider without exporting
+certificates. A failed check leaves the previous grant intact. Readback shows
+the saved grant. Check `network-catalog` for current readiness because native
+collection can fail later and an explicit file can change. Browser marks
+the machine unavailable and identifies the trust problem when
+selected. Check the worker's file or provider. Standard browser trust requires
+a separate owner decision to omit or disable `share_tls_trust`. Native
+verification and certificate collection remain read-only.
 
 Discovery contains only an optional compact summary:
 

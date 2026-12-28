@@ -11495,6 +11495,11 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>TLS के भरोसेमंद प्रमाणपत्र साझा नहीं किए जा सकते। वर्कर के मालिक से network-trust.json या सिस्टम के मूल TLS प्रदाता की जाँच करने को कहें।</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>पिछला ब्राउज़र सत्र बंद हो रहा है…</translation>
     </message>

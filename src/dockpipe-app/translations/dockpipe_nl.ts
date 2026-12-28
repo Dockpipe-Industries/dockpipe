@@ -11495,6 +11495,11 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>TLS-vertrouwensankers kunnen niet worden gedeeld. Vraag de eigenaar van de worker om network-trust.json of de systeemeigen TLS-provider te controleren.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>Vorige browsersessie sluiten…</translation>
     </message>
