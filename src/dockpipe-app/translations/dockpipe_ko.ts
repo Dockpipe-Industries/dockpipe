@@ -11493,6 +11493,11 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>TLS 신뢰 앵커를 공유할 수 없습니다. 작업자 소유자에게 network-trust.json 또는 기본 TLS 공급자를 확인해 달라고 요청하세요.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>이전 브라우저 세션을 종료하는 중…</translation>
     </message>

@@ -11493,6 +11493,11 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>TLS 信頼アンカーを共有できません。ワーカーの所有者に network-trust.json またはネイティブ TLS プロバイダーの確認を依頼してください。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>前のブラウザーセッションを終了しています…</translation>
     </message>

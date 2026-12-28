@@ -11497,6 +11497,11 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>Спільний доступ до якорів довіри TLS недоступний. Попросіть власника робочого вузла перевірити файл network-trust.json або системний постачальник TLS.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>Завершення попереднього сеансу браузера…</translation>
     </message>

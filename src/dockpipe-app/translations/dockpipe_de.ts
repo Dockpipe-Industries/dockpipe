@@ -11495,6 +11495,11 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>Die Freigabe von TLS-Vertrauensankern ist nicht verfügbar. Bitten Sie den Eigentümer des Workers, network-trust.json oder den systemeigenen TLS-Anbieter zu überprüfen.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>Vorherige Browsersitzung wird geschlossen…</translation>
     </message>

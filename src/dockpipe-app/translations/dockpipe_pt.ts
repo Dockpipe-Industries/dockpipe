@@ -11495,6 +11495,11 @@ Limite da prévia Mermaid: diagramas após os primeiros 16 são exibidos como c�
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>O compartilhamento de âncoras de confiança TLS está indisponível. Peça ao proprietário do agente que verifique o arquivo network-trust.json ou o provedor TLS nativo.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>Fechando a sessão anterior do navegador…</translation>
     </message>

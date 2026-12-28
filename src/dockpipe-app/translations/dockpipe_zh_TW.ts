@@ -11493,6 +11493,11 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
     </message>
     <message>
         <location line="+58"/>
+        <source>TLS trust sharing is unavailable. Ask the worker owner to check network-trust.json or the native TLS provider.</source>
+        <translation>無法共用 TLS 信任錨點。請聯絡工作節點擁有者，檢查 network-trust.json 或系統原生 TLS 提供者。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Closing the previous browser session…</source>
         <translation>正在關閉上一個瀏覽器工作階段…</translation>
     </message>
