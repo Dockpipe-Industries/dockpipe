@@ -165,6 +165,14 @@ and host script must work on each declared platform. `install.<platform>` is an
 author-provided shell command and must be treated as code. Host dependencies are not package graph
 dependencies; use package `depends` for other Dockpipe packages.
 
+For an approved installation of a missing tool, Dockpipe probes the leading
+package manager with `--version` in its own execution environment. This covers
+WinGet, Homebrew, npm, APT, Snap, DNF, Yum, RPM, APK, Pacman and Zypper.
+A leading `sudo` is checked separately. This does not validate sudo policy,
+package availability, version constraints or later commands in a script.
+Custom scripts and explicit `||` alternatives own their prerequisite checks. No manager is installed
+automatically. After installation the target must resolve for the running user.
+
 Flatpak is a distinct execution platform and does not implicitly satisfy `linux` or `deb`.
 Distribution install hints are never offered inside Flatpak. The selected package can provide
 executables under `assets/tooling/bin`; dependency preflight checks that directory first,

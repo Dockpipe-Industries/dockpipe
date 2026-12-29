@@ -232,20 +232,37 @@ func defaultWSLInstallDockpipeScript() string {
 	return `set -eu
 REPO="${DOCKPIPE_GITHUB_REPO:-Dockpipe-Industries/dockpipe}"
 BIN_DIR="${HOME}/.local/bin"
-mkdir -p "$BIN_DIR"
-if [ -f /etc/alpine-release ]; then
-  apk add --no-cache bash curl ca-certificates git tar gzip docker-cli
-elif command -v apt-get >/dev/null 2>&1 && [ "$(id -u)" = 0 ]; then
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq && apt-get install -y --no-install-recommends curl ca-certificates git
-fi
 ARCH=$(uname -m)
-JSON="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest")"
 case "$ARCH" in
-  x86_64) URL=$(printf '%s\n' "$JSON" | tr -d '\r' | grep -oE 'https://[^"]+_linux_amd64\.tar\.gz' | head -1) ;;
-  aarch64) URL=$(printf '%s\n' "$JSON" | tr -d '\r' | grep -oE 'https://[^"]+_linux_arm64\.tar\.gz' | head -1) ;;
+  x86_64) TARGET=amd64 ;;
+  aarch64 | arm64) TARGET=arm64 ;;
   *) echo "[dockpipe] Unsupported machine ${ARCH}; need x86_64 or aarch64 WSL" >&2; exit 1 ;;
 esac
+
+if [ -f /etc/alpine-release ]; then
+  if [ "$(id -u)" != 0 ] || ! apk --version >/dev/null 2>&1; then
+    echo "Alpine WSL setup requires root and a working apk. Check apk --version in this distribution." >&2
+    exit 1
+  fi
+  apk add --no-cache bash curl ca-certificates git tar gzip docker-cli
+elif command -v apt-get >/dev/null 2>&1 && [ "$(id -u)" = 0 ]; then
+  if ! apt-get --version >/dev/null 2>&1; then
+    echo "Check apt-get --version in this WSL distribution before retrying." >&2
+    exit 1
+  fi
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y --no-install-recommends curl ca-certificates git
+fi
+for tool in curl tar gzip; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "Install $tool in this WSL distribution and rerun setup." >&2
+    exit 1
+  fi
+done
+mkdir -p "$BIN_DIR"
+JSON="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest")"
+URL=$(printf '%s\n' "$JSON" | tr -d '\r' | grep -oE 'https://[^"]+_linux_'"$TARGET"'\.tar\.gz' | head -1)
 if [ -z "$URL" ]; then
   echo "[dockpipe] Could not find linux tarball in latest GitHub release for ${REPO}" >&2
   exit 1
