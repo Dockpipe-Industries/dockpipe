@@ -43,6 +43,15 @@ const MaxAccessGrants = 17
 const MaxAccessPolicyBody = (MaxAccessRules + 1) * (64 << 10)
 const MaxPairingGrantsBody = (64 + 1) * (64 << 10)
 
+func validClientPublicKey(value string) bool {
+	if len(value) != base64.RawURLEncoding.EncodedLen(32) {
+		return false
+	}
+
+	key, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	return err == nil && len(key) == 32 && base64.RawURLEncoding.EncodeToString(key) == value
+}
+
 func (policy AccessPolicy) Validate() error {
 	if !ValidID(policy.Name) || len(policy.Rules) > MaxAccessRules {
 		return errors.New("invalid access policy name or rule count")
@@ -50,12 +59,12 @@ func (policy AccessPolicy) Validate() error {
 	if err := policy.validateAccessGroups(); err != nil {
 		return err
 	}
+	batchClients := map[string]bool{}
 	clientsByKey := map[string]AccessRule{}
 	keysByToken := map[string]string{}
 	pairs := map[[2]string]bool{}
 	for _, rule := range policy.Rules {
-		key, err := base64.RawURLEncoding.Strict().DecodeString(rule.ClientKey)
-		if err != nil || len(key) != 32 || base64.RawURLEncoding.EncodeToString(key) != rule.ClientKey ||
+		if !validClientPublicKey(rule.ClientKey) ||
 			!featureDigest(rule.ClientTokenHash) || !ValidID(rule.Source.Node) || !featureDigest(rule.Source.Fingerprint) ||
 			!ValidID(rule.Destination.Node) || !featureDigest(rule.Destination.Fingerprint) ||
 			rule.Source == rule.Destination || len(rule.Grants) == 0 || len(rule.Grants) > MaxAccessGrants {
@@ -82,6 +91,12 @@ func (policy AccessPolicy) Validate() error {
 			}
 			features[grant.Feature] = true
 		}
+		batch := features[BatchFeature]
+		if (batch && len(rule.Grants) != 1) || (known && batchClients[rule.ClientKey] != batch) {
+			return errors.New("workflow batch clients require a dedicated key with only batch grants")
+		}
+		batchClients[rule.ClientKey] = batch
+
 		if features["desktop.administrator-input"] && (!features["desktop.view"] || !features["desktop.control"]) {
 			return errors.New("desktop administrator input requires desktop.view and desktop.control for the same destination")
 		}
@@ -131,6 +146,8 @@ func (grant AccessGrant) valid() bool {
 		return grant.Scope == "" && len(grant.Profiles) > 0 && len(grant.Roots)+len(grant.Bundles) == 0
 	case "approvals.bindings":
 		return grant.Scope == "" && len(grant.Bundles) > 0 && len(grant.Roots)+len(grant.Profiles) == 0
+	case BatchFeature:
+		return grant.Scope == "" && len(grant.Bundles) > 0 && len(grant.Profiles) == 0
 	case "workflows.run":
 		return len(grant.Bundles)+len(grant.Profiles) > 0
 	default:

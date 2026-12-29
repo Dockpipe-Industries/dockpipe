@@ -23,7 +23,7 @@ func (values *stringList) Set(value string) error {
 
 func submitDelivery(ctx context.Context, root, node, id, workdir, workflow string, includes, dependencies, artifacts []string, dryRun bool, expectedDigest string) error {
 	return submitCapturedDelivery(ctx, root, node, id, workdir, workflow, nil, includes, dependencies, artifacts,
-		dryRun, expectedDigest, contract.FeatureTarget{}, "", contract.GroupSelection{}, forwardingOptions{})
+		dryRun, expectedDigest, contract.FeatureTarget{}, "", contract.GroupSelection{}, forwardingOptions{}, "")
 }
 
 func submitCapturedDelivery(ctx context.Context,
@@ -41,7 +41,8 @@ func submitCapturedDelivery(ctx context.Context,
 	target contract.FeatureTarget,
 	grant string,
 	group contract.GroupSelection,
-	forwarding forwardingOptions) error {
+	forwarding forwardingOptions,
+	batchID string) error {
 	bundle := &contract.Bundle{TerminalArgv: terminalArgv}
 	if len(terminalArgv) == 0 {
 		var err error
@@ -61,6 +62,9 @@ func submitCapturedDelivery(ctx context.Context,
 	plan, err := forwarding.deliveryPlan(bundle, workdir)
 	if err != nil {
 		return err
+	}
+	if batchID != "" && plan != nil {
+		return errors.New("batch jobs cannot forward secrets")
 	}
 	if plan != nil {
 		if forwardingDisabled(forwarding.skipVault) {
@@ -150,6 +154,9 @@ func submitCapturedDelivery(ctx context.Context,
 	}
 
 	var job contract.Job
+	if batchID != "" {
+		return submitBatchWorkflow(ctx, client, batchID, request)
+	}
 	if err := client.Call(ctx, "/v1/submit", request, &job); err != nil {
 		return err
 	}

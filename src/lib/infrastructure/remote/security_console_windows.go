@@ -152,14 +152,14 @@ func validPromptID(id string) bool {
 
 // The CLI only starts the helper. It cannot assert success on the original
 // request pipe. The broker independently authenticates the helper process.
-func readSecurityReply(ctx context.Context, connection net.Conn, serverPID int, action string) ([]byte, error) {
+func readSecurityReply(ctx context.Context, connection net.Conn, serverPID int, allowPrompt bool) ([]byte, error) {
 	frame, err := readOperatorSecurityResponse(connection)
 	if err != nil || !bytes.HasPrefix(frame, []byte(promptPrefix)) {
 		return frame, err
 	}
 	id := strings.TrimSuffix(string(frame[len(promptPrefix):]), "\n")
 	session, err := sessionOf(serverPID)
-	if err != nil || session != 0 || !validPromptID(id) || (action != "unlock" && action != "policy" && action != "forward" && action != "host-approval" && action != "local-approve") {
+	if err != nil || session != 0 || !validPromptID(id) || !allowPrompt {
 		return nil, errors.New("unexpected Windows console authentication request")
 	}
 	executable, err := os.Executable()

@@ -9,6 +9,32 @@ import (
 	"time"
 )
 
+func TestConsolePromptScope(t *testing.T) {
+	for _, action := range []string{"unlock", "policy", "forward", "host-approval", "local-approve"} {
+		request := SecurityRequest{Action: action}
+		if !request.allowsConsolePrompt() {
+			t.Errorf("missing console prompt for %s", action)
+		}
+	}
+
+	approval := SecurityRequest{Action: "sign", Path: "/v1/batch-approve"}
+	if !approval.allowsConsolePrompt() {
+		t.Fatal("batch approval signature requires a console prompt")
+	}
+
+	for _, request := range []SecurityRequest{
+		{Action: "sign"},
+		{Action: "sign", Path: "/v1/batch-approve/"},
+		{Action: "sign", Path: "/v1/batch-revoke"},
+		{Action: "sign", Path: "/v1/submit"},
+		{Action: "status", Path: "/v1/batch-approve"},
+	} {
+		if request.allowsConsolePrompt() {
+			t.Errorf("unexpected prompt for %s %s", request.Action, request.Path)
+		}
+	}
+}
+
 func TestConsoleBridgeRequiresRegisteredServiceAndActiveDesktop(t *testing.T) {
 	for _, test := range []struct {
 		name                                      string

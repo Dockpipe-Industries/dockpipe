@@ -88,7 +88,7 @@ func (path OperatorPath) Scope() OperationScope {
 	case NetworkUsersPath, NetworkUserSetPath, NetworkUserRemovePath, NetworkUserKeysPath,
 		NetworkUserBindPath, NetworkUserChangeBeginPath, NetworkUserChangeFinishPath:
 		return NetworkUsersScope
-	case AccessPolicyPreviewPath, AccessPolicyApplyPath, AccessPolicyStatusPath, GroupSavePath,
+	case BatchApprovePath, BatchRevokePath, AccessPolicyPreviewPath, AccessPolicyApplyPath, AccessPolicyStatusPath, GroupSavePath,
 		RevokePath, RemovePath, EdgePlanPath, EdgeActivatePath, TunnelPlanPath,
 		TunnelRecoverPath:
 		return ManageScope

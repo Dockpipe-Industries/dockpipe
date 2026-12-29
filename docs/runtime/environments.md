@@ -170,6 +170,7 @@ existing policy behavior. Use the stable resource identifiers in the YAML draft.
 | `terminal.host` | Shell under the worker account, with authorized starting folders in `roots`. The shell can reach anything its OS account can access. Use a dedicated account or a container when filesystem isolation is required. |
 | `browser.connect` | All worker-approved destinations, or `host:port` and `*.domain.example:port` entries in `addresses`. A wildcard matches subdomains on the given port. The apex requires its own entry. Browser redirects and extra asset connections are checked independently. |
 | `monitoring.system`, `monitoring.containers` | System telemetry and container inventory respectively, if the worker shares those samples. |
+| `workflows.batch` | Staging preview. Dedicated client key, exact `bundles`, optional `roots` and a separate [finite batch approval](remote-nodes.md#finite-workflow-batches-staging-preview). No other grants for this key. |
 | `workflows.run` | All published profiles, or selected `profiles`. `bundles` require exact reviewed digests even when the worker accepts delivered workflows. |
 
 Grant `desktop.administrator-input` on the same rule as `desktop.view` and

@@ -222,7 +222,7 @@
       "additionalProperties": false,
       "required": ["feature"],
       "properties": {
-        "feature": {"enum": ["files.read", "files.write", "git.read", "git.write", "git.publish", "containers.read", "containers.control", "workflows.run", "desktop.view", "desktop.control", "desktop.administrator-input", "terminal.host", "terminal.restricted", "terminal.container", "browser.connect", "monitoring.system", "monitoring.containers"]},
+        "feature": {"enum": ["files.read", "files.write", "git.read", "git.write", "git.publish", "containers.read", "containers.control", "workflows.run", "workflows.batch", "desktop.view", "desktop.control", "desktop.administrator-input", "terminal.host", "terminal.restricted", "terminal.container", "browser.connect", "monitoring.system", "monitoring.containers"]},
         "scope": {"enum": ["all", "limit"]},
         "roots": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
         "profiles": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
@@ -240,7 +240,11 @@
           "then": {"properties": {"roots": {"maxItems": 0}, "profiles": {"maxItems": 0}, "bundles": {"maxItems": 0}, "containers": {"maxItems": 0}, "addresses": {"maxItems": 0}}}
         },
         {
-          "if": {"properties": {"feature": {"const": "workflows.run"}}},
+          "if": {"properties": {"feature": {"const": "workflows.batch"}}},
+          "then": {"required": ["bundles"], "properties": {"bundles": {"minItems": 1}, "profiles": {"maxItems": 0}}}
+        },
+        {
+          "if": {"properties": {"feature": {"enum": ["workflows.run", "workflows.batch"]}}},
           "then": {"anyOf": [
             {"required": ["scope"], "properties": {"scope": {"const": "all"}}},
             {"required": ["profiles"], "properties": {"profiles": {"minItems": 1}}},

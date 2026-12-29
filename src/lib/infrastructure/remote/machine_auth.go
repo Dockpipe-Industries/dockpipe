@@ -50,6 +50,10 @@ func machineMessage(kind, nonce, path string, status int, body []byte) []byte {
 	return []byte("dockpipe.machine." + kind + ".v1\n" + nonce + "\n" + path + "\n" + strconv.Itoa(status) + "\n" + hex.EncodeToString(digest[:]))
 }
 
+// Compatibility hint only. Authority always comes from the signed request,
+// current enrollment, policy and approved batch.
+const batchWorkerHeader = "X-Dockpipe-Workflow-Batch"
+
 func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node string, enrollment Enrollment, body []byte) {
 	b.serveSignedMachine(w, r, node, enrollment.MachineKey, body, false, func() (any, error) {
 		if r.URL.Path == bindingPath {
@@ -57,6 +61,9 @@ func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node strin
 				return nil, errBindingDenied
 			}
 			return b.releaseBindings(r.Context(), node, enrollment, body)
+		}
+		if r.URL.Path == "/v1/next" && enrollment.GuestGrant == "" && b.enrollmentActive(enrollment, time.Now()) {
+			return b.nextWorkflow(node, body, r.Header.Get(batchWorkerHeader) == "1")
 		}
 		return b.machineOperation(node, enrollment, r.URL.Path, body)
 	})

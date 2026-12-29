@@ -325,7 +325,7 @@ func verifyScopedCLIDelivery(t *testing.T, ctx context.Context, admin *remoteio.
 	}
 	workdir := t.TempDir()
 	const workflow = "config.yml"
-	if err := os.WriteFile(filepath.Join(workdir, workflow), []byte("name: example\nsteps: []\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(workdir, workflow), []byte("name: example\nvault: none\nsteps:\n  - kind: host\n    cmd: echo fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bundle, err := remoteio.BuildBundle(workdir, workflow, nil, nil, nil)
@@ -395,6 +395,56 @@ func verifyScopedCLIDelivery(t *testing.T, ctx context.Context, admin *remoteio.
 		accepted.Status != "queued" || accepted.Submission.Root != "project" || accepted.Node != target.Node {
 		t.Fatalf("CLI submission lost its reviewed worker or folder: %+v, %v", accepted.Submission, err)
 	}
+
+	t.Run("dedicated batch client", func(t *testing.T) {
+		grant := contract.AccessGrant{
+			Feature: contract.BatchFeature,
+			Roots:   []string{"project"},
+			Bundles: []string{digest},
+		}
+		rule := contract.AccessRule{
+			Source:          scoped.Source,
+			ClientKey:       scoped.Identity.PublicKey,
+			ClientTokenHash: remoteio.Hash(scoped.Token),
+			Destination:     contract.ConnectionMember{Node: target.Node, Fingerprint: target.Fingerprint},
+			Grants:          []contract.AccessGrant{grant},
+		}
+		apply(contract.AccessPolicy{Name: "fleet", Rules: []contract.AccessRule{rule}})
+
+		entry := contract.Submission{
+			ID: "approved", Node: target.Node, Target: target,
+			Root: "project", BundleHash: digest,
+		}
+		plan := contract.WorkflowBatch{
+			ClientKey: rule.ClientKey, ExpiresAt: time.Now().Add(time.Hour),
+			PerWorker: 1, Jobs: []contract.Submission{entry},
+		}
+		path := filepath.Join(clientRoot, "batch.json")
+		if err := remoteio.WritePrivate(path, plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := Run([]string{"batch-preview", "--state", clientRoot, "--request", path}, nil); err != nil {
+			t.Fatal(err)
+		}
+
+		var receipt map[string]string
+		if err := admin.Call(ctx, contract.BatchApprovePath, plan, &receipt); err != nil {
+			t.Fatal(err)
+		}
+		if err := submit(entry.ID, entry.Root); err == nil {
+			t.Fatal("ordinary submit accepted a batch-only client")
+		}
+
+		args := []string{
+			"submit", "--state", clientRoot, "--auth", "never", "--batch", receipt["batch_id"],
+			"--node", target.Node, "--id", entry.ID, "--workdir", workdir, "--workflow-file", workflow,
+			"--expected-digest", digest, "--expected-root", entry.Root,
+			"--expected-fingerprint", target.Fingerprint, "--expected-generation", target.Generation,
+		}
+		if err := Run(args, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
 
 	apply(contract.AccessPolicy{Name: "fleet", Rules: []contract.AccessRule{}})
 	if err := submit("revoked", "project"); err == nil {
