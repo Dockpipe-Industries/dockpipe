@@ -168,10 +168,11 @@ dependencies; use package `depends` for other Dockpipe packages.
 For an approved installation of a missing tool, Dockpipe probes the leading
 package manager with `--version` in its own execution environment. This covers
 WinGet, Homebrew, npm, APT, Snap, DNF, Yum, RPM, APK, Pacman and Zypper.
-For a leading `sudo`, Dockpipe checks sudo and runs the manager probe through
-it so the probe uses the elevated search path. This can prompt for authentication.
-Success does not guarantee permission for the install command, package
-availability, version compatibility or later commands in a script.
+For a leading `sudo`, Dockpipe probes only `sudo --version`. The approved
+install command handles authentication and resolves the manager on the elevated
+search path. This keeps password entry outside the probe timeout and avoids
+requiring permission for a separate privileged version command. The install can
+still fail if permissions, package availability or versions are incompatible.
 Custom scripts and explicit `||` alternatives own their prerequisite checks. No manager is installed
 automatically. After installation the target must resolve for the running user.
 

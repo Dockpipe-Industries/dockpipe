@@ -51,17 +51,20 @@ class NativeManagerTest(unittest.TestCase):
             tools = {
                 root / "id": "echo 1000",
                 root / "sudo": """
-if [ "$1" = --version ]; then
-    exit 0
-fi
+echo "$*" >> "$CALLS"
+case "$*" in
+    --version) exit 0 ;;
+    "apt-get install example") ;;
+    *) exit 1 ;;
+esac
+read -r confirmation || exit 1
+[ "$confirmation" = confirm ] || exit 1
 export PATH="$ROOT_BIN"
 exec "$@"
 """,
                 elevated / "apt-get": """
-echo "$*" >> "$CALLS"
-if [ "$1" = --version ]; then
-    exit "$STATUS"
-fi
+echo "manager $*" >> "$CALLS"
+exit "$STATUS"
 """,
             }
             for path, body in tools.items():
@@ -73,9 +76,11 @@ fi
                 result = subprocess.run(
                     ["/bin/sh", "-c", self.script],
                     env=dict(env, STATUS=status),
+                    input="confirm\n",
                     capture_output=True,
                     text=True,
                 )
                 self.assertEqual(result.returncode, int(status), result.stderr)
 
-            self.assertEqual(calls.read_text().splitlines(), ["--version", "--version", "install example"])
+            expected = ["--version", "apt-get install example", "manager install example"]
+            self.assertEqual(calls.read_text().splitlines(), expected * 2)

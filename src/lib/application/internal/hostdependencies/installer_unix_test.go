@@ -64,20 +64,23 @@ func TestInstallerUsesSudoManagerPath(t *testing.T) {
 	t.Setenv("ROOT_BIN", rootBin)
 	t.Setenv("CALLS", calls)
 
+	// Only the approved install may authenticate. The manager is absent from
+	// the invoking user's PATH and its version command is not permitted.
 	sudo := `#!/bin/sh
-if [ "$1" = --version ]; then
-    echo "Sudo version 1.9"
-    exit 0
-fi
+echo "$*" >> "$CALLS"
+case "$*" in
+    --version) echo "Sudo version 1.9"; exit 0 ;;
+    "apk add bash") ;;
+    *) exit 1 ;;
+esac
+read -r confirmation || exit 1
+[ "$confirmation" = confirm ] || exit 1
 export PATH="$ROOT_BIN"
 exec "$@"
 `
 	manager := `#!/bin/sh
-echo "$*" >> "$CALLS"
-if [ "$1" = --version ]; then
-    echo "apk-tools 2.14"
-    exit "$PROBE_STATUS"
-fi
+echo "manager $*" >> "$CALLS"
+exit "$INSTALL_STATUS"
 `
 	if err := os.WriteFile(filepath.Join(userBin, "sudo"), []byte(sudo), 0700); err != nil {
 		t.Fatal(err)
@@ -86,21 +89,36 @@ fi
 		t.Fatal(err)
 	}
 
-	t.Setenv("PROBE_STATUS", "1")
-	err := RunInstallShellCommand("sudo apk add bash")
-	if err == nil || !strings.Contains(err.Error(), "sudo apk --version") {
-		t.Fatalf("expected elevated probe diagnostic, got %v", err)
+	input, err := os.CreateTemp(t.TempDir(), "input")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer input.Close()
+	if _, err := input.WriteString("confirm\nconfirm\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := input.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	previous := os.Stdin
+	os.Stdin = input
+	defer func() { os.Stdin = previous }()
 
-	t.Setenv("PROBE_STATUS", "0")
+	t.Setenv("INSTALL_STATUS", "0")
 	if err := RunInstallShellCommand("sudo apk add bash"); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("INSTALL_STATUS", "1")
+	if err := RunInstallShellCommand("sudo apk add bash"); err == nil {
+		t.Fatal("installer failure was ignored")
+	}
+
 	data, err := os.ReadFile(calls)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "--version\n--version\nadd bash\n" {
-		t.Fatalf("unexpected manager calls: %q", data)
+	const expected = "--version\napk add bash\nmanager add bash\n"
+	if string(data) != expected+expected {
+		t.Fatalf("unexpected sudo or manager calls: %q", data)
 	}
 }
