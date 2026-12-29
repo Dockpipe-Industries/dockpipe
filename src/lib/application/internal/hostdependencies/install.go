@@ -13,8 +13,16 @@ import (
 )
 
 func (service Service) installMissing(missing []missingHostDependency, approveSystemChanges bool) error {
+	installed := false
 	for _, missingDep := range missing {
 		dep := missingDep.Dep
+		// One approved installer can supply several commands.
+		if installed && !isWindowsRequirement(dep) {
+			if _, err := service.lookupDependency(missingDep, hostDependencyCommand(dep)); err == nil {
+				continue
+			}
+		}
+
 		installCmd := InstallCommandForCurrentPlatform(dep)
 		if strings.TrimSpace(installCmd) == "" {
 			logDependencyResult("dependency.host.install", infrastructure.OperationStatusDone, operationids.Merge(hostDependencyResultIDs(dep), map[string]string{
@@ -52,12 +60,18 @@ func (service Service) installMissing(missing []missingHostDependency, approveSy
 		// Background progress output would obscure those prompts, including passwords.
 		err = infrastructure.RunOperationWithOptions(os.Stderr, "dependency.host.install", "Installing host dependency…", ids, infrastructure.OperationOptions{Spinner: false}, func() error {
 			fmt.Fprintln(os.Stderr, "[dockpipe] Running dependency installer. Follow its prompts below; password input may be hidden.")
+			if err := service.adapters.RunInstaller(installCmd); err != nil {
+				ids["result"] = "failed"
+				return err
+			}
 			ids["result"] = "installed"
-			return service.adapters.RunInstaller(installCmd)
+			return nil
 		})
 		if err != nil {
 			return fmt.Errorf("install dependency %s: %w", hostDependencyID(dep), err)
 		}
+		installed = true
+
 		if isWindowsRequirement(dep) {
 			if _, err := service.lookupDependency(missingDep, hostDependencyCommand(dep)); err != nil {
 				if errors.Is(err, os.ErrNotExist) {

@@ -139,10 +139,22 @@ if [ "${DOCKPIPE_INSTALL_MODE:-}" = portable ] || [ "$goos" = darwin ]; then
 fi
 
 run_root() {
-  if [ "$(id -u)" = 0 ]; then
-    "$@"
-  else
-    sudo "$@"
+  manager=$1
+  if [ "$(id -u)" != 0 ]; then
+    if ! sudo --version >/dev/null 2>&1; then
+      echo "Cannot run $manager as root. Check sudo or use DOCKPIPE_INSTALL_MODE=portable." >&2
+      exit 1
+    fi
+    # sudoers may allow only the exact install arguments. Leave manager
+    # lookup and authentication to that command.
+    set -- sudo "$@"
+  elif ! "$manager" --version >/dev/null 2>&1; then
+    echo "Cannot run $manager --version on $id/$goarch. Check PATH or use DOCKPIPE_INSTALL_MODE=portable." >&2
+    exit 1
+  fi
+  if ! "$@"; then
+    echo "$manager failed on $id/$goarch. Check permissions and package compatibility before retrying." >&2
+    exit 1
   fi
 }
 

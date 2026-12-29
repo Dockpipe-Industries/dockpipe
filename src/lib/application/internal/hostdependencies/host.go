@@ -17,6 +17,10 @@ func RunInstallShellCommand(command string) error {
 	if command == "" {
 		return fmt.Errorf("empty install command")
 	}
+	if err := checkInstaller(command, CurrentPlatform(), probeManager); err != nil {
+		return err
+	}
+
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command)

@@ -11,7 +11,11 @@ import (
 
 func InstallCommandForCurrentPlatform(dep domain.HostDependency) string {
 	hint := dep.Install
-	switch CurrentPlatform() {
+	return installHint(CurrentPlatform(), hint)
+}
+
+func installHint(platform string, hint domain.HostDependencyInstallHint) string {
+	switch platform {
 	case "flatpak":
 		// Runtime dependencies are provided by the app or the selected package.
 		// Native distribution installers cannot install into the immutable runtime.
@@ -25,8 +29,10 @@ func InstallCommandForCurrentPlatform(dep domain.HostDependency) string {
 			return v
 		}
 		return strings.TrimSpace(hint.Linux)
-	default:
+	case "linux":
 		return strings.TrimSpace(hint.Linux)
+	default:
+		return ""
 	}
 }
 
