@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -288,23 +289,44 @@ func readContainerTerminalReceiptsLocked(root string, pruneCompleted bool) ([]co
 // ContainerTerminalRecoveryCatalog publishes only bounded original references.
 // The feature worker invokes this against its private store before publication.
 func ContainerTerminalRecoveryCatalog(root string, catalog contract.FeatureCatalog) (contract.FeatureCatalog, error) {
-	receipts, err := containerTerminalReceipts(root)
+	unlock, err := lockContainerTerminalStore(root)
 	if err != nil {
 		return catalog, err
 	}
-	catalog.ContainerTerminals = nil
+	defer unlock()
+
+	// Check the entire snapshot before pruning completed or reconciled entries.
+	receipts, err := readContainerTerminalReceiptsLocked(root, false)
+	if err != nil {
+		return catalog, err
+	}
+
 	for _, receipt := range receipts {
-		if receipt.Reconciled {
-			if receipt.Reference.Target.Generation != catalog.Target.Generation {
-				if err := removeContainerTerminalReceipt(root, receipt.Reference); err != nil && !errors.Is(err, os.ErrNotExist) {
-					return catalog, err
-				}
-			}
-			continue
-		}
 		if receipt.Reference.Target.Node != catalog.Target.Node || receipt.Reference.Target.Fingerprint != catalog.Target.Fingerprint {
 			return catalog, errors.New("container terminal receipt belongs to another paired identity")
 		}
+	}
+
+	slices.SortFunc(receipts, func(a, b containerTerminalReceipt) int {
+		return strings.Compare(a.Reference.ID, b.Reference.ID)
+	})
+
+	catalog.ContainerTerminals = nil
+	for _, receipt := range receipts {
+		completed := receipt.Resource.Completed && receipt.ClientStopped
+		stale := receipt.Reconciled && receipt.Reference.Target.Generation != catalog.Target.Generation
+		if completed || stale {
+			path := containerTerminalReceiptPath(root, receipt.Reference.ID)
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return catalog, err
+			}
+			continue
+		}
+
+		if receipt.Reconciled {
+			continue
+		}
+
 		if !receipt.Uncertain && receipt.Reference.Target.Generation == catalog.Target.Generation {
 			continue
 		}
