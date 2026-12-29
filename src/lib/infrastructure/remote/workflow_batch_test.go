@@ -16,8 +16,9 @@ func TestWorkflowBatchAuditTokens(t *testing.T) {
 		"":                      "",
 		"worker-2_job":          "worker-2_job",
 		Hash("batch"):           Hash("batch"),
-		"a\r\nb\tc=d":           "a__b_c_d",
-		"x\u2028y":              "x_y",
+		"a\r\nb\tc=d":           "invalid",
+		"a\r\nb":                "a__b",
+		"x\u2028y":              "invalid",
 		strings.Repeat("a", 65): "invalid",
 	} {
 		if got := batchAuditToken(input); got != want {

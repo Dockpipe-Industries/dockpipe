@@ -4,8 +4,8 @@ import (
 	"errors"
 	"log/slog"
 	"os"
-	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -25,16 +25,20 @@ func (batch workflowBatch) current(now time.Time) bool {
 		securityBefore(now, batch.deadline)
 }
 
-var unsafeBatchAuditCharacters = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-
 // Treat values from requests and recovered job metadata alike. Keep each
 // field a bounded single token even with a plain-text service log handler.
 func batchAuditToken(value string) string {
-	if len(value) > 64 {
+	if value == "" {
+		return ""
+	}
+
+	value = strings.ReplaceAll(value, "\r", "_")
+	value = strings.ReplaceAll(value, "\n", "_")
+	if !contract.ValidID(value) {
 		return "invalid"
 	}
 
-	return unsafeBatchAuditCharacters.ReplaceAllString(value, "_")
+	return value
 }
 
 func auditBatch(event, client, batchID, jobID string) {
