@@ -79,6 +79,10 @@ func (b *Broker) manageAccessPolicy(raw []byte, apply bool) (any, error) {
 // installAccessPolicy retires named bindings when the replacement removes the
 // enrollment's last rule. Revoking a user alone must leave its binding in place.
 func (b *Broker) installAccessPolicy(policy *contract.AccessPolicy) {
+	// A replacement cannot transfer a previous approval to a new enrollment.
+	for key := range b.batches {
+		b.endBatch(key, "policy-replaced")
+	}
 	b.state.AccessPolicy = policy
 	if len(b.state.NetworkUserClients) == 0 {
 		return
@@ -187,6 +191,10 @@ func (b *Broker) workerAllowsWorkflow(submission contract.Submission) bool {
 }
 
 func (b *Broker) scopedJobAllowed(job contract.Job) bool {
+	if job.BatchID != "" {
+		// Expiry and batch revocation gate assignment, not running jobs.
+		return b.batchGrantAllows(job.RequestedBy, job.Submission)
+	}
 	return job.RequestedBy == "" ||
 		b.clientAllowsWorkflow(job.RequestedBy, job.Submission, job.RequestedWorkerFingerprint)
 }

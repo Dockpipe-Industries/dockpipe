@@ -1570,6 +1570,111 @@ ways redaction cannot detect. Avoid commands that print secrets, store credentia
 or detach background services. Process memory is not guaranteed to be locked or
 completely erased.
 
+### Finite workflow batches (staging preview)
+
+A dedicated scoped client can submit a fixed list of reviewed jobs while the
+broker owner is locked. This is disabled until the owner grants
+`workflows.batch` and approves a plan. Existing owner timeouts, screen and sleep
+locks still apply. No scheduler is installed. Use an existing scheduler to send
+each approved submission.
+
+Use matching preview builds for the broker, client and workers. Choose paired
+workers with workflow delivery enabled. Run only trusted code. Host commands
+can read local files, contact services and start processes under the worker
+account. A digest pins the delivered bytes and modes. It cannot freeze external
+resources, enforce a sandbox or guarantee a command never prompts.
+
+1. On the owner computer, inspect `dockpipe remote features` and verify each
+   worker's node, enrollment fingerprint and current generation. Preview each job
+   with a new stable ID. Include any additional fixed input files in both preview
+   and submission. Review the actual source and files against the bundle digest.
+
+   ```bash
+   job=(remote submit --node "$NODE" --id "$JOB_ID" --workflow-file checks/config.yml
+        --expected-fingerprint "$FINGERPRINT" --expected-generation "$GENERATION")
+   dockpipe "${job[@]}" --dry-run
+   ```
+
+   Use a standalone workflow with `vault: none`, blocking `kind: host` steps
+   and fixed `cmd` commands. Avoid imports, input bindings, secret forwarding,
+   installed profiles, package dependencies, artifact return, groups, terminal
+   commands and CLI deliveries. Review scripts for external dependencies and
+   interactive behavior before approving them.
+
+2. Follow the [access policy setup](environments.md) with a dedicated scoped
+   client on a separate paired source. Retain unrelated rules. For this key
+   use only the following grant on each exact destination. Omit `roots` for
+   rootless delivery, or specify approved IDs and pin each job with
+   `--expected-root`. Apply the reviewed policy and sign in the scheduler once.
+
+   ```yaml
+   grants:
+     - feature: workflows.batch
+       bundles: ["<reviewed bundle_hash>"]
+   ```
+
+3. On the owner computer, create a private JSON file. Set `client_key` to the
+   registered public key. Set a UTC deadline within 12 hours. Copy each
+   dry run's complete `submission` object into `jobs`.
+
+   ```json
+   {
+     "client_key": "<public client key>",
+     "expires_at": "<RFC3339 deadline>",
+     "per_worker": 1,
+     "jobs": [
+       {
+         "node": "worker",
+         "id": "check-1",
+         "target": {
+           "node": "worker",
+           "fingerprint": "<enrollment fingerprint>",
+           "generation": "<current generation>"
+         },
+         "bundle_hash": "<reviewed digest>"
+       }
+     ]
+   }
+   ```
+
+   Preview the canonical plan, verify every field and use its digest. Approval
+   requires an unlocked owner session and fresh native authentication. It does
+   not renew that session. Save the returned `batch_id`. Repeating the identical
+   approval while active recovers the same ID without extending its deadline.
+
+   ```bash
+   dockpipe remote batch-preview --request plan.json
+   dockpipe remote batch-approve --request plan.json --approve "$PLAN_DIGEST"
+   ```
+
+4. On the signed-in scheduler, use the same job arguments and captured sources
+   for each approved ID. Set `BUNDLE_HASH` to that job's reviewed digest.
+
+   ```bash
+   dockpipe "${job[@]}" --batch "$BATCH_ID" --auth never --expected-digest "$BUNDLE_HASH"
+   ```
+
+   Each key can have one active plan of 1–32 jobs. Workers run in parallel,
+   one assignment at a time per enrollment. A retry with the same ID and
+   payload during authorization returns status only. Never invent a new ID
+   after a lost reply. The owner can inspect results with `remote result --id`.
+   A scoped session can end earlier than the plan. A sleeping host cannot
+   execute or heartbeat, and an interrupted job may require owner review.
+
+5. To end pending work, run `dockpipe remote batch-revoke --id "$BATCH_ID"`
+   as the authenticated owner. Revocation cancels queued jobs. Expiry is
+   enforced on broker activity before submission and assignment. Replacing
+   the access policy invalidates active plans. A broker restart discards
+   approvals and cancels pending batch jobs. Existing assignment recovery,
+   explicit cancellation and worker permission checks still apply. Locking
+   the owner alone never cancels admitted work.
+
+The broker logs `remote.workflow.batch` decisions with actor role, hashed client
+key, batch and job identifiers. Retain service logs for audit. Never put secrets
+in identifiers. Before downgrading, preserve the current broker state and
+inspect outstanding work. Older strict readers can reject batch grants and
+job metadata. Never discard job history to force a downgrade.
+
 ### Choose an installed profile
 
 For an installed workflow or fixed Dockpipe command, supply a local profiles

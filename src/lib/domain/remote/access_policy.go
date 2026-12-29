@@ -50,6 +50,7 @@ func (policy AccessPolicy) Validate() error {
 	if err := policy.validateAccessGroups(); err != nil {
 		return err
 	}
+	batchClients := map[string]bool{}
 	clientsByKey := map[string]AccessRule{}
 	keysByToken := map[string]string{}
 	pairs := map[[2]string]bool{}
@@ -82,6 +83,12 @@ func (policy AccessPolicy) Validate() error {
 			}
 			features[grant.Feature] = true
 		}
+		batch := features[BatchFeature]
+		if (batch && len(rule.Grants) != 1) || (known && batchClients[rule.ClientKey] != batch) {
+			return errors.New("workflow batch clients require a dedicated key with only batch grants")
+		}
+		batchClients[rule.ClientKey] = batch
+
 		if features["desktop.administrator-input"] && (!features["desktop.view"] || !features["desktop.control"]) {
 			return errors.New("desktop administrator input requires desktop.view and desktop.control for the same destination")
 		}
@@ -131,6 +138,8 @@ func (grant AccessGrant) valid() bool {
 		return grant.Scope == "" && len(grant.Profiles) > 0 && len(grant.Roots)+len(grant.Bundles) == 0
 	case "approvals.bindings":
 		return grant.Scope == "" && len(grant.Bundles) > 0 && len(grant.Roots)+len(grant.Profiles) == 0
+	case BatchFeature:
+		return grant.Scope == "" && len(grant.Bundles) > 0 && len(grant.Profiles) == 0
 	case "workflows.run":
 		return len(grant.Bundles)+len(grant.Profiles) > 0
 	default:

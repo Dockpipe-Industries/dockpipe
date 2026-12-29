@@ -62,7 +62,7 @@ func IsWorkflowMutationNotDispatched(err error) bool {
 
 func (c *Client) Call(ctx context.Context, path string, input, output any) error {
 	switch path {
-	case terminalInputPath, "/v1/submit", "/v1/cancel":
+	case terminalInputPath, contract.BatchSubmitPath, "/v1/submit", "/v1/cancel":
 		var dispatched bool
 		err := c.call(ctx, path, input, output, &dispatched, c.machineNonce)
 		if err == nil || dispatched {
@@ -97,6 +97,9 @@ func (c *Client) call(ctx context.Context, path string, input, output any, dispa
 	}
 	request.Header.Set("Authorization", "Bearer "+c.Token)
 	request.Header.Set("Content-Type", "application/json")
+	if path == "/v1/next" {
+		request.Header.Set(batchWorkerHeader, "1")
+	}
 	var operatorProof SecurityProof
 	if c.OperatorProof != nil && contract.OperatorScope(path) != "" {
 		operatorProof, err = c.OperatorProof(ctx, path, data)

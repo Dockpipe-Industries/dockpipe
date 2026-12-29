@@ -228,7 +228,7 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 			}
 		case "sign":
 			var proof SecurityProof
-			proof, err = authority.Sign(ctx, request.Audience, request.Path, request.Digest)
+			proof, err = authority.signForPeer(ctx, peerPID, request.Audience, request.Path, request.Digest)
 			if err == nil {
 				response.Proof = &proof
 			}

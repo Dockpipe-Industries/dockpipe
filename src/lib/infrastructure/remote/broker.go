@@ -40,6 +40,7 @@ type BrokerState struct {
 }
 
 type Broker struct {
+	batches              map[string]workflowBatch
 	lockedAlerts         map[string]lockedAlertRoute
 	push                 *approvalPushConfig
 	oidc                 *NetworkOIDC
@@ -161,6 +162,10 @@ func NewBroker(root string) (*Broker, error) {
 		if _, _, err := b.lookupJob(id); err != nil {
 			return nil, err
 		}
+		if job.BatchID != "" && job.Status == "queued" {
+			job, _ = job.Cancel()
+			auditBatch("restart-cancelled", job.RequestedBy, job.BatchID, job.ID)
+		}
 		b.state.Jobs[id] = job.Recover()
 	}
 	if err := b.save(); err != nil {
@@ -240,6 +245,8 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case contract.DesktopAdministratorGrantPath, contract.DesktopAdministratorApprovalPath,
 		contract.DesktopAdministratorRelayTicketPath, contract.DesktopAdministratorServicePath, "/v1/pairing-request", string(contract.GuestGrantPath), string(contract.GuestGrantRevokePath), "/v1/guest-enroll", "/v1/guest-release":
 		limit = 4096
+	case contract.BatchApprovePath:
+		limit = contract.MaxBatchBytes
 	case "/v1/access-policy-preview", "/v1/access-policy-apply":
 		limit = contract.MaxAccessPolicyBody
 	case "/v1/approve-begin":
@@ -313,6 +320,17 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		session := Hash(token)
 		if record, ok := b.scopedSessions[session]; ok && b.scopedSessionCurrent(record) {
 			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, true, func() (any, error) {
+				if b.batchClient(record.key) {
+					switch r.URL.Path {
+					case contract.BatchSubmitPath:
+						return b.submitBatch(record.key, body)
+					case ScopedStatusPath, ScopedSignOutPath:
+						// Retain the normal session lifecycle.
+					default:
+						auditBatch("denied-operation", record.key, "", "")
+						return nil, errAccessDenied
+					}
+				}
 				switch r.URL.Path {
 				case ApprovalPushPath:
 					return b.registerPush(session, body)
@@ -416,9 +434,6 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 }
 
 func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, error) {
-	if path == "/v1/submit" && b.edge != nil && b.edge.maintenanceActive() {
-		return nil, errors.New("connector maintenance pauses new workflow submissions")
-	}
 	switch path {
 	case string(contract.GuestGrantPath), string(contract.GuestGrantRevokePath):
 		return b.manageGuestGrant(path, raw)
@@ -502,99 +517,11 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		if err := Decode(raw, &request); err != nil {
 			return nil, err
 		}
-		if err := request.Submission.Validate(); err != nil {
-			return nil, err
-		}
-		if err := request.GroupSelection.ValidateSelection(); err != nil {
-			return nil, err
-		}
-		if request.Bundle != nil && len(request.Bundle.TerminalArgv) > 0 && (request.BindingGrant == "" || request.Root == "") {
-			return nil, errAccessDenied
-		}
-		if request.BindingGrant != "" && (clientKey != "" || request.Group != "" || b.security == nil ||
-			request.Bundle == nil || len(request.Bundle.Artifacts) != 0 || len(request.Bundle.CLIArguments) != 0 ||
-			request.Bundle.TestScript != "") {
-			return nil, errAccessDenied
-		}
-		if request.Group != "" && request.Target == (contract.FeatureTarget{}) {
-			return nil, errors.New("group delivery requires its reviewed worker identity")
-		}
-		if request.Group != "" && request.Profile != "" {
-			return nil, errors.New("captured profiles require a directly selected machine")
-		}
-		if clientKey != "" && !b.clientAllowsWorkflow(clientKey, request.Submission, request.Target.Fingerprint) {
-			return nil, errAccessDenied
-		}
-		previous, _, err := b.lookupJob(request.ID)
-		if err == nil {
-			if previous.Submission != request.Submission || previous.RequestedBy != clientKey {
-				return nil, errors.New("job ID already binds different work")
-			}
-			if previous.SubmissionFenced {
-				return nil, errAccessDenied
-			}
-			if clientKey != "" && !b.clientAllowsWorkflow(clientKey, previous.Submission, previous.RequestedWorkerFingerprint) {
-				return nil, errAccessDenied
-			}
-			if err := b.storeBundle(request); err != nil {
-				return nil, err
-			}
-			return b.withResult(previous)
-		}
-		if !os.IsNotExist(err) {
-			return nil, err
-		}
-		if request.BindingGrant != "" && !b.security.pendingBindings(request.Submission) {
-			return nil, errAccessDenied
-		}
-		if _, err := b.readJobInterruptionAcknowledgement(request.ID); !os.IsNotExist(err) {
-			return nil, errors.New("job interruption acknowledgement requires matching historical job metadata")
-		}
-		node, exists := b.state.Nodes[request.Node]
-		if !exists || !b.enrollmentActive(node, time.Now()) || node.TokenHash == "" {
-			return nil, errors.New("node is not enrolled")
-		}
-		if node.GuestGrant != "" && request.BundleHash == "" {
-			return nil, errors.New("guests only accept delivered workflows")
-		}
-		if request.Group != "" {
-			preview := contract.GroupPreview{WorkflowDelivery: request.BundleHash != "", GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
-			if _, err := b.resolveGroupFor(preview, clientKey); err != nil {
-				return nil, err
-			}
-		} else if err := b.validateDeliveryTarget(request.Submission); err != nil {
-			return nil, err
-		}
-		if b.workflowGrantRequired(request.Submission, clientKey) && !b.workerAllowsWorkflow(request.Submission) {
-			return nil, errAccessDenied
-		}
-		jobs, retired, err := b.jobsForAdmission()
-		if err != nil {
-			return nil, err
-		}
-		if err := b.storeBundle(request); err != nil {
-			return nil, err
-		}
-		job, _, err := contract.Queue(jobs).Submit(request.Submission, true, time.Now())
-		if err != nil {
-			return nil, err
-		}
-		job.RequestedBy = clientKey
-		if clientKey != "" {
-			job.RequestedWorkerFingerprint = b.features.catalogs[request.Node].Target.Fingerprint
-		}
-		jobs[job.ID] = job
-		b.state.Jobs = jobs
-		// This new field makes older strict decoders reject migrated state. Restoring
-		// an old broker must never forget archived IDs and execute them again.
-		b.state.TerminalArchive = b.state.TerminalArchive || retired
-		if err := b.save(); err != nil {
-			return nil, err
-		}
-		if grants := b.localWorkflowGrants; grants != nil {
-			delete(grants.pending, job.ID)
-		}
-		return job, nil
+		return b.submitWorkflow(request, clientKey, "")
+	case contract.BatchApprovePath:
+		return b.approveBatch(raw)
+	case contract.BatchRevokePath:
+		return b.revokeBatch(raw)
 	case "/v1/jobs":
 		jobs := make([]contract.Job, 0, len(b.state.Jobs))
 		for _, job := range b.state.Jobs {
@@ -647,6 +574,9 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 				if err := b.save(); err != nil {
 					b.state.Jobs[job.ID] = job
 					return nil, err
+				}
+				if job.BatchID != "" {
+					auditBatch("owner-cancel", job.RequestedBy, job.BatchID, job.ID)
 				}
 				b.clearPendingHandoff(job.Submission)
 				return cancelled, nil
@@ -702,69 +632,7 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 	case "/v1/monitor-publish":
 		return b.publishMonitoring(node, raw)
 	case "/v1/next":
-		var request struct {
-			Session string `json:"session"`
-		}
-		if err := Decode(raw, &request); err != nil {
-			return nil, errors.New("worker session identity required")
-		}
-		selected, changed, err := contract.Queue(b.state.Jobs).NextEligible(node, request.Session, func(candidate contract.Job) bool {
-			// Keep obsolete and revoked jobs eligible for terminal rejection.
-			waiting := workflowCatalogRequired(candidate.Submission, candidate.RequestedBy) &&
-				b.awaitingWorkflowCatalog(candidate.Submission) && b.scopedJobAllowed(candidate)
-			return !waiting
-		})
-		if err != nil || selected == nil {
-			return nil, err
-		}
-		if !changed {
-			if !selected.CancelRequested && !b.scopedJobAllowed(*selected) {
-				cancelled, cancelledNow := selected.Cancel()
-				if cancelledNow {
-					b.state.Jobs[cancelled.ID] = cancelled
-					if err := b.save(); err != nil {
-						return nil, err
-					}
-					selected = &cancelled
-				}
-			}
-			return b.withResult(*selected)
-		}
-
-		var targetErr error
-		if !b.scopedJobAllowed(*selected) {
-			targetErr = errAccessDenied
-		} else if workflowCatalogRequired(selected.Submission, selected.RequestedBy) {
-			targetErr = b.validateDeliveryTarget(selected.Submission)
-			if targetErr == nil && b.workflowGrantRequired(selected.Submission, selected.RequestedBy) && !b.workerAllowsWorkflow(selected.Submission) {
-				targetErr = errAccessDenied
-			}
-		}
-		if targetErr != nil {
-			// No assignment has left the broker. Record the refusal as a terminal
-			// failure so this obsolete queued target cannot stop the worker loop.
-			result := &contract.Result{Status: "failure", ExitCode: -1, Log: targetErr.Error()}
-			digest, err := resultHash(result)
-			if err != nil {
-				return nil, err
-			}
-			completed, _, err := selected.Complete(result, digest)
-			if err != nil {
-				return nil, err
-			}
-			if err := b.storeResult(&completed, result); err != nil {
-				b.poisoned = true
-				return nil, err
-			}
-			b.state.Jobs[completed.ID] = completed
-			if err := b.save(); err != nil {
-				return nil, err
-			}
-			b.clearPendingHandoff(completed.Submission)
-			return nil, nil
-		}
-		b.state.Jobs[selected.ID] = *selected
-		return selected, b.save()
+		return b.nextWorkflow(node, raw, false)
 	case "/v1/pulse", "/v1/result", "/v1/bundle":
 		var request struct {
 			ID      string           `json:"id"`
@@ -821,6 +689,9 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		if err := b.save(); err != nil {
 			return nil, err
 		}
+		if job.BatchID != "" {
+			auditBatch(job.Status, job.RequestedBy, job.BatchID, job.ID)
+		}
 		b.clearPendingHandoff(job.Submission)
 		return map[string]string{"id": job.ID}, nil
 	}
@@ -830,4 +701,197 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 // SafeRelative retains the infrastructure entrypoint for existing callers.
 func SafeRelative(path string) bool {
 	return contract.SafeRelative(path)
+}
+
+func (b *Broker) submitWorkflow(request contract.SubmitRequest, clientKey, batchID string) (contract.Job, error) {
+	if b.edge != nil && b.edge.maintenanceActive() {
+		return contract.Job{}, errors.New("connector maintenance pauses new workflow submissions")
+	}
+
+	if err := request.Submission.Validate(); err != nil {
+		return contract.Job{}, err
+	}
+	if err := request.GroupSelection.ValidateSelection(); err != nil {
+		return contract.Job{}, err
+	}
+	if request.Bundle != nil && len(request.Bundle.TerminalArgv) > 0 && (request.BindingGrant == "" || request.Root == "") {
+		return contract.Job{}, errAccessDenied
+	}
+	if request.BindingGrant != "" && (clientKey != "" || request.Group != "" || b.security == nil ||
+		request.Bundle == nil || len(request.Bundle.Artifacts) != 0 || len(request.Bundle.CLIArguments) != 0 ||
+		request.Bundle.TestScript != "") {
+		return contract.Job{}, errAccessDenied
+	}
+	if request.Group != "" && request.Target == (contract.FeatureTarget{}) {
+		return contract.Job{}, errors.New("group delivery requires its reviewed worker identity")
+	}
+	if request.Group != "" && request.Profile != "" {
+		return contract.Job{}, errors.New("captured profiles require a directly selected machine")
+	}
+	if batchID == "" && clientKey != "" && !b.clientAllowsWorkflow(clientKey, request.Submission, request.Target.Fingerprint) {
+		return contract.Job{}, errAccessDenied
+	}
+	previous, _, err := b.lookupJob(request.ID)
+	if err == nil {
+		if previous.Submission != request.Submission || previous.RequestedBy != clientKey || previous.BatchID != batchID {
+			return contract.Job{}, errors.New("job ID already binds different work")
+		}
+		if previous.SubmissionFenced {
+			return contract.Job{}, errAccessDenied
+		}
+		if batchID != "" {
+			return previous, nil
+		}
+		if clientKey != "" && !b.clientAllowsWorkflow(clientKey, previous.Submission, previous.RequestedWorkerFingerprint) {
+			return contract.Job{}, errAccessDenied
+		}
+		if err := b.storeBundle(request); err != nil {
+			return contract.Job{}, err
+		}
+		return b.withResult(previous)
+	}
+	if !os.IsNotExist(err) {
+		return contract.Job{}, err
+	}
+	if request.BindingGrant != "" && !b.security.pendingBindings(request.Submission) {
+		return contract.Job{}, errAccessDenied
+	}
+	if _, err := b.readJobInterruptionAcknowledgement(request.ID); !os.IsNotExist(err) {
+		return contract.Job{}, errors.New("job interruption acknowledgement requires matching historical job metadata")
+	}
+	node, exists := b.state.Nodes[request.Node]
+	if !exists || !b.enrollmentActive(node, time.Now()) || node.TokenHash == "" {
+		return contract.Job{}, errors.New("node is not enrolled")
+	}
+	if node.GuestGrant != "" && request.BundleHash == "" {
+		return contract.Job{}, errors.New("guests only accept delivered workflows")
+	}
+	if request.Group != "" {
+		preview := contract.GroupPreview{WorkflowDelivery: request.BundleHash != "", GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
+		if _, err := b.resolveGroupFor(preview, clientKey); err != nil {
+			return contract.Job{}, err
+		}
+	} else if err := b.validateDeliveryTarget(request.Submission); err != nil {
+		return contract.Job{}, err
+	}
+	if b.workflowGrantRequired(request.Submission, clientKey) && !b.workerAllowsWorkflow(request.Submission) {
+		return contract.Job{}, errAccessDenied
+	}
+	jobs, retired, err := b.jobsForAdmission()
+	if err != nil {
+		return contract.Job{}, err
+	}
+	if err := b.storeBundle(request); err != nil {
+		return contract.Job{}, err
+	}
+	job, _, err := contract.Queue(jobs).Submit(request.Submission, true, time.Now())
+	if err != nil {
+		return contract.Job{}, err
+	}
+	if batchID != "" && !b.batchAllows(clientKey, batchID, request.Submission) {
+		return contract.Job{}, errAccessDenied
+	}
+
+	job.BatchID = batchID
+	job.RequestedBy = clientKey
+	if clientKey != "" {
+		job.RequestedWorkerFingerprint = b.features.catalogs[request.Node].Target.Fingerprint
+	}
+	jobs[job.ID] = job
+	b.state.Jobs = jobs
+	// This new field makes older strict decoders reject migrated state. Restoring
+	// an old broker must never forget archived IDs and execute them again.
+	b.state.TerminalArchive = b.state.TerminalArchive || retired
+	if err := b.save(); err != nil {
+		return contract.Job{}, err
+	}
+	if grants := b.localWorkflowGrants; grants != nil {
+		delete(grants.pending, job.ID)
+	}
+	return job, nil
+}
+
+func (b *Broker) nextWorkflow(node string, raw []byte, supportsBatch bool) (any, error) {
+	if err := b.expireBatches(time.Now()); err != nil {
+		return nil, err
+	}
+
+	var request struct {
+		Session string `json:"session"`
+	}
+	if err := Decode(raw, &request); err != nil {
+		return nil, errors.New("worker session identity required")
+	}
+	selected, changed, err := contract.Queue(b.state.Jobs).NextEligible(node, request.Session, func(candidate contract.Job) bool {
+		if candidate.BatchID != "" && !supportsBatch {
+			return false
+		}
+		// Keep obsolete and revoked jobs eligible for terminal rejection.
+		waiting := workflowCatalogRequired(candidate.Submission, candidate.RequestedBy) &&
+			b.awaitingWorkflowCatalog(candidate.Submission) && b.scopedJobAllowed(candidate)
+		return !waiting
+	})
+	if err != nil || selected == nil {
+		return nil, err
+	}
+	if selected.BatchID != "" && !supportsBatch {
+		return nil, nil
+	}
+	if !changed {
+		if !selected.CancelRequested && !b.scopedJobAllowed(*selected) {
+			cancelled, cancelledNow := selected.Cancel()
+			if cancelledNow {
+				b.state.Jobs[cancelled.ID] = cancelled
+				if err := b.save(); err != nil {
+					return nil, err
+				}
+				selected = &cancelled
+			}
+		}
+		return b.withResult(*selected)
+	}
+
+	var targetErr error
+	if !b.scopedJobAllowed(*selected) || (selected.BatchID != "" && !b.batchAllows(selected.RequestedBy, selected.BatchID, selected.Submission)) {
+		targetErr = errAccessDenied
+	} else if workflowCatalogRequired(selected.Submission, selected.RequestedBy) {
+		targetErr = b.validateDeliveryTarget(selected.Submission)
+		if targetErr == nil && b.workflowGrantRequired(selected.Submission, selected.RequestedBy) && !b.workerAllowsWorkflow(selected.Submission) {
+			targetErr = errAccessDenied
+		}
+	}
+	if targetErr != nil {
+		// No assignment has left the broker. Record the refusal as a terminal
+		// failure so this obsolete queued target cannot stop the worker loop.
+		result := &contract.Result{Status: "failure", ExitCode: -1, Log: targetErr.Error()}
+		digest, err := resultHash(result)
+		if err != nil {
+			return nil, err
+		}
+		completed, _, err := selected.Complete(result, digest)
+		if err != nil {
+			return nil, err
+		}
+		if err := b.storeResult(&completed, result); err != nil {
+			b.poisoned = true
+			return nil, err
+		}
+		b.state.Jobs[completed.ID] = completed
+		if err := b.save(); err != nil {
+			return nil, err
+		}
+		if completed.BatchID != "" {
+			auditBatch("assignment-denied", completed.RequestedBy, completed.BatchID, completed.ID)
+		}
+		b.clearPendingHandoff(completed.Submission)
+		return nil, nil
+	}
+	b.state.Jobs[selected.ID] = *selected
+	if err := b.save(); err != nil {
+		return nil, err
+	}
+	if selected.BatchID != "" {
+		auditBatch("claimed", selected.RequestedBy, selected.BatchID, selected.ID)
+	}
+	return selected, nil
 }

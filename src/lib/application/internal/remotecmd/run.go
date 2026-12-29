@@ -111,6 +111,10 @@ const usage = `dockpipe remote <command> [options]
   terminal --request <intent-file>              Private interactive terminal NDJSON transport
   terminal-status --request <reference-file>    Inspect the captured terminal session
   terminal-close --request <reference-file>     Request closure of the captured terminal session
+  batch-preview --request <file>                  Review a finite workflow plan and its digest
+  batch-approve --request <file> --approve <sha256> Authorize the exact plan with fresh OS authentication
+  batch-revoke --id <batch-id>                    Stop pending batch work
+  submit --batch <batch-id> --auth never         Submit a pinned workflow through a dedicated client
   submit  --node <name> --profile <name> --id <id> Submit once; same ID is idempotent
   submit  --node <name> --workflow-file <path> --id <id>  Deliver local sources
   submit  --node <name> --terminal-command <absolute-path> [--terminal-arg <arg> ...] --id <id>
@@ -231,6 +235,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	expectedDigest := flags.String("expected-digest", "", "require the exact previously previewed bundle digest")
 	expectedFingerprint := flags.String("expected-fingerprint", "", "require the captured paired machine fingerprint for remote delivery")
 	expectedGeneration := flags.String("expected-generation", "", "require the captured worker generation for remote delivery")
+	batchID := flags.String("batch", "", "require an exact approved workflow batch")
 	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for remote delivery")
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
 	localOwner := flags.String("local-bindings-for", "", "dedicated loopback worker for the desktop operator UID or SID")
@@ -325,12 +330,15 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("--auth must be auto or never")
 	}
 
+	var batchRequested bool
 	var biometricRequested, enrollmentRequested bool
 	var approverRequested, decisionRequested, localOwnerRequested bool
 	var terminalRequested, approvalRequested, desktopRequested, brokerRequested bool
 	securityChanges := map[string]bool{}
 	flags.Visit(func(flag *flag.Flag) {
 		switch flag.Name {
+		case "batch":
+			batchRequested = true
 		case "idle-seconds", "absolute-seconds", "lock-on-screen-lock", "lock-on-sleep":
 			securityChanges[flag.Name] = true
 		case "terminal-command":
@@ -490,13 +498,21 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if *expectedDigest != "" && command != "submit" && !desktopWorkerService {
 		return errors.New("--expected-digest is supported only by submit")
 	}
-	if *activationApproval != "" && command != "edge-activate" && command != "tunnel-recover" {
+	if batchRequested && (command != "submit" || !validForwardingDigest(*batchID) || *workflow == "" ||
+		*authentication != "never" || !validForwardingDigest(*expectedDigest) || capturedTarget.Validate() != nil ||
+		*dryRun || groupSelection != (contract.GroupSelection{}) || len(dependencies)+len(artifacts) != 0) {
+		return errors.New("--batch requires a plain pinned workflow, --expected-digest and --auth never")
+	}
+	if command == "batch-approve" && *authentication == "never" {
+		return errors.New("batch approval requires fresh authentication")
+	}
+	if *activationApproval != "" && command != "batch-approve" && command != "edge-activate" && command != "tunnel-recover" {
 		return errors.New("--approve requires edge-activate or tunnel-recover")
 	}
 	if *reviewToken != "" && command != "job-interruption-acknowledge" {
 		return errors.New("--review-token requires job-interruption-acknowledge")
 	}
-	if *activationRequest != "" && command != "group-save" && command != "edge-activate" && command != "feature-prepare" && command != "feature-call" && command != "feature-status" && command != "feature-cancel" && command != "feature-reconcile" && command != "features-config" && command != "terminal" && command != "terminal-status" && command != "terminal-close" && !desktopRequestCommand(command) && command != "network-config" && command != "network-proxy" && command != "network-trust" && !guestRequestCommand(command) && !desktopWorkerService {
+	if *activationRequest != "" && command != "batch-preview" && command != "batch-approve" && command != "group-save" && command != "edge-activate" && command != "feature-prepare" && command != "feature-call" && command != "feature-status" && command != "feature-cancel" && command != "feature-reconcile" && command != "features-config" && command != "terminal" && command != "terminal-status" && command != "terminal-close" && !desktopRequestCommand(command) && command != "network-config" && command != "network-proxy" && command != "network-trust" && !guestRequestCommand(command) && !desktopWorkerService {
 		return errors.New("--request requires edge-activate or an explicit feature request command")
 	}
 	if *dryRun && command != "submit" && command != "edge-activate" && command != "tunnel-recover" {
@@ -759,12 +775,14 @@ func Run(args []string, checkDependencies func(string) error) error {
 				return installRemoteService(ctx, root, "worker", updateStandardWorker)
 			}
 			return installServiceWithReplacement(ctx, root, *role, *replaceService)
+		case "batch-preview", "batch-approve", "batch-revoke":
+			return workflowBatchCommand(ctx, root, command, *activationRequest, *activationApproval, *id)
 		case "submit":
 			if deliveryRequested {
 				if *profile != "" {
 					return errors.New("choose --workflow-file or --profile, not both")
 				}
-				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, terminalArgv, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection, forwarding)
+				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, terminalArgv, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection, forwarding, *batchID)
 			}
 			if *dryRun || *expectedDigest != "" || len(includes)+len(dependencies)+len(artifacts) != 0 {
 				return errors.New("delivery options require --workflow-file")

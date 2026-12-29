@@ -6,6 +6,7 @@ import (
 )
 
 type Job struct {
+	BatchID string `json:"batch_id,omitempty"`
 	Submission
 	RequestedWorkerFingerprint  string    `json:"requested_worker_fingerprint,omitempty"`
 	RequestedBy                 string    `json:"requested_by,omitempty"`
@@ -20,6 +21,10 @@ type Job struct {
 }
 
 func (j Job) Validate() error {
+	if j.BatchID != "" && (!featureDigest(j.BatchID) || j.RequestedBy == "" || j.Target.Validate() != nil || j.BundleHash == "" || j.BindingGrant != "") {
+		return errors.New("invalid workflow batch job")
+	}
+
 	if err := j.Submission.Validate(); err != nil {
 		return err
 	}

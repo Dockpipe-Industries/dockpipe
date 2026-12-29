@@ -475,6 +475,10 @@ func bodyDigest(body []byte) string {
 }
 
 func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, digest string) (SecurityProof, error) {
+	return authority.signForPeer(ctx, os.Getpid(), audience, path, digest)
+}
+
+func (authority *SecurityAuthority) signForPeer(ctx context.Context, pid int, audience, path, digest string) (SecurityProof, error) {
 	scope := contract.OperatorPath(path).Scope()
 	if audience != authority.audience || scope == contract.NoOperatorScope || len(digest) != 64 {
 		return SecurityProof{}, errors.New("remote signing request has an invalid audience, operation or body digest")
@@ -482,6 +486,21 @@ func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, di
 	if _, err := hex.DecodeString(digest); err != nil {
 		return SecurityProof{}, errors.New("invalid remote request body digest")
 	}
+
+	// Step up for this exact signature without extending the current session.
+	var reviewedGeneration uint64
+	if path == contract.BatchApprovePath {
+		if authority.Status().Locked {
+			return SecurityProof{}, ErrOperatorLocked
+		}
+		generation, release, err := authority.authenticate(ctx, pid)
+		if err != nil {
+			return SecurityProof{}, err
+		}
+		defer release()
+		reviewedGeneration = generation
+	}
+
 	authority.Sample(ctx)
 	if err := ctx.Err(); err != nil {
 		return SecurityProof{}, err
@@ -491,6 +510,10 @@ func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, di
 	if err := authority.checkLocked(); err != nil {
 		return SecurityProof{}, err
 	}
+	if path == contract.BatchApprovePath && reviewedGeneration != authority.generation {
+		return SecurityProof{}, ErrOperatorLocked
+	}
+
 	now := authority.now()
 	for nonce, expires := range authority.nonces {
 		if !securityBefore(now, expires) {
