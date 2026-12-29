@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -207,16 +208,44 @@ func HostTerminalRecoveryCatalog(root string, catalog contract.FeatureCatalog) (
 	if err != nil {
 		return catalog, err
 	}
+
+	// The journal can hold twice the live session limit. A worker restart
+	// makes old verified closures discoverable alongside outstanding orphans.
+	// Publish a stable batch so acknowledgements can drain that backlog.
+	slices.SortFunc(receipts, func(a, b hostTerminalReceipt) int {
+		return strings.Compare(a.Reference.ID, b.Reference.ID)
+	})
+
 	catalog.HostTerminals = nil
+	var verified []contract.HostTerminalReference
 	for _, receipt := range receipts {
 		if receipt.Reference.Target.Node != catalog.Target.Node || receipt.Reference.Target.Fingerprint != catalog.Target.Fingerprint {
 			return catalog, errors.New("host terminal receipt belongs to another paired identity")
 		}
+
 		if !receipt.Uncertain && !receipt.Reconciled && receipt.Reference.Target.Generation == catalog.Target.Generation {
 			continue
 		}
-		catalog.HostTerminals = append(catalog.HostTerminals, contract.HostTerminalReference{Reference: receipt.Reference, Root: receipt.Root, Phase: receipt.Phase})
+
+		entry := contract.HostTerminalReference{
+			Reference: receipt.Reference,
+			Root:      receipt.Root,
+			Phase:     receipt.Phase,
+		}
+		if receipt.Reconciled || (receipt.CleanupVerified && !receipt.Uncertain) {
+			verified = append(verified, entry)
+		} else {
+			catalog.HostTerminals = append(catalog.HostTerminals, entry)
+		}
 	}
+
+	// Never hide an unresolved session. Validate the combined mandatory
+	// entries even when no room remains for verified closures.
+	available := contract.MaxTerminalSessions - len(catalog.ContainerTerminals) - len(catalog.HostTerminals)
+	if available > 0 {
+		catalog.HostTerminals = append(catalog.HostTerminals, verified[:min(available, len(verified))]...)
+	}
+
 	return catalog, catalog.Validate()
 }
 
