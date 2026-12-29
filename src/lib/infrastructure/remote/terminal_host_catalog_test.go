@@ -285,3 +285,64 @@ func TestHostRecoveryCatalogCurrentGenerationAtCapacity(t *testing.T) {
 		t.Fatal("reconciled receipt displaced an uncertain session")
 	}
 }
+
+func TestContainerTerminalCatalogCountsRetainedReceiptsAfterCleanup(t *testing.T) {
+	root := privateTestDirectory(t)
+	receipt := containerTerminalReceipt{
+		Schema:     containerTerminalReceiptSchema,
+		Reference:  containerTerminalTestReference(),
+		Resource:   containerTerminalTestReceipt(),
+		Reconciled: true,
+	}
+	catalog := contract.FeatureCatalog{Schema: contract.FeatureVersion, Target: receipt.Reference.Target}
+
+	// Reconciled sessions in the current generation occupy storage until
+	// acknowledged, but do not consume live recovery slots.
+	for i := 1; i <= 2*contract.MaxTerminalSessions; i++ {
+		receipt.Reference.ID = fmt.Sprintf("%064x", i)
+		if err := saveContainerTerminalReceipt(root, receipt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	receipt.Reference.ID = strings.Repeat("f", 64)
+	receipt.Reconciled = false
+	receipt.Resource.Phase = "closed"
+	receipt.Resource.Completed = true
+	if err := saveContainerTerminalReceipt(root, receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := ContainerTerminalRecoveryCatalog(root, catalog); err == nil {
+		t.Fatal("accepted excess receipt without client stop proof")
+	}
+
+	receipt.ClientStopped = true
+	if err := saveContainerTerminalReceipt(root, receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	foreign := catalog
+	foreign.Target.Fingerprint = strings.Repeat("9", 64)
+	if _, err := ContainerTerminalRecoveryCatalog(root, foreign); err == nil {
+		t.Fatal("accepted foreign receipts at capacity")
+	}
+
+	path := containerTerminalReceiptPath(root, receipt.Reference.ID)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("removed completed receipt before verifying ownership: %v", err)
+	}
+
+	if _, err := ContainerTerminalRecoveryCatalog(root, catalog); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("completed receipt was not pruned: %v", err)
+	}
+
+	retained, err := containerTerminalReceipts(root)
+	if err != nil || len(retained) != 2*contract.MaxTerminalSessions {
+		t.Fatalf("expected full retained store, got %d receipts, error %v", len(retained), err)
+	}
+}

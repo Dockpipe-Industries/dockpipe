@@ -239,6 +239,23 @@ func containerTerminalReceiptsLocked(root string) ([]containerTerminalReceipt, e
 }
 
 func readContainerTerminalReceiptsLocked(root string, pruneCompleted bool) ([]containerTerminalReceipt, error) {
+	receipts, err := containerTerminalSnapshotLocked(root)
+	if err != nil {
+		return nil, err
+	}
+
+	if pruneCompleted {
+		return pruneContainerTerminalReceiptsLocked(root, receipts, "")
+	}
+	if len(receipts) > 2*contract.MaxTerminalSessions {
+		return nil, errors.New("container terminal receipt capacity reached")
+	}
+	return receipts, nil
+}
+
+// containerTerminalSnapshotLocked reads at most one extra receipt so callers
+// can verify ownership before pruning. Reject larger stores without mutation.
+func containerTerminalSnapshotLocked(root string) ([]containerTerminalReceipt, error) {
 	directory, err := os.Open(filepath.Join(root, "container-terminals"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -271,19 +288,39 @@ func readContainerTerminalReceiptsLocked(root string, pruneCompleted bool) ([]co
 		if receipt.Schema != containerTerminalReceiptSchema || receipt.Reference.ID != id || receipt.Reference.Validate() != nil || infrastructure.ValidateDockerExecReceipt(receipt.Resource) != nil {
 			return nil, errors.New("invalid container terminal receipt")
 		}
-		if pruneCompleted && receipt.Resource.Completed && receipt.ClientStopped {
-			if err := os.Remove(containerTerminalReceiptPath(root, receipt.Reference.ID)); err != nil {
-				return nil, err
-			}
-			continue
-		}
 		receipts = append(receipts, receipt)
 	}
 	tail, tailErr := directory.ReadDir(1)
-	if len(tail) != 0 || tailErr != nil && !errors.Is(tailErr, io.EOF) || len(receipts) > 2*contract.MaxTerminalSessions {
+	if len(tail) != 0 || tailErr != nil && !errors.Is(tailErr, io.EOF) {
 		return nil, errors.New("container terminal receipt capacity reached")
 	}
 	return receipts, nil
+}
+
+// pruneContainerTerminalReceiptsLocked checks storage capacity after cleanup.
+// Only catalog publication supplies a generation to retire stale reconciliations.
+func pruneContainerTerminalReceiptsLocked(root string,
+	receipts []containerTerminalReceipt,
+	generation string) ([]containerTerminalReceipt, error) {
+	retained := receipts[:0]
+	for _, receipt := range receipts {
+		completed := receipt.Resource.Completed && receipt.ClientStopped
+		stale := generation != "" && receipt.Reconciled && receipt.Reference.Target.Generation != generation
+		if !completed && !stale {
+			retained = append(retained, receipt)
+			continue
+		}
+
+		path := containerTerminalReceiptPath(root, receipt.Reference.ID)
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+
+	if len(retained) > 2*contract.MaxTerminalSessions {
+		return nil, errors.New("container terminal receipt capacity reached")
+	}
+	return retained, nil
 }
 
 // ContainerTerminalRecoveryCatalog publishes only bounded original references.
@@ -296,7 +333,7 @@ func ContainerTerminalRecoveryCatalog(root string, catalog contract.FeatureCatal
 	defer unlock()
 
 	// Check the entire snapshot before pruning completed or reconciled entries.
-	receipts, err := readContainerTerminalReceiptsLocked(root, false)
+	receipts, err := containerTerminalSnapshotLocked(root)
 	if err != nil {
 		return catalog, err
 	}
@@ -307,22 +344,17 @@ func ContainerTerminalRecoveryCatalog(root string, catalog contract.FeatureCatal
 		}
 	}
 
+	receipts, err = pruneContainerTerminalReceiptsLocked(root, receipts, catalog.Target.Generation)
+	if err != nil {
+		return catalog, err
+	}
+
 	slices.SortFunc(receipts, func(a, b containerTerminalReceipt) int {
 		return strings.Compare(a.Reference.ID, b.Reference.ID)
 	})
 
 	catalog.ContainerTerminals = nil
 	for _, receipt := range receipts {
-		completed := receipt.Resource.Completed && receipt.ClientStopped
-		stale := receipt.Reconciled && receipt.Reference.Target.Generation != catalog.Target.Generation
-		if completed || stale {
-			path := containerTerminalReceiptPath(root, receipt.Reference.ID)
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return catalog, err
-			}
-			continue
-		}
-
 		if receipt.Reconciled {
 			continue
 		}
