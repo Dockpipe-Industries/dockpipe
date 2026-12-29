@@ -8,11 +8,13 @@ import unittest
 
 @unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
 class NativeManagerTest(unittest.TestCase):
-    def test_manager_preflight(self):
+    def setUp(self):
         installer = Path(__file__).resolve().parents[3] / "install/distribution/assets/scripts/install.sh"
         source = installer.read_text(encoding="utf-8")
         helper = source.split("run_root() {", 1)[1].split("\n}", 1)[0]
-        script = 'set -eu\nid=fixture\ngoarch=arm64\nrun_root() {' + helper + '\n}\nrun_root "$MANAGER" install example'
+        self.script = 'set -eu\nid=fixture\ngoarch=arm64\nrun_root() {' + helper + '\n}\nrun_root "$MANAGER" install example'
+
+    def test_manager_preflight(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for manager in ("apk", "dnf", "yum", "rpm", "pacman", "apt-get"):
@@ -21,7 +23,7 @@ class NativeManagerTest(unittest.TestCase):
                     identity.write_text("#!/bin/sh\necho 0\n")
                     identity.chmod(0o700)
                     env = dict(PATH=directory, MANAGER=manager)
-                    command = ["/bin/sh", "-c", script]
+                    command = ["/bin/sh", "-c", self.script]
                     missing = subprocess.run(command, env=env, capture_output=True, text=True)
                     self.assertNotEqual(missing.returncode, 0)
                     self.assertIn("DOCKPIPE_INSTALL_MODE=portable", missing.stderr)
@@ -39,3 +41,41 @@ class NativeManagerTest(unittest.TestCase):
                     self.assertNotEqual(denied.returncode, 0)
                     self.assertIn("sudo", denied.stderr)
                     self.assertEqual(denied.stdout, "")
+
+    def test_manager_only_on_sudo_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            elevated = root / "elevated"
+            elevated.mkdir()
+            calls = root / "calls"
+            tools = {
+                root / "id": "echo 1000",
+                root / "sudo": """
+if [ "$1" = --version ]; then
+    exit 0
+fi
+export PATH="$ROOT_BIN"
+exec "$@"
+""",
+                elevated / "apt-get": """
+echo "$*" >> "$CALLS"
+if [ "$1" = --version ]; then
+    exit "$STATUS"
+fi
+""",
+            }
+            for path, body in tools.items():
+                path.write_text("#!/bin/sh\n" + body)
+                path.chmod(0o700)
+
+            env = dict(PATH=directory, MANAGER="apt-get", ROOT_BIN=str(elevated), CALLS=str(calls))
+            for status in ("1", "0"):
+                result = subprocess.run(
+                    ["/bin/sh", "-c", self.script],
+                    env=dict(env, STATUS=status),
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, int(status), result.stderr)
+
+            self.assertEqual(calls.read_text().splitlines(), ["--version", "--version", "install example"])

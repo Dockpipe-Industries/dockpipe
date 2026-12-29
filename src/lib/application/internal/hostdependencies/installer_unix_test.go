@@ -55,3 +55,52 @@ echo "$*" > "$MARKER"
 		})
 	}
 }
+
+func TestInstallerUsesSudoManagerPath(t *testing.T) {
+	userBin := t.TempDir()
+	rootBin := t.TempDir()
+	calls := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("PATH", userBin)
+	t.Setenv("ROOT_BIN", rootBin)
+	t.Setenv("CALLS", calls)
+
+	sudo := `#!/bin/sh
+if [ "$1" = --version ]; then
+    echo "Sudo version 1.9"
+    exit 0
+fi
+export PATH="$ROOT_BIN"
+exec "$@"
+`
+	manager := `#!/bin/sh
+echo "$*" >> "$CALLS"
+if [ "$1" = --version ]; then
+    echo "apk-tools 2.14"
+    exit "$PROBE_STATUS"
+fi
+`
+	if err := os.WriteFile(filepath.Join(userBin, "sudo"), []byte(sudo), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootBin, "apk"), []byte(manager), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PROBE_STATUS", "1")
+	err := RunInstallShellCommand("sudo apk add bash")
+	if err == nil || !strings.Contains(err.Error(), "sudo apk --version") {
+		t.Fatalf("expected elevated probe diagnostic, got %v", err)
+	}
+
+	t.Setenv("PROBE_STATUS", "0")
+	if err := RunInstallShellCommand("sudo apk add bash"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "--version\n--version\nadd bash\n" {
+		t.Fatalf("unexpected manager calls: %q", data)
+	}
+}

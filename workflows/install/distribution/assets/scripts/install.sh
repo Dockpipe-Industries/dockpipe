@@ -145,10 +145,12 @@ run_root() {
       echo "Cannot run $manager as root. Check sudo or use DOCKPIPE_INSTALL_MODE=portable." >&2
       exit 1
     fi
+    if ! sudo "$manager" --version >/dev/null; then
+      echo "Cannot run sudo $manager --version on $id/$goarch. Check sudo permissions and PATH or use DOCKPIPE_INSTALL_MODE=portable." >&2
+      exit 1
+    fi
     set -- sudo "$@"
-  fi
-
-  if ! "$manager" --version >/dev/null 2>&1; then
+  elif ! "$manager" --version >/dev/null 2>&1; then
     echo "Cannot run $manager --version on $id/$goarch. Check PATH or use DOCKPIPE_INSTALL_MODE=portable." >&2
     exit 1
   fi
