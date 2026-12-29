@@ -87,6 +87,8 @@ func TestWorkflowBatchLimits(t *testing.T) {
 	}
 
 	for _, change := range []func(*WorkflowBatch){
+		func(p *WorkflowBatch) { p.ClientKey = strings.Repeat("!", 43) },
+		func(p *WorkflowBatch) { p.ClientKey = strings.Repeat("A", 42) + "B" },
 		func(p *WorkflowBatch) { p.ExpiresAt = now },
 		func(p *WorkflowBatch) { p.ExpiresAt = p.ExpiresAt.Add(time.Second) },
 		func(p *WorkflowBatch) { p.Jobs = []Submission{job, job} },

@@ -43,6 +43,15 @@ const MaxAccessGrants = 17
 const MaxAccessPolicyBody = (MaxAccessRules + 1) * (64 << 10)
 const MaxPairingGrantsBody = (64 + 1) * (64 << 10)
 
+func validClientPublicKey(value string) bool {
+	if len(value) != base64.RawURLEncoding.EncodedLen(32) {
+		return false
+	}
+
+	key, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	return err == nil && len(key) == 32 && base64.RawURLEncoding.EncodeToString(key) == value
+}
+
 func (policy AccessPolicy) Validate() error {
 	if !ValidID(policy.Name) || len(policy.Rules) > MaxAccessRules {
 		return errors.New("invalid access policy name or rule count")
@@ -55,8 +64,7 @@ func (policy AccessPolicy) Validate() error {
 	keysByToken := map[string]string{}
 	pairs := map[[2]string]bool{}
 	for _, rule := range policy.Rules {
-		key, err := base64.RawURLEncoding.Strict().DecodeString(rule.ClientKey)
-		if err != nil || len(key) != 32 || base64.RawURLEncoding.EncodeToString(key) != rule.ClientKey ||
+		if !validClientPublicKey(rule.ClientKey) ||
 			!featureDigest(rule.ClientTokenHash) || !ValidID(rule.Source.Node) || !featureDigest(rule.Source.Fingerprint) ||
 			!ValidID(rule.Destination.Node) || !featureDigest(rule.Destination.Fingerprint) ||
 			rule.Source == rule.Destination || len(rule.Grants) == 0 || len(rule.Grants) > MaxAccessGrants {

@@ -31,6 +31,7 @@ func readBatchPlan(path string) (contract.WorkflowBatch, string, error) {
 		return plan, "", err
 	}
 
+	// #nosec G117 -- ClientKey is the validated public registration key. The plan contains no signing credential.
 	canonical, err := json.Marshal(plan)
 	if err != nil {
 		return plan, "", err

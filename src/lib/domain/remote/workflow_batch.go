@@ -25,7 +25,7 @@ type WorkflowBatch struct {
 }
 
 func (batch WorkflowBatch) Validate(now time.Time) error {
-	if len(batch.ClientKey) != 43 || batch.PerWorker != 1 || len(batch.Jobs) == 0 || len(batch.Jobs) > 32 {
+	if !validClientPublicKey(batch.ClientKey) || batch.PerWorker != 1 || len(batch.Jobs) == 0 || len(batch.Jobs) > 32 {
 		return errors.New("select a scoped client, 1–32 jobs and one active job per worker")
 	}
 
