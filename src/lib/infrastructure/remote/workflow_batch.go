@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"regexp"
 	"slices"
 	"time"
 
@@ -24,6 +25,18 @@ func (batch workflowBatch) current(now time.Time) bool {
 		securityBefore(now, batch.deadline)
 }
 
+var unsafeBatchAuditCharacters = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+// Treat values from requests and recovered job metadata alike. Keep each
+// field a bounded single token even with a plain-text service log handler.
+func batchAuditToken(value string) string {
+	if len(value) > 64 {
+		return "invalid"
+	}
+
+	return unsafeBatchAuditCharacters.ReplaceAllString(value, "_")
+}
+
 func auditBatch(event, client, batchID, jobID string) {
 	actor := "scheduler"
 	switch event {
@@ -34,8 +47,8 @@ func auditBatch(event, client, batchID, jobID string) {
 	case "expired", "restart-cancelled", "assignment-denied", "pending-cancelled":
 		actor = "broker"
 	}
-	slog.Info("remote.workflow.batch", "event", event, "actor", actor,
-		"client", Hash(client), "batch", batchID, "job", jobID)
+	slog.Info("remote.workflow.batch", "event", batchAuditToken(event), "actor", actor,
+		"client", Hash(client), "batch", batchAuditToken(batchID), "job", batchAuditToken(jobID))
 }
 
 func (b *Broker) batchClient(key string) bool {

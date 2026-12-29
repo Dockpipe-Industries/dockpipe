@@ -3,12 +3,28 @@ package remote
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
+
+func TestWorkflowBatchAuditTokens(t *testing.T) {
+	for input, want := range map[string]string{
+		"":                      "",
+		"worker-2_job":          "worker-2_job",
+		Hash("batch"):           Hash("batch"),
+		"a\r\nb\tc=d":           "a__b_c_d",
+		"x\u2028y":              "x_y",
+		strings.Repeat("a", 65): "invalid",
+	} {
+		if got := batchAuditToken(input); got != want {
+			t.Errorf("audit token for %q = %q, want %q", input, got, want)
+		}
+	}
+}
 
 type batchFixture struct {
 	broker                   *Broker

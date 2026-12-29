@@ -91,7 +91,7 @@ func validateBatchWorkflow(data []byte) error {
 
 	for _, steps := range [][]workflow.Step{entry.Steps, entry.Finally} {
 		for _, step := range steps {
-			if step.Kind != "host" || step.Cmd == "" || step.Control != nil || step.Executable != nil ||
+			if step.Kind != "host" || step.CmdLine() == "" || step.Control != nil || step.Executable != nil ||
 				len(step.Inputs)+len(step.Run) != 0 || step.Package != "" || step.WorkflowName != "" ||
 				step.Runtime != "" || step.Resolver != "" || step.HostBuiltin != "" ||
 				step.Isolate != "" || !step.VM.IsEmpty() || !step.Container.IsEmpty() ||

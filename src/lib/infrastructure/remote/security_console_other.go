@@ -12,7 +12,7 @@ func bindConsolePrompt(ctx context.Context, _ net.Conn, _ int) context.Context {
 	return ctx
 }
 
-func readSecurityReply(_ context.Context, connection net.Conn, _ int, _ string) ([]byte, error) {
+func readSecurityReply(_ context.Context, connection net.Conn, _ int, _ bool) ([]byte, error) {
 	return readOperatorSecurityResponse(connection)
 }
 

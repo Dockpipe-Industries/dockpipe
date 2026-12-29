@@ -51,7 +51,13 @@ func TestWorkflowBatchPlainHostOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	alias := strings.Replace(valid, "cmd:", "command:", 1)
+	if err := validateBatchWorkflow([]byte(alias)); err != nil {
+		t.Fatalf("host command alias rejected: %v", err)
+	}
+
 	for _, invalid := range []string{
+		strings.Replace(valid, "cmd: echo fixture", "command: ''", 1),
 		strings.Replace(valid, "vault: none", "vault: op", 1),
 		strings.Replace(valid, "kind: host", "kind: container", 1),
 		valid + "    is_blocking: false\n",

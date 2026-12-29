@@ -16,6 +16,18 @@ import (
 
 const securityIPCBytes = 8192
 
+// Only batch approval requires a fresh console challenge while signing.
+func (request SecurityRequest) allowsConsolePrompt() bool {
+	switch request.Action {
+	case "unlock", "policy", "forward", "host-approval", "local-approve":
+		return true
+	case "sign":
+		return request.Path == contract.BatchApprovePath
+	default:
+		return false
+	}
+}
+
 // OperatorAuthority exposes the already configured local authority to the
 // owning composition root. Its methods still enforce native authentication.
 func (broker *Broker) OperatorAuthority() *SecurityAuthority {
@@ -295,7 +307,7 @@ func callSecurityAt(ctx context.Context, directory string, request SecurityReque
 	if _, err := connection.Write(append(encoded, '\n')); err != nil {
 		return response, err
 	}
-	data, err := readSecurityReply(ctx, connection, serverPID, request.Action)
+	data, err := readSecurityReply(ctx, connection, serverPID, request.allowsConsolePrompt())
 	if ctx.Err() != nil {
 		return response, ctx.Err()
 	}
