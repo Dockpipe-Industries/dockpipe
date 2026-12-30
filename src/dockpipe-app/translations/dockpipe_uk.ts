@@ -9710,6 +9710,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Uninstall package</source>
         <translation>Видалити пакунок</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Відкрити пакет</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11364,6 +11368,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>Відкрити %1 за допомогою встановленого нативного пакета %2?
+%3</translation>
     </message>
 </context>
 <context>

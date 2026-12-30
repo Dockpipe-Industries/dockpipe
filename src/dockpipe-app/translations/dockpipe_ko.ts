@@ -9708,6 +9708,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <source>Uninstall package</source>
         <translation>패키지 제거</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>패키지 열기</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11360,6 +11364,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>설치된 네이티브 패키지 %2(으)로 %1을(를) 여시겠습니까?
+%3</translation>
     </message>
 </context>
 <context>

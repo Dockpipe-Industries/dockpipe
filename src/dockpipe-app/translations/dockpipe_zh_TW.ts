@@ -9708,6 +9708,10 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <source>Uninstall package</source>
         <translation>解除安裝套件</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>開啟套件</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11360,6 +11364,12 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>要使用已安裝的原生套件 %2 開啟 %1 嗎？
+%3</translation>
     </message>
 </context>
 <context>

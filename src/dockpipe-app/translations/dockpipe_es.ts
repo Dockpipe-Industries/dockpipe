@@ -9709,6 +9709,10 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <source>Uninstall package</source>
         <translation>Desinstalar paquete</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Abrir paquete</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11362,6 +11366,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>¿Abrir %1 con el paquete nativo instalado %2?
+%3</translation>
     </message>
 </context>
 <context>

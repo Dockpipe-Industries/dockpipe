@@ -9709,6 +9709,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <source>Uninstall package</source>
         <translation>Pakket verwijderen</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Pakket openen</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11362,6 +11366,12 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>%1 openen met het geïnstalleerde systeemeigen pakket %2?
+%3</translation>
     </message>
 </context>
 <context>

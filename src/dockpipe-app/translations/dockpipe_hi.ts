@@ -9709,6 +9709,10 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <source>Uninstall package</source>
         <translation>पैकेज अनइंस्टॉल करें</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>पैकेज खोलें</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11362,6 +11366,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>क्या %1 को इंस्टॉल किए गए नेटिव पैकेज %2 से खोलें?
+%3</translation>
     </message>
 </context>
 <context>

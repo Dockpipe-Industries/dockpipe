@@ -9709,6 +9709,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <source>Uninstall package</source>
         <translation>Désinstaller le paquet</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Ouvrir le paquet</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11362,6 +11366,12 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>Ouvrir %1 avec le paquet natif installé %2 ?
+%3</translation>
     </message>
 </context>
 <context>

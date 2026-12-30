@@ -9709,6 +9709,10 @@ Limite da prévia Mermaid: diagramas após os primeiros 16 são exibidos como c�
         <source>Uninstall package</source>
         <translation>Desinstalar pacote</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Abrir pacote</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11362,6 +11366,12 @@ Limite da prévia Mermaid: diagramas após os primeiros 16 são exibidos como c�
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>Abrir %1 com o pacote nativo instalado %2?
+%3</translation>
     </message>
 </context>
 <context>
