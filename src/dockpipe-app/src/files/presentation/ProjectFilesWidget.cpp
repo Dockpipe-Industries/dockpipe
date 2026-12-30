@@ -1,3 +1,4 @@
+#include "PackageWidgets.h"
 #include "ProjectFilesWidget.h"
 #include "CanvasIcons.h"
 #include "SourceEditor.h"
@@ -472,6 +473,12 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     auto *closeTab = new QShortcut(QKeySequence::Close, this);
     closeTab->setContext(Qt::WidgetWithChildrenShortcut);
     connect(closeTab, &QShortcut::activated, this, [this]() { editorWorkspace()->closeActiveTab(); });
+    packagewidgets::attach(m_explorer, [this](const QModelIndex &index) {
+        const auto context = WorkspaceFilesController::get(this)->reader->context();
+        if (context.kind != WorkspaceFilesClient::Context::Kind::Local)
+            return packagewidgets::Selection{};
+        return packagewidgets::Selection{m_root, index.isValid() ? explorerPath(index) : m_root};
+    });
     connect(m_explorer, &FileExplorerView::clicked, this, [this, files](const QModelIndex &index) {
         if (!index.data(WorkspaceFileModel::DirectoryRole).toBool()) {
             openFileAsync(explorerPath(index));

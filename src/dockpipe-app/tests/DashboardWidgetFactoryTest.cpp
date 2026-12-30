@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "ContextStore.h"
 #include "DashboardWidgetFactory.h"
 #include "DashboardLogWidget.h"
@@ -303,7 +304,17 @@ void DashboardWidgetFactoryTest::catalogAndCompactWorkflowActions()
         QVERIFY(!kinds.contains(entry.id));
         kinds.insert(entry.id);
     }
-    QCOMPARE(kinds.size(), 12);
+    const auto installed = std::count_if(kinds.cbegin(), kinds.cend(), [](const QString &kind) {
+        return kind.contains('.');
+    });
+    QCOMPARE(kinds.size() - installed, 12);
+    for (const auto &kind : kinds) {
+        if (!kind.contains('.'))
+            continue;
+        QScopedPointer<QWidget> summary(factory.create(kind));
+        QVERIFY(summary);
+        QCOMPARE(summary->property("dashboardKind").toString(), kind);
+    }
     QVERIFY(kinds.contains("remote-desktop"));
     QVERIFY(!factory.create("unknown"));
     QVector<WorkflowMeta> workflows;

@@ -1,0 +1,168 @@
+#pragma once
+
+#include "DockpipeChoices.h"
+#include "FileExplorerView.h"
+#include "LauncherDisplayPackage.h"
+#include "PackageDisplayWidget.h"
+#include <QCoreApplication>
+#include <QSet>
+#include <QDialog>
+#include <QDir>
+#include <QJsonArray>
+#include <QListView>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPluginLoader>
+#include <QRegularExpression>
+#include <QTreeView>
+#include <QUuid>
+#include <QVBoxLayout>
+
+namespace packagewidgets {
+struct Contribution {
+    QString id;
+    QString title;
+    QString description;
+    QString library;
+    QStringList patterns;
+    bool directories;
+    QString package;
+
+    PackageDisplayMeta display(const QString &root, const QString &selected = {}) const
+    {
+        PackageDisplayMeta meta;
+        meta.id = id;
+        meta.title = title;
+        meta.nativePackage.interfaceVersion = 1;
+        meta.nativePackage.packageRoot = QFileInfo(library).absolutePath();
+        meta.nativePackage.libraries.insert(PackageDisplayWidget::platformName(), library);
+        meta.leaseId = QUuid::createUuid().toString();
+        meta.options = {{"id", id}, {"root", root}, {"selected", selected},
+                        {"cli", DockpipeChoices::operatorDockpipeBinary()}};
+        return meta;
+    }
+};
+
+// Trusted operator installation only. Never search project directories for native code.
+inline QList<Contribution> catalog(const QString &section)
+{
+    const auto path = qEnvironmentVariable("DOCKPIPE_WIDGET_DIRECTORY",
+        QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../lib/dockpipe/widgets"));
+    QList<Contribution> entries;
+    if (!QDir::isAbsolutePath(path) || !QFileInfo(path).isDir())
+        return entries;
+
+    const QDir directory(path);
+    const QRegularExpression validId("^[a-z][a-z0-9-]{0,30}\\.[a-z][a-z0-9-]{0,30}$");
+    QSet<QString> seen;
+    for (const auto &file : directory.entryInfoList(QDir::Files | QDir::NoSymLinks)) {
+        if (!QLibrary::isLibrary(file.fileName()))
+            continue;
+        const auto metadata = QPluginLoader(file.absoluteFilePath()).metaData();
+        const auto descriptor = metadata.value("MetaData").toObject();
+        if (metadata.value("IID") != LauncherDisplayPackage_iid ||
+            descriptor.value("widget_contract").toInt() != 1 || descriptor.value("display_abi").toInt() != 1)
+            continue;
+        for (const auto &item : descriptor.value(section).toArray()) {
+            const auto spec = item.toObject();
+            const auto id = spec.value("id").toString();
+            const auto title = spec.value("title").toString();
+            if (!validId.match(id).hasMatch() || seen.contains(id) || title.isEmpty() || title.size() > 80)
+                continue;
+            seen.insert(id);
+            QStringList patterns;
+            for (const auto &pattern : spec.value("patterns").toArray())
+                patterns.append(pattern.toString());
+            entries.append({id, title, spec.value("description").toString().left(240),
+                            file.absoluteFilePath(), patterns, spec.value("directories").toBool(),
+                            spec.value("package").toString()});
+        }
+    }
+    return entries;
+}
+
+inline Contribution application(const QJsonObject &record)
+{
+    const auto name = record.value("name").toString();
+    if (name.isEmpty() || !record.value("standalone").toBool())
+        return {};
+    for (const auto &entry : catalog("applications"))
+        if (entry.package == name)
+            return entry;
+    return {};
+}
+
+inline void openApplication(QWidget *parent, const QJsonObject &record, const QString &root)
+{
+    const auto entry = application(record);
+    const auto archive = record.value("path").toString();
+    if (entry.id.isEmpty() || archive.isEmpty())
+        return;
+
+    QDialog dialog(parent);
+    dialog.setWindowTitle(entry.title);
+    dialog.resize(1180, 740);
+    auto layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto display = new PackageDisplayWidget(&dialog);
+    auto meta = entry.display(root);
+    meta.options.insert("package", entry.package);
+    meta.options.insert("archive", archive);
+    display->setDisplay(meta);
+    layout->addWidget(display);
+    dialog.exec();
+}
+
+struct Selection {
+    QString root;
+    QString path;
+};
+
+template<typename Resolve>
+void attach(FileExplorerView *explorer, Resolve resolve)
+{
+    auto attachView = [resolve](QAbstractItemView *view) {
+        view->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(view, &QWidget::customContextMenuRequested, view, [view, resolve](const QPoint &point) {
+            const auto selection = resolve(view->indexAt(point));
+            if (selection.root.isEmpty() || selection.path.isEmpty())
+                return;
+            const auto root = QFileInfo(selection.root).canonicalFilePath();
+            const auto selected = QFileInfo(selection.path).canonicalFilePath();
+            const auto relative = QDir(root).relativeFilePath(selected);
+            if (root.isEmpty() || selected.isEmpty() || relative == ".." ||
+                relative.startsWith("../") || QDir::isAbsolutePath(relative))
+                return;
+            QMenu menu(view);
+            const QFileInfo file(selected);
+            for (const auto &entry : catalog("file_actions")) {
+                if (file.isDir() ? !entry.directories : !QDir::match(entry.patterns, file.fileName()))
+                    continue;
+                auto action = menu.addAction(entry.title);
+                QObject::connect(action, &QAction::triggered, view, [view, root, selected, entry] {
+                    QMessageBox prompt(QMessageBox::Question, entry.title,
+                        QObject::tr("Open %1 with the installed native package %2?\n%3")
+                            .arg(selected, entry.id, entry.library), QMessageBox::Yes | QMessageBox::No, view);
+                    prompt.setTextFormat(Qt::PlainText);
+                    prompt.setDefaultButton(QMessageBox::No);
+                    if (prompt.exec() != QMessageBox::Yes)
+                        return;
+                    QDialog dialog(view);
+                    dialog.setWindowTitle(entry.title);
+                    dialog.resize(1160, 720);
+                    auto layout = new QVBoxLayout(&dialog);
+                    layout->setContentsMargins(0, 0, 0, 0);
+                    auto display = new PackageDisplayWidget(&dialog);
+                    display->setDisplay(entry.display(root, selected));
+                    layout->addWidget(display);
+                    dialog.exec();
+                });
+            }
+            if (!menu.isEmpty())
+                menu.exec(view->viewport()->mapToGlobal(point));
+        });
+    };
+    attachView(explorer->treeView());
+    attachView(explorer->iconView());
+}
+}

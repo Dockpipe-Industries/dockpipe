@@ -274,6 +274,19 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 		if err != nil {
 			return fmt.Errorf("package manifest: %w", err)
 		}
+		if spec := pmParsed.Standalone; spec != nil {
+			if pmParsed.Name != pkgName {
+				return fmt.Errorf("standalone package name must match workflow %q", pkgName)
+			}
+			payload, err := os.OpenInRoot(staging, filepath.FromSlash(spec.Executable))
+			if err != nil {
+				return fmt.Errorf("standalone executable: %w", err)
+			}
+			defer payload.Close()
+			if err := packagebuild.VerifyStandalone(payload, spec.SHA256); err != nil {
+				return err
+			}
+		}
 		if err := writeCompiledWorkflowRuntimeArtifacts(workdir, staging, pkgName, wf, pmParsed); err != nil {
 			return fmt.Errorf("write runtime artifacts: %w", err)
 		}

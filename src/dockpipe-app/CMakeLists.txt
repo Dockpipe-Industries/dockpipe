@@ -274,11 +274,9 @@ if(BUILD_TESTING AND UNIX)
     add_test(NAME global-root-default COMMAND global-root-test)
     add_test(NAME global-root-inherited COMMAND global-root-test --inherited)
     add_executable(package-manager-test
-        tests/PackageManagerTest.cpp src/packages/presentation/PackageManagerDialog.cpp src/packages/infrastructure/PackageCommand.cpp
-        src/catalog/infrastructure/DockpipeChoices.cpp src/catalog/infrastructure/OperatorDockpipeBinary.cpp src/catalog/infrastructure/WorkflowCatalog.cpp src/catalog/domain/WorkflowCatalogData.cpp src/shell/infrastructure/LauncherSettings.cpp src/execution/infrastructure/ContextStore.cpp src/execution/domain/Context.cpp
-        src/execution/infrastructure/ContextStore.cpp src/execution/domain/Context.cpp)
+        tests/PackageManagerTest.cpp src/packages/presentation/PackageManagerDialog.cpp)
     target_include_directories(package-manager-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(package-manager-test PRIVATE Qt6::Widgets)
+    target_link_libraries(package-manager-test PRIVATE dockpipe-launcher-ui Qt6::Widgets)
     add_test(NAME package-manager COMMAND package-manager-test)
     set_tests_properties(package-manager PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

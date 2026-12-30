@@ -1,3 +1,4 @@
+#include "PackageWidgets.h"
 #include "DashboardWidgetFactory.h"
 #include "DashboardStore.h"
 #include "DashboardWidgetSurface.h"
@@ -86,7 +87,7 @@ DashboardWidgetFactory::DashboardWidgetFactory(SessionManager &sessions, Context
 
 QVector<DashboardWidgetDescriptor> DashboardWidgetFactory::catalog()
 {
-    return {
+    QVector<DashboardWidgetDescriptor> entries{
         {"system", tr("System monitor"), tr("Live CPU, memory, disk and network measurements for this computer.")},
         {"workflows", tr("Workflow launcher"), tr("Find and launch workflows using the normal DockPipe configuration flow.")},
         {"executions", tr("Recent workflow runs"), tr("The latest 12 managed operations and their current state.")},
@@ -100,6 +101,9 @@ QVector<DashboardWidgetDescriptor> DashboardWidgetFactory::catalog()
         {"terminal", tr("Terminal"), tr("A shell that starts when its panel is first shown. Closing the panel stops its shell.")},
         {"send-input", tr("Send input"), tr("Send text to an explicitly selected terminal session.")}
     };
+    for (const auto &widget : packagewidgets::catalog("widgets"))
+        entries.append({widget.id, widget.title, widget.description});
+    return entries;
 }
 
 QWidget *DashboardWidgetFactory::wrap(const QString &kind, const QString &pageKey, QWidget *content, QWidget *parent)
@@ -278,6 +282,20 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
         connect(factory, &DashboardWidgetFactory::widgetMachineContextChanged, this, &DashboardWidgetFactory::widgetMachineContextChanged);
         connect(factory, &DashboardWidgetFactory::machineCatalogRefreshRequested, this, &DashboardWidgetFactory::machineCatalogRefreshRequested);
         return widget;
+    }
+    if (kind.contains('.')) {
+        for (const auto &widget : packagewidgets::catalog("widgets")) {
+            if (widget.id != kind)
+                continue;
+            auto display = new PackageDisplayWidget(parent);
+            display->setObjectName("dashboardWidget_" + kind);
+            display->setProperty("dashboardKind", kind);
+            display->setDisplay(widget.display(m_workdir));
+            connect(this, &DashboardWidgetFactory::workdirChanged, display, [display, widget](const QString &root) {
+                display->setDisplay(widget.display(root));
+            });
+            return display;
+        }
     }
     QWidget *content = nullptr;
     QString page = kind;

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dockpipe package.yml standalone field",
+  "type": "object",
+  "required": ["schema", "executable", "sha256"],
+  "properties": {
+    "schema": {"const": 1},
+    "executable": {"type": "string", "pattern": "^assets/(?!\\.(?:/|$))(?!.*\\.\\.)(?!.*(?:^|/)\\.(/|$))[^/:\\\\]+(?:/[^/:\\\\]+)*$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+    "entries": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["permissions"],
+        "properties": {
+          "surface": {"enum": ["cli", "native", "web", "wasm", "qt-results-v1"]},
+          "args": {"type": "array", "items": {"type": "string"}},
+          "permissions": {
+            "type": "array",
+            "items": {"$ref": "#/$defs/name"},
+            "contains": {"const": "host-exec"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9][a-zA-Z0-9._-]*$"}
+  }
+}

@@ -67,6 +67,7 @@ private:
     QLabel *m_localStatus = nullptr;
     QPushButton *m_refresh = nullptr;
     QPushButton *m_install = nullptr;
+    QPushButton *m_openPackage = nullptr;
     QPushButton *m_uninstall = nullptr;
     QPushButton *m_cancel = nullptr;
     QPushButton *m_close = nullptr;

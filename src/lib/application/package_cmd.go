@@ -21,6 +21,8 @@ func cmdPackage(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "launch":
+		return cmdPackageLaunch(args[1:])
 	case "catalog":
 		return cmdPackageRemote(args[1:], false)
 	case "install":
@@ -269,6 +271,8 @@ Inspect installed packages and package metadata. Installed store content lives u
 bin/.dockpipe/internal/packages/ by default (see docs/packages/package-model.md).
 
 Usage:
+  dockpipe package launch --describe <name>
+  dockpipe package launch --config <file> --allow <comma-separated permissions> <name> <entry>
   dockpipe package list [--workdir <path>] [--format text|json]
   dockpipe package catalog --remote <HTTPS manifest URL> [--include-hidden]
   dockpipe package install --remote <HTTPS manifest URL> --kind <kind> --name <name> [--codec <codec>] [--sha256 <digest>]

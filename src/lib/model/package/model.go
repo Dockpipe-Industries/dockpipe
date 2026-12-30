@@ -8,17 +8,18 @@ import modeldependency "dockpipe/src/lib/model/dependency"
 // Rich fields support store discovery, authoring, and dependency hints (workflows vs resolver packs).
 type PackageManifest struct {
 	// Hidden omits this installable package from discovery, without blocking installation.
-	Hidden      bool     `yaml:"hidden,omitempty"`
-	Schema      int      `yaml:"schema"`
-	Name        string   `yaml:"name"`
-	Version     string   `yaml:"version"`
-	Title       string   `yaml:"title"`
-	CatalogType string   `yaml:"catalog_type,omitempty"`
-	Categories  []string `yaml:"categories,omitempty"`
-	Description string   `yaml:"description"`
-	Author      string   `yaml:"author"`
-	Website     string   `yaml:"website"`
-	License     string   `yaml:"license"`
+	Hidden      bool            `yaml:"hidden,omitempty"`
+	Schema      int             `yaml:"schema"`
+	Name        string          `yaml:"name"`
+	Version     string          `yaml:"version"`
+	Title       string          `yaml:"title"`
+	CatalogType string          `yaml:"catalog_type,omitempty"`
+	Categories  []string        `yaml:"categories,omitempty"`
+	Description string          `yaml:"description"`
+	Author      string          `yaml:"author"`
+	Website     string          `yaml:"website"`
+	License     string          `yaml:"license"`
+	Standalone  *StandaloneSpec `yaml:"standalone,omitempty"`
 	// Icon: optional package-owned artwork path for package/tooling surfaces. Relative paths resolve next to package.yml.
 	Icon string `yaml:"icon,omitempty"`
 	// Artwork: optional named artwork variants (e.g. icon, vscode, cursor-dev) relative to package.yml.
