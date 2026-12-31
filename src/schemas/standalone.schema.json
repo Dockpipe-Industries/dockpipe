@@ -5,7 +5,7 @@
   "required": ["schema", "executable", "sha256"],
   "properties": {
     "schema": {"const": 1},
-    "executable": {"type": "string", "pattern": "^assets/(?!\\.(?:/|$))(?!.*\\.\\.)(?!.*(?:^|/)\\.(/|$))[^/:\\\\]+(?:/[^/:\\\\]+)*$"},
+    "executable": {"type": "string", "pattern": "^assets/(?!.*\\x00)(?!\\.(?:/|$))(?!.*\\.\\.)(?!.*(?:^|/)\\.(/|$))[^/:\\\\]+(?:/[^/:\\\\]+)*$"},
     "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
     "entries": {
       "type": "object",
@@ -14,7 +14,7 @@
         "type": "object",
         "required": ["permissions"],
         "properties": {
-          "surface": {"enum": ["cli", "native", "web", "wasm", "qt-results-v1"]},
+          "surface": {"enum": ["", "cli", "native", "web", "wasm", "qt-results-v1"]},
           "args": {"type": "array", "items": {"type": "string"}},
           "permissions": {
             "type": "array",

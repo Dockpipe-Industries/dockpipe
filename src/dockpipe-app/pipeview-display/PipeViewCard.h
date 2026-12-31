@@ -7,6 +7,8 @@
 #include <QStyleOptionFocusRect>
 #include <QStyle>
 #include <QTimer>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <functional>
 
 // The display SDK owns the widget lifetime. PipeView supplies the entire visual tree.
@@ -24,20 +26,49 @@ public:
             if (isVisible() && isEnabled())
                 refresh();
         });
+        connect(&pending, &QFutureWatcher<Snapshot>::finished, this, [this] {
+            present(pending.result());
+            refreshing = false;
+        });
         timer.start(5000);
         refresh();
     }
 
     void refresh()
     {
-        const auto project = locate();
+        if (refreshing)
+            return;
+        refreshing = true;
+        pending.setFuture(QtConcurrent::run([resolve = locate, command = action] {
+            try {
+                const auto project = resolve();
+                if (project.isEmpty())
+                    return Snapshot{};
+                const auto file = project.toStdString();
+                return Snapshot{file, native_app::invoke(file, command, "", false).second, false};
+            } catch (const std::exception&) {
+                return Snapshot{{}, {}, true};
+            }
+        }));
+    }
+
+private:
+    struct Snapshot {
+        std::string file;
+        std::string report;
+        bool failed = false;
+    };
+
+    void present(const Snapshot& snapshot)
+    {
         view.reset();
         QString description = tr("Choose a configured project.");
-        if (!project.isEmpty()) {
+        if (snapshot.failed)
+            description = tr("Unable to read the widget data.");
+        if (!snapshot.file.empty()) {
             try {
-                const auto file = project.toStdString();
-                auto screen = std::make_unique<Screen>(file);
-                screen->load(native_app::invoke(file, action, "", false).second);
+                auto screen = std::make_unique<Screen>(snapshot.file);
+                screen->load(snapshot.report);
                 description = QString::fromStdString(screen->summary());
                 view = std::move(screen);
             } catch (const std::exception&) {
@@ -73,5 +104,7 @@ private:
     Resolve locate;
     std::string action;
     QTimer timer;
+    QFutureWatcher<Snapshot> pending;
+    bool refreshing = false;
     std::unique_ptr<Screen> view;
 };

@@ -16,6 +16,7 @@ import (
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/domain/packagecontract"
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/engineversion"
 	"dockpipe/src/lib/infrastructure/packagebuild"
 	"gopkg.in/yaml.v3"
 )
@@ -88,12 +89,21 @@ func standaloneManifest(archive, name string) (*domain.PackageManifest, error) {
 		return nil, err
 	}
 	domain.NormalizePackageManifestYAMLAliases(&manifest)
+	if err := domain.CheckPackageEngineVersion(manifest.Name, manifest.MinDockpipeVersion, engineversion.Current()); err != nil {
+		return nil, err
+	}
 	if err := domain.ValidatePackageManifest(&manifest); err != nil {
 		return nil, err
 	}
 	spec := manifest.Standalone
 	if manifest.Name != name || spec == nil {
 		return nil, fmt.Errorf("archive does not declare standalone package %q", name)
+	}
+	for key, entry := range spec.Entries {
+		if entry.Surface == "" {
+			entry.Surface = "cli"
+			spec.Entries[key] = entry
+		}
 	}
 	return &manifest, nil
 }

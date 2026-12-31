@@ -59,6 +59,7 @@ DashboardWidgetFactory::DashboardWidgetFactory(SessionManager &sessions, Context
     : QObject(parent), m_sessions(sessions), m_store(store), m_terminals(terminals ? terminals : new TerminalHub(this)), m_snapshotCommand(this),
       m_containerCommand(this), m_machineCommand(this), m_gitCommand(this), m_timer(new QTimer(this))
 {
+    packagewidgets::catalogFor("widgets").refresh();
     // One reader per source serves all copies of that widget. Hidden dashboard
     // panels retain state but do not spawn background observation processes.
     m_timer->setObjectName("dashboardSnapshotPoll");
@@ -284,18 +285,27 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
         return widget;
     }
     if (kind.contains('.')) {
-        for (const auto &widget : packagewidgets::catalog("widgets")) {
-            if (widget.id != kind)
-                continue;
-            auto display = new PackageDisplayWidget(parent);
-            display->setObjectName("dashboardWidget_" + kind);
-            display->setProperty("dashboardKind", kind);
-            display->setDisplay(widget.display(m_workdir));
-            connect(this, &DashboardWidgetFactory::workdirChanged, display, [display, widget](const QString &root) {
-                display->setDisplay(widget.display(root));
-            });
-            return display;
+        auto *display = new PackageDisplayWidget(parent);
+        display->setObjectName("dashboardWidget_" + kind);
+        display->setProperty("dashboardKind", kind);
+        const auto bind = [factory = QPointer<DashboardWidgetFactory>(this), display, kind] {
+            if (!factory)
+                return;
+            for (const auto &widget : packagewidgets::catalog("widgets")) {
+                if (widget.id != kind)
+                    continue;
+                display->setDisplay(widget.display(factory->m_workdir));
+                return;
+            }
+        };
+        connect(this, &DashboardWidgetFactory::workdirChanged, display, bind);
+        auto &catalog = packagewidgets::catalogFor("widgets");
+        if (catalog.pending) {
+            connect(&catalog.scan, &QFutureWatcherBase::finished, display, bind, Qt::SingleShotConnection);
+        } else {
+            bind();
         }
+        return display;
     }
     QWidget *content = nullptr;
     QString page = kind;

@@ -5,6 +5,9 @@
 #include "LauncherDisplayPackage.h"
 #include "PackageDisplayWidget.h"
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QSet>
 #include <QDialog>
 #include <QDir>
@@ -44,7 +47,7 @@ struct Contribution {
 };
 
 // Trusted operator installation only. Never search project directories for native code.
-inline QList<Contribution> catalog(const QString &section)
+inline QList<Contribution> discover(const QString &section)
 {
     const auto path = qEnvironmentVariable("DOCKPIPE_WIDGET_DIRECTORY",
         QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../lib/dockpipe/widgets"));
@@ -79,6 +82,52 @@ inline QList<Contribution> catalog(const QString &section)
         }
     }
     return entries;
+}
+
+// A single in-flight scan per section serves every view. Only the GUI thread
+// reads the snapshot. Workers have no references to widgets or their owners.
+class Catalog final : public QObject {
+public:
+    explicit Catalog(QString section)
+        : QObject(QCoreApplication::instance()), section(std::move(section))
+    {
+        connect(&scan, &QFutureWatcher<QList<Contribution>>::finished, this, [this] {
+            entries = scan.result();
+            age.start();
+            pending = false;
+        });
+        refresh();
+    }
+
+    void refresh()
+    {
+        if (pending || (age.isValid() && age.elapsed() < 5000))
+            return;
+        pending = true;
+        scan.setFuture(QtConcurrent::run([name = section] { return discover(name); }));
+    }
+
+    QString section;
+    QList<Contribution> entries;
+    QFutureWatcher<QList<Contribution>> scan;
+    QElapsedTimer age;
+    bool pending = false;
+};
+
+inline Catalog &catalogFor(const QString &section)
+{
+    static QHash<QString, Catalog *> catalogs;
+    auto &entry = catalogs[section];
+    if (!entry)
+        entry = new Catalog(section);
+    return *entry;
+}
+
+inline QList<Contribution> catalog(const QString &section)
+{
+    auto &snapshot = catalogFor(section);
+    snapshot.refresh();
+    return snapshot.entries;
 }
 
 inline Contribution application(const QJsonObject &record)
@@ -121,6 +170,7 @@ struct Selection {
 template<typename Resolve>
 void attach(FileExplorerView *explorer, Resolve resolve)
 {
+    catalogFor("file_actions").refresh();
     auto attachView = [resolve](QAbstractItemView *view) {
         view->setContextMenuPolicy(Qt::CustomContextMenu);
         QObject::connect(view, &QWidget::customContextMenuRequested, view, [view, resolve](const QPoint &point) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -193,17 +194,6 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 				rebuild = true
 			}
 		}
-		if rebuild {
-			if n, err := infrastructure.InvalidateTarballExtractCacheExceptSource(workdir, "workflow", pkgName, srcAbs); err != nil {
-				return err
-			} else if n > 0 {
-				opIDs["cache_invalidated"] = strconv.Itoa(n)
-			}
-			if err := removeCompiledTarballs(matches); err != nil {
-				return err
-			}
-			_ = os.RemoveAll(legacyDir)
-		}
 		staging, err := mkdirCompileStagingDir(workdir, "dockpipe-compile-wf-*")
 		if err != nil {
 			return err
@@ -301,6 +291,21 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 		}
 		if err := writeWorkflowSourceBinding(outPath, srcAbs, authoredConfig, archiveDigest); err != nil {
 			return fmt.Errorf("write workflow source binding: %w", err)
+		}
+		// Keep the installed workflow usable until its replacement passes verification and is written.
+		if rebuild {
+			if n, err := infrastructure.InvalidateTarballExtractCacheExceptSource(workdir, "workflow", pkgName, srcAbs); err != nil {
+				return err
+			} else if n > 0 {
+				opIDs["cache_invalidated"] = strconv.Itoa(n)
+			}
+			obsolete := slices.DeleteFunc(matches, func(path string) bool {
+				return filepath.Clean(path) == filepath.Clean(outPath)
+			})
+			if err := removeCompiledTarballs(obsolete); err != nil {
+				return err
+			}
+			_ = os.RemoveAll(legacyDir)
 		}
 		opIDs["result"] = "compiled"
 		opIDs["output"] = filepath.ToSlash(outPath)

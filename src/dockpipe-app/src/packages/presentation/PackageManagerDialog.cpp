@@ -212,6 +212,8 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     m_openPackage = new QPushButton(tr("Open package"));
     m_openPackage->setObjectName(QStringLiteral("openPackage"));
     m_openPackage->setAutoDefault(false);
+    connect(&packagewidgets::catalogFor("applications").scan, &QFutureWatcherBase::finished,
+            this, &PackageManagerDialog::updateButtons);
     connect(m_openPackage, &QPushButton::clicked, this, [this] {
         if (m_inventoryReady && !commandsBusy() && !m_pendingResult && m_tabs->currentIndex() == 0)
             packagewidgets::openApplication(this, selection(), m_hintWorkdir);

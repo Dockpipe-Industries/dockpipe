@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"dockpipe/src/lib/infrastructure/engineversion"
 )
 
 func TestStandaloneLaunch(t *testing.T) {
@@ -57,6 +59,21 @@ standalone:
 				t.Fatal(err)
 			}
 		}
+	}
+	previous := engineversion.Current()
+	t.Cleanup(func() { engineversion.Configure(previous) })
+	engineversion.Configure("1.0.0")
+	writeArchive("min_dockpipe_version: 2.0.0\n" + manifest)
+	if _, err := standaloneManifest(archive, "sample"); err == nil {
+		t.Fatal("accepted a package requiring a newer engine")
+	}
+	writeArchive(strings.Replace(manifest, "surface: qt-results-v1", "", 1))
+	described, err := standaloneManifest(archive, "sample")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if described.Standalone.Entries["cli"].Surface != "cli" {
+		t.Fatal("missing default surface")
 	}
 	grants := []string{"host-exec", "read-report"}
 	for _, test := range []struct {

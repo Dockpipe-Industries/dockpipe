@@ -1,7 +1,7 @@
 #pragma once
 #include "NativeApplication.h"
 #include <QDialog>
-#include <QProcess>
+#include "ProcessShutdown.h"
 
 // The host presents a native surface and brokers one approved package launch at a time.
 class SurfaceHost final : public QDialog {
@@ -27,7 +27,7 @@ private:
     std::unique_ptr<dockpipe::native::Application> screen;
     QString program;
     Authorize authorize;
-    QProcess process;
+    QProcess *process = new QProcess(this);
     QByteArray output;
     bool overflow = false;
 };

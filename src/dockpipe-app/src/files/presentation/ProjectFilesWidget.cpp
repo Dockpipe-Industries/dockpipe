@@ -477,7 +477,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
         const auto context = WorkspaceFilesController::get(this)->reader->context();
         if (context.kind != WorkspaceFilesClient::Context::Kind::Local)
             return packagewidgets::Selection{};
-        return packagewidgets::Selection{m_root, index.isValid() ? explorerPath(index) : m_root};
+        return packagewidgets::Selection{m_root, index.isValid() ? explorerPath(index) : m_explorerDirectory};
     });
     connect(m_explorer, &FileExplorerView::clicked, this, [this, files](const QModelIndex &index) {
         if (!index.data(WorkspaceFileModel::DirectoryRole).toBool()) {

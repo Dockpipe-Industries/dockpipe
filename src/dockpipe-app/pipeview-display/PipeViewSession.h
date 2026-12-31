@@ -3,28 +3,28 @@
 #include "Scene.h"
 #include <QCloseEvent>
 #include <QDialog>
+#include <QScrollArea>
+#include <QVBoxLayout>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QProcess>
+#include "ProcessShutdown.h"
 #include <QWheelEvent>
 
 // One authorized process per surface. The package owns the protocol and all UI state.
-class PipeViewSession final : public QDialog {
+class SessionCanvas final : public QWidget {
 public:
-    PipeViewSession(const QString& program, const QString& directory, const QStringList& arguments,
+    SessionCanvas(const QString& program, const QString& directory, const QStringList& arguments,
                     const QString& filter, QWidget* parent)
-        : QDialog(parent), scene(filter.toStdString())
+        : QWidget(parent), scene(filter.toStdString())
     {
-        setObjectName("pipeview-session");
         setMinimumSize(560, 540);
-        resize(1180, 740);
         setFocusPolicy(Qt::StrongFocus);
         setMouseTracking(true);
-        process.setWorkingDirectory(directory);
-        connect(&process, &QProcess::started, this, [this] { dispatch(); });
-        connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
-            buffer += process.readAllStandardOutput();
+        process->setWorkingDirectory(directory);
+        connect(process, &QProcess::started, this, [this] { dispatch(); });
+        connect(process, &QProcess::readyReadStandardOutput, this, [this] {
+            buffer += process->readAllStandardOutput();
             if (buffer.size() > 40 * 1024 * 1024) {
                 disconnectSession("Session response exceeds the display limit.");
                 return;
@@ -40,36 +40,32 @@ public:
             buffer.clear();
             dispatch();
         });
-        connect(&process, &QProcess::readyReadStandardError, this, [this] { process.readAllStandardError(); });
-        connect(&process, &QProcess::errorOccurred, this, [this] {
-            disconnectSession(process.errorString().toStdString());
+        connect(process, &QProcess::readyReadStandardError, this, [this] { process->readAllStandardError(); });
+        connect(process, &QProcess::errorOccurred, this, [this] {
+            disconnectSession(process->errorString().toStdString());
         });
-        connect(&process, &QProcess::finished, this, [this] {
+        connect(process, &QProcess::finished, this, [this] {
             disconnectSession("Session ended.");
         });
-        process.start(program, arguments);
+        process->start(program, arguments);
     }
 
-    ~PipeViewSession() override
+    ~SessionCanvas() override
     {
-        process.disconnect(this);
-        process.closeWriteChannel();
-        if (process.state() != QProcess::NotRunning)
-            process.waitForFinished(1000);
+        pipeview::shutdownProcess(process, this);
     }
 
-protected:
-    void closeEvent(QCloseEvent* event) override
+    bool canClose()
     {
         if (scene.busy()) {
             scene.key(27);
             update();
-            event->ignore();
-            return;
+            return false;
         }
-        QDialog::closeEvent(event);
+        return true;
     }
 
+protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
@@ -145,8 +141,8 @@ protected:
 private:
     void disconnectSession(const std::string& reason)
     {
-        process.disconnect(this);
-        process.closeWriteChannel();
+        pipeview::shutdownProcess(process, this);
+        buffer.clear();
         scene.fail(reason);
         scene.stop();
         update();
@@ -154,15 +150,48 @@ private:
 
     void dispatch()
     {
-        if (process.state() == QProcess::Running) {
+        if (process && process->state() == QProcess::Running) {
             const auto request = scene.request();
-            if (!request.empty() && process.write(QByteArray::fromStdString(request) + '\n') < 0)
+            if (!request.empty() && process->write(QByteArray::fromStdString(request) + '\n') < 0)
                 disconnectSession("Unable to send session request.");
         }
         update();
     }
 
     SessionView scene;
-    QProcess process;
+    QProcess *process = new QProcess(this);
     QByteArray buffer;
+};
+
+// Keep the package's logical drawing area reachable on narrow embedded hosts.
+class PipeViewSession final : public QDialog {
+public:
+    PipeViewSession(const QString& program, const QString& directory, const QStringList& arguments,
+                    const QString& filter, QWidget* parent)
+        : QDialog(parent), canvas(new SessionCanvas(program, directory, arguments, filter, this))
+    {
+        setObjectName("pipeview-session");
+        auto *viewport = new QScrollArea(this);
+        viewport->setFrameShape(QFrame::NoFrame);
+        viewport->setWidgetResizable(true);
+        viewport->setWidget(canvas);
+        auto *layout = new QVBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(viewport);
+        setFocusProxy(canvas);
+        resize(1180, 740);
+    }
+
+protected:
+    void closeEvent(QCloseEvent* event) override
+    {
+        if (!canvas->canClose()) {
+            event->ignore();
+            return;
+        }
+        QDialog::closeEvent(event);
+    }
+
+private:
+    SessionCanvas *canvas;
 };

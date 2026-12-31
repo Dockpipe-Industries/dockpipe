@@ -11,16 +11,16 @@ SurfaceHost::SurfaceHost(const dockpipe::native::Provider& spec, QWidget* parent
     resize(spec.width, spec.height);
     setMouseTracking(true);
     setAttribute(Qt::WA_OpaquePaintEvent);
-    process.setWorkingDirectory(directory);
-    connect(&process, &QProcess::readyReadStandardOutput, this, &SurfaceHost::collect);
-    connect(&process, &QProcess::readyReadStandardError, this, [this] { process.readAllStandardError(); });
-    connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    process->setWorkingDirectory(directory);
+    connect(process, &QProcess::readyReadStandardOutput, this, &SurfaceHost::collect);
+    connect(process, &QProcess::readyReadStandardError, this, [this] { process->readAllStandardError(); });
+    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
-            screen->failed(process.errorString().toStdString());
+            screen->failed(process->errorString().toStdString());
             update();
         }
     });
-    connect(&process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+    connect(process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
         collect();
         try {
             if (overflow)
@@ -36,19 +36,16 @@ SurfaceHost::SurfaceHost(const dockpipe::native::Provider& spec, QWidget* parent
 }
 
 SurfaceHost::~SurfaceHost() {
-    process.disconnect(this);
-    process.closeWriteChannel();
-    if (process.state() != QProcess::NotRunning && !process.waitForFinished(2000))
-        process.kill();
+    pipeview::shutdownProcess(process, this);
 }
 
 void SurfaceHost::collect() {
-    const auto bytes = process.readAllStandardOutput();
+    const auto bytes = process->readAllStandardOutput();
     if (overflow)
         return;
     if (output.size() + bytes.size() > 40 * 1024 * 1024) {
         overflow = true;
-        process.closeWriteChannel();
+        process->closeWriteChannel();
         return;
     }
     output.append(bytes);
@@ -57,7 +54,7 @@ void SurfaceHost::collect() {
 void SurfaceHost::start(const QStringList& arguments) {
     output.clear();
     overflow = false;
-    process.start(program, arguments);
+    process->start(program, arguments);
 }
 
 void SurfaceHost::paintEvent(QPaintEvent*) {
@@ -95,8 +92,8 @@ void SurfaceHost::wheelEvent(QWheelEvent* event) {
     update();
 }
 
-bool SurfaceHost::focusNextPrevChild(bool) {
-    screen->key(9);
+bool SurfaceHost::focusNextPrevChild(bool forward) {
+    screen->key(forward ? 9 : -9);
     update();
     return true;
 }
@@ -137,7 +134,7 @@ void SurfaceHost::dispatch() {
     if (action == "copy") {
         QApplication::clipboard()->setText(QString::fromStdString(screen->clipboard()));
     } else if (!action.empty()) {
-        if (provider.supports(provider.package, provider.surface, action) && process.state() == QProcess::NotRunning) {
+        if (provider.supports(provider.package, provider.surface, action) && process->state() == QProcess::NotRunning) {
             const auto arguments = authorize(QString::fromStdString(action));
             if (!arguments.empty())
                 start(arguments);
