@@ -68,7 +68,7 @@ explicit, and avoid overlapping edits or automatic fanout.
 | Git runtime sessions or workspace lifecycle | `docs/agents/runtime/git-runtime-sessions.md`, `docs/agents/core/architecture.md`, `docs/agents/core/path-scopes.md` | `dockpipe-core-review`, `dockpipe-yaml-workflows` |
 | Package authoring | `docs/agents/packages/package-authoring.md`, `docs/agents/core/core-package-model.md` | `dockpipe-package-authoring` |
 | Package promotion | `docs/agents/packages/package-promotion.md`, `docs/agents/core/validation-commands.md` | `dockpipe-package-authoring`, `dockpipe-core-review` |
-| Agentic/DorkPipe workflows | [DorkPipe guidance](https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/index.yaml), `docs/agents/workflows/yaml-workflows.md` for generic fields | `dockpipe-agentic-yaml`, `dockpipe-yaml-workflows` |
+| Agentic/DorkPipe workflows | [DorkPipe guidance](https://github.com/Dockpipe-Industries/dorkpipe/blob/master/AGENTS.md), `docs/agents/workflows/yaml-workflows.md` for generic fields | `dockpipe-agentic-yaml`, `dockpipe-yaml-workflows` |
 | GUI or editor surface | `src/dockpipe-app/ARCHITECTURE.md`, `docs/agents/workflows/tooling-surfaces.md`, `docs/packages/editor-extensions.md` | `dockpipe-core-review` |
 | Dependent pull or merge requests | `docs/agents/docs/skills.md` | `dockpipe-pr-stacks` |
 | Docs or agent guidance | `docs/agents/docs/token-optimization.md`, `docs/agents/docs/skills.md` | `dockpipe-token-optimization` |
