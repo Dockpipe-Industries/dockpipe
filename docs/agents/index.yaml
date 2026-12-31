@@ -215,16 +215,13 @@ tasks:
     read:
     - AGENTS.md
     - docs/agents/workflows/yaml-workflows.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/ai-workflow-value-bar.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/model-escalation.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/docs-generation.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/planner-promotion-model.md
+    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/AGENTS.md
+    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/orchestration-contract.md
     - docs/agents/runtime/safety-guardrails.md
     - docs/agents/core/validation-commands.md
     optional:
     - docs/workflows/agentic-workflows.md
     - docs/research/agentic-workflow-research-2026.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/orchestration-contract.md
     skills:
     - dockpipe-agentic-yaml
     - dockpipe-yaml-workflows
@@ -256,15 +253,14 @@ tasks:
     read:
     - AGENTS.md
     - docs/agents/docs/docs-system.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/docs-generation.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/planner-promotion-model.md
+    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/example-brain/index.md
+    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/orchestration-contract.md
     - docs/agents/docs/token-optimization.md
     - docs/agents/runtime/safety-guardrails.md
     - docs/agents/core/validation-commands.md
     optional:
     - docs/workflows/agentic-workflows.md
     - docs/workflows/workflow-yaml.md
-    - https://github.com/Dockpipe-Industries/dorkpipe/tree/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/example-brain/index.md
     skills:
     - dockpipe-agentic-yaml
     - dockpipe-token-optimization
@@ -347,7 +343,7 @@ tasks:
     - docs/agents/docs/session-handoffs.md
     - docs/agents/docs/skills.md
     - docs/agents/task-index.yaml
-    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/workflows/planner-promotion-model.md
+    - https://github.com/Dockpipe-Industries/dorkpipe/blob/master/packages/dorkpipe/resolvers/dorkpipe/assets/docs/orchestration-contract.md
     skills:
     - dockpipe-objective-execution
     - dockpipe-task-handoff
