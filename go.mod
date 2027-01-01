@@ -6,7 +6,7 @@ toolchain go1.26.12
 
 require (
 	github.com/Dockpipe-Industries/pipelang v0.1.0
-	github.com/Microsoft/go-winio v0.6.2
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/coder/websocket v1.8.17
 	github.com/google/jsonschema-go v0.4.4
 	github.com/klauspost/compress v1.21.0
