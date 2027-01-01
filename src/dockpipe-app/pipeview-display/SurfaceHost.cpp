@@ -20,10 +20,14 @@ SurfaceHost::SurfaceHost(const dockpipe::native::Provider& spec, QWidget* parent
             update();
         }
     });
-    connect(process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+    connect(process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         collect();
         try {
-            if (overflow)
+            if (status != QProcess::NormalExit)
+                screen->failed("Package process crashed");
+            else if (code != 0)
+                screen->failed("Package exited with status " + std::to_string(code));
+            else if (overflow)
                 screen->failed("Package output exceeded 40 MiB");
             else
                 screen->receive(output.toStdString());

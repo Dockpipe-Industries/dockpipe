@@ -24,7 +24,7 @@ import (
 func cmdPackageLaunch(args []string) error {
 	flags := flag.NewFlagSet("package launch", flag.ContinueOnError)
 	selected := flags.String("expected-archive", "", "refuse a different resolved archive")
-	watch := flags.Bool("watch-stdin", false, "stop the launched process when its desktop host closes stdin")
+	watch := flags.Bool("watch-stdin", false, "forward desktop input and stop the launched process when stdin closes")
 	describe := flags.Bool("describe", false, "show the package entry points without launching")
 	config := flags.String("config", "", "operator-selected configuration file")
 	allow := flags.String("allow", "", "comma-separated grants for this invocation")
@@ -157,12 +157,28 @@ func launchStandalone(archive, name, entryName, config string, grants []string, 
 	command := exec.CommandContext(ctx, executable, append(entry.Args, absolute)...)
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	if watch {
-		go func() {
-			_, _ = io.Copy(io.Discard, os.Stdin)
-			cancel()
-		}()
-	} else {
-		command.Stdin = os.Stdin
+		return runWatchedApplication(command, os.Stdin, cancel)
 	}
+	command.Stdin = os.Stdin
 	return command.Run()
+}
+
+// runWatchedApplication relays interactive requests while the desktop owns the
+// session. EOF cancels the command even if the application is busy and no longer
+// reading input. Wait reaps the child before the caller removes its executable.
+// Only the one-shot CLI owns stdin. Never wait for a pending terminal read when
+// the application exits first.
+func runWatchedApplication(command *exec.Cmd, input io.Reader, cancel context.CancelFunc) error {
+	writer, err := command.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go func() {
+		defer cancel()
+		_, _ = io.Copy(writer, input)
+	}()
+	return command.Wait()
 }

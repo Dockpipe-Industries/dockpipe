@@ -47,7 +47,9 @@ public:
         connect(process, &QProcess::finished, this, [this] {
             disconnectSession("Session ended.");
         });
-        process->start(program, arguments);
+        auto launch = arguments;
+        launch.insert(2, "--watch-stdin");
+        process->start(program, launch);
     }
 
     ~SessionCanvas() override

@@ -1139,7 +1139,9 @@ entries without executing it. Installed archive inventory includes
 → Installed → Open package**. Select a trusted configuration and an entry,
 then review the package and permissions before each launch. The launcher
 uses `--expected-archive` to reject a different store winner and
-`--watch-stdin` to stop the child when the desktop closes its input pipe.
+`--watch-stdin` to forward session requests and cancel the launched application
+when the desktop closes its input pipe, even while a request is in progress.
+The CLI waits for the application to exit before removing the temporary executable.
 These options do not change normal command-line launches.
 
 The optional surface is one of `cli` (default), `native`, `web`, `wasm` or
