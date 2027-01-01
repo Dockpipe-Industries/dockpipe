@@ -136,10 +136,10 @@ void SurfaceHost::dispatch() {
     } else if (!action.empty()) {
         if (provider.supports(provider.package, provider.surface, action) && process->state() == QProcess::NotRunning) {
             const auto arguments = authorize(QString::fromStdString(action));
-            if (!arguments.empty())
-                start(arguments);
-            else
-                screen->failed("Launch cancelled or entry unavailable");
+            if (!arguments)
+                screen->failed("Entry unavailable");
+            else if (!arguments->isEmpty())
+                start(*arguments);
         } else {
             screen->failed("Action unavailable or another launch is running");
         }

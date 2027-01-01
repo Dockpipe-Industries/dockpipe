@@ -1,12 +1,14 @@
 #pragma once
 #include "NativeApplication.h"
 #include <QDialog>
+#include <optional>
 #include "ProcessShutdown.h"
 
 // The host presents a native surface and brokers one approved package launch at a time.
 class SurfaceHost final : public QDialog {
 public:
-    using Authorize = std::function<QStringList(const QString&)>;
+    // No value means unavailable. An empty list means the user declined.
+    using Authorize = std::function<std::optional<QStringList>(const QString&)>;
     SurfaceHost(const dockpipe::native::Provider& provider, QWidget* parent, QString path, QString executable, QString directory, Authorize authorize);
     ~SurfaceHost() override;
     void start(const QStringList& arguments);

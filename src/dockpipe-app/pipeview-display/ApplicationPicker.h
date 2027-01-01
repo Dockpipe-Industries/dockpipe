@@ -49,12 +49,12 @@ public:
             return;
         }
 
-        auto inspect = new QProcess(this);
+        inspect = new QProcess(this);
         inspect->setWorkingDirectory(root);
         connect(inspect, &QProcess::errorOccurred, this, [status](QProcess::ProcessError) {
             status->setText(tr("Unable to inspect this package."));
         });
-        connect(inspect, &QProcess::finished, this, [this, inspect, status, launch](int code, QProcess::ExitStatus state) {
+        connect(inspect, &QProcess::finished, this, [this, status, launch](int code, QProcess::ExitStatus state) {
             if (code || state != QProcess::NormalExit) {
                 status->setText(tr("Unable to verify the selected archive."));
                 return;
@@ -76,14 +76,21 @@ public:
             status->setText(entries->count() ? tr("Open %1").arg(package) : tr("No compatible native entry."));
             launch->setEnabled(entries->count() > 0);
         });
-        QTimer::singleShot(10000, inspect, [inspect] {
+        QTimer::singleShot(10000, inspect, [inspect = inspect] {
             if (inspect->state() != QProcess::NotRunning)
                 inspect->kill();
         });
         inspect->start(program, {"package", "launch", "--describe", "--expected-archive", archive, package});
     }
 
+    ~ApplicationPicker() override
+    {
+        pipeview::shutdownProcess(inspect, this);
+    }
+
 private:
+    QProcess *inspect = nullptr;
+
     const dockpipe::native::Provider *resolve(const QJsonObject &entry) const
     {
         const auto args = entry["args"].toArray();
@@ -129,7 +136,7 @@ private:
             dialog.exec();
             return;
         }
-        auto authorize = [this, file, provider](const QString &action) -> QStringList {
+        auto authorize = [this, file, provider](const QString &action) -> std::optional<QStringList> {
             for (int index = 0; index < entries->count(); ++index) {
                 const auto candidate = entries->itemData(index).toJsonObject();
                 if (resolve(candidate) != provider || candidate["args"].toArray() != QJsonArray{action})
@@ -139,7 +146,7 @@ private:
                     args.insert(2, "--watch-stdin");
                 return args;
             }
-            return {};
+            return std::nullopt;
         };
         SurfaceHost host(*provider, this, file, program, root, authorize);
         arguments.insert(2, "--watch-stdin");

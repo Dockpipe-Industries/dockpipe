@@ -977,7 +977,14 @@ if(BUILD_TESTING)
     target_link_libraries(dashboard-store-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-store COMMAND dashboard-store-test)
     set_tests_properties(dashboard-store PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30 SKIP_RETURN_CODE 77)
+    add_library(dashboard-catalog-fixture MODULE tests/DashboardCatalogFixture.cpp)
+    target_link_libraries(dashboard-catalog-fixture PRIVATE Qt6::Core)
+    set_target_properties(dashboard-catalog-fixture PROPERTIES
+        AUTOMOC ON LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/dashboard-fixture")
     add_executable(dashboard-widgets-test tests/DashboardWidgetFactoryTest.cpp)
+    add_dependencies(dashboard-widgets-test dashboard-catalog-fixture)
+    target_compile_definitions(dashboard-widgets-test PRIVATE
+        DASHBOARD_FIXTURE_DIRECTORY="$<TARGET_FILE_DIR:dashboard-catalog-fixture>")
     target_link_libraries(dashboard-widgets-test PRIVATE
         dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-widgets COMMAND dashboard-widgets-test)

@@ -48,6 +48,7 @@
 class DashboardWidgetFactoryTest final : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase();
     void catalogAndCompactWorkflowActions();
     void compactWorkflowLaunchRetainsIndependentMachine();
     void monitoringAndRunLinksHaveSeparateDestinations();
@@ -291,11 +292,22 @@ void DashboardWidgetFactoryTest::compactWorkflowLaunchRetainsIndependentMachine(
     QVERIFY(factory.widgetMachineContext(remote.get()).value("target").toObject() == target);
 }
 
+void DashboardWidgetFactoryTest::initTestCase()
+{
+    QVERIFY(qputenv("DOCKPIPE_WIDGET_DIRECTORY", QByteArray(DASHBOARD_FIXTURE_DIRECTORY)));
+}
+
 void DashboardWidgetFactoryTest::catalogAndCompactWorkflowActions()
 {
     SessionManager sessions;
     ContextStore store;
     DashboardWidgetFactory factory(sessions, store);
+    // Create the persisted card before the initial asynchronous scan delivers its result.
+    QScopedPointer<QWidget> card(factory.create("fixture.summary"));
+    auto *display = qobject_cast<PackageDisplayWidget *>(card.data());
+    QVERIFY(display);
+    QTRY_COMPARE(display->displayId(), QString("fixture.summary"));
+    QCOMPARE(display->property("dashboardKind").toString(), QString("fixture.summary"));
     QSet<QString> kinds;
     for (const auto &entry : factory.catalog()) {
         QVERIFY(!entry.id.isEmpty());
@@ -304,17 +316,8 @@ void DashboardWidgetFactoryTest::catalogAndCompactWorkflowActions()
         QVERIFY(!kinds.contains(entry.id));
         kinds.insert(entry.id);
     }
-    const auto installed = std::count_if(kinds.cbegin(), kinds.cend(), [](const QString &kind) {
-        return kind.contains('.');
-    });
-    QCOMPARE(kinds.size() - installed, 12);
-    for (const auto &kind : kinds) {
-        if (!kind.contains('.'))
-            continue;
-        QScopedPointer<QWidget> summary(factory.create(kind));
-        QVERIFY(summary);
-        QCOMPARE(summary->property("dashboardKind").toString(), kind);
-    }
+    QCOMPARE(kinds.size(), 13);
+    QVERIFY(kinds.contains("fixture.summary"));
     QVERIFY(kinds.contains("remote-desktop"));
     QVERIFY(!factory.create("unknown"));
     QVector<WorkflowMeta> workflows;

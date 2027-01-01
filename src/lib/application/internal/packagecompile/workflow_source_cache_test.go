@@ -194,3 +194,27 @@ func TestWorkflowSourceBindingBoundsArchiveHash(t *testing.T) {
 		t.Fatalf("oversized archive bypassed its hash bound: matches=%v error=%v", matches, err)
 	}
 }
+
+func TestObsoleteWorkflowArchivesPreservesPublishedFileAliases(t *testing.T) {
+	directory := t.TempDir()
+	published := filepath.Join(directory, "release-RC.tar.gz")
+	alias := filepath.Join(directory, "release-rc.tar.gz")
+	older := filepath.Join(directory, "older.tar.gz")
+	for _, name := range []string{published, older} {
+		if err := os.WriteFile(name, []byte("archive"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(alias); os.IsNotExist(err) {
+		if err := os.Link(published, alias); err != nil {
+			t.Skipf("filesystem does not support hard links: %v", err)
+		}
+	}
+	obsolete, err := obsoleteWorkflowArchives([]string{alias, published, older}, published)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(obsolete) != 1 || obsolete[0] != older {
+		t.Fatalf("unexpected obsolete archives: %v", obsolete)
+	}
+}

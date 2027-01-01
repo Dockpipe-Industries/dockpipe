@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -299,9 +298,10 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 			} else if n > 0 {
 				opIDs["cache_invalidated"] = strconv.Itoa(n)
 			}
-			obsolete := slices.DeleteFunc(matches, func(path string) bool {
-				return filepath.Clean(path) == filepath.Clean(outPath)
-			})
+			obsolete, err := obsoleteWorkflowArchives(matches, outPath)
+			if err != nil {
+				return err
+			}
 			if err := removeCompiledTarballs(obsolete); err != nil {
 				return err
 			}
@@ -319,6 +319,30 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 		return "", fmt.Errorf("workflow compilation produced no selected archive")
 	}
 	return infrastructure.FormatTarWorkflowURI(archive, "workflows/"+pkgName+"/config.yml"), nil
+}
+
+// obsoleteWorkflowArchives excludes every path resolving to the new archive,
+// including case variants on case-insensitive filesystems. Fail before cleanup
+// if the archive identities cannot be established.
+func obsoleteWorkflowArchives(matches []string, published string) ([]string, error) {
+	current, err := os.Stat(published)
+	if err != nil {
+		return nil, err
+	}
+	var obsolete []string
+	for _, path := range matches {
+		candidate, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !os.SameFile(current, candidate) {
+			obsolete = append(obsolete, path)
+		}
+	}
+	return obsolete, nil
 }
 
 func runWorkflowCompileHooks(workdir, srcAbs, staging string, hooks []string) error {

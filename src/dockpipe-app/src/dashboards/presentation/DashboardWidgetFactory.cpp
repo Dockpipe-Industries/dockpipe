@@ -294,17 +294,16 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
             for (const auto &widget : packagewidgets::catalog("widgets")) {
                 if (widget.id != kind)
                     continue;
-                display->setDisplay(widget.display(factory->m_workdir));
+                if (!display->isBoundTo(kind, factory->m_workdir, widget.library))
+                    display->setDisplay(widget.display(factory->m_workdir));
                 return;
             }
         };
         connect(this, &DashboardWidgetFactory::workdirChanged, display, bind);
         auto &catalog = packagewidgets::catalogFor("widgets");
-        if (catalog.pending) {
-            connect(&catalog.scan, &QFutureWatcherBase::finished, display, bind, Qt::SingleShotConnection);
-        } else {
-            bind();
-        }
+        // Reading the snapshot can start a scan, including after a workdir change.
+        connect(&catalog.scan, &QFutureWatcherBase::finished, display, bind);
+        bind();
         return display;
     }
     QWidget *content = nullptr;
