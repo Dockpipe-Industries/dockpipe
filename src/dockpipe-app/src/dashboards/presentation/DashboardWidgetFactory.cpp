@@ -298,6 +298,8 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
                     display->setDisplay(widget.display(factory->m_workdir));
                 return;
             }
+
+            display->clearDisplay();
         };
         connect(this, &DashboardWidgetFactory::workdirChanged, display, bind);
         auto &catalog = packagewidgets::catalogFor("widgets");

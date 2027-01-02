@@ -31,6 +31,7 @@ SurfaceHost::SurfaceHost(const dockpipe::native::Provider& spec,
     connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
             screen->failed(process->errorString().toStdString());
+            setAccessibleDescription(QString::fromStdString(screen->description()));
             update();
         }
     });

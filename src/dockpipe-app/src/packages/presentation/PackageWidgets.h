@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFutureWatcher>
+#include <QFileInfo>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QSet>
 #include <QDialog>
@@ -14,6 +15,8 @@
 #include <QJsonArray>
 #include <QListView>
 #include <QMenu>
+#include <QPersistentModelIndex>
+#include <QPointer>
 #include <QMessageBox>
 #include <QPluginLoader>
 #include <QRegularExpression>
@@ -186,6 +189,71 @@ struct Selection {
     QString path;
 };
 
+struct FileActionTarget {
+    QString root;
+    QString path;
+    QString name;
+    bool directory = false;
+};
+
+inline FileActionTarget resolveFileAction(const Selection &selection)
+{
+    const auto root = QFileInfo(selection.root).canonicalFilePath();
+    const auto path = QFileInfo(selection.path).canonicalFilePath();
+    if (root.isEmpty() || path.isEmpty())
+        return {};
+
+    const auto relative = QDir(root).relativeFilePath(path);
+    if (relative == ".." || relative.startsWith("../") || QDir::isAbsolutePath(relative))
+        return {};
+
+    const QFileInfo file(path);
+    return {root, path, file.fileName(), file.isDir()};
+}
+
+template<typename Current>
+void showFileActions(QAbstractItemView *view, const FileActionTarget &target, const QPoint &position, Current current)
+{
+    QMenu menu(view);
+    const auto root = target.root;
+    const auto selected = target.path;
+
+    for (const auto &entry : catalog("file_actions")) {
+        if (target.directory ? !entry.directories : !QDir::match(entry.patterns, target.name))
+            continue;
+
+        auto action = menu.addAction(entry.title);
+        QObject::connect(action, &QAction::triggered, view, [view, root, selected, entry, current] {
+            if (!current())
+                return;
+
+            QMessageBox prompt(QMessageBox::Question, entry.title,
+                QObject::tr("Open %1 with the installed native package %2?\n%3")
+                    .arg(selected, entry.id, entry.library), QMessageBox::Yes | QMessageBox::No, view);
+
+            prompt.setTextFormat(Qt::PlainText);
+            prompt.setDefaultButton(QMessageBox::No);
+            if (prompt.exec() != QMessageBox::Yes || !current())
+                return;
+
+            QDialog dialog(view);
+            dialog.setWindowTitle(entry.title);
+            dialog.resize(1160, 720);
+
+            auto layout = new QVBoxLayout(&dialog);
+            layout->setContentsMargins(0, 0, 0, 0);
+
+            auto display = new PackageDisplayWidget(&dialog);
+            display->setDisplay(entry.display(root, selected));
+            layout->addWidget(display);
+            dialog.exec();
+        });
+    }
+
+    if (!menu.isEmpty())
+        menu.exec(position);
+}
+
 template<typename Resolve>
 void attach(FileExplorerView *explorer, Resolve resolve)
 {
@@ -194,51 +262,39 @@ void attach(FileExplorerView *explorer, Resolve resolve)
     auto attachView = [resolve](QAbstractItemView *view) {
         view->setContextMenuPolicy(Qt::CustomContextMenu);
         QObject::connect(view, &QWidget::customContextMenuRequested, view, [view, resolve](const QPoint &point) {
-            const auto selection = resolve(view->indexAt(point));
+            const auto request = QUuid::createUuid();
+            view->setProperty("packageMenuRequest", request);
+            const QPersistentModelIndex index(view->indexAt(point));
+            const auto selection = resolve(index);
             if (selection.root.isEmpty() || selection.path.isEmpty())
                 return;
 
-            const auto root = QFileInfo(selection.root).canonicalFilePath();
-            const auto selected = QFileInfo(selection.path).canonicalFilePath();
-            const auto relative = QDir(root).relativeFilePath(selected);
-            if (root.isEmpty() || selected.isEmpty() || relative == ".." ||
-                relative.startsWith("../") || QDir::isAbsolutePath(relative))
-                return;
+            const auto position = view->viewport()->mapToGlobal(point);
+            const auto current = [guard = QPointer<QAbstractItemView>(view), request, point, index, selection, resolve] {
+                if (!guard || !guard->isVisible() || guard->property("packageMenuRequest").toUuid() != request)
+                    return false;
 
-            QMenu menu(view);
-            const QFileInfo file(selected);
+                const auto active = guard->indexAt(point);
+                if (index != active)
+                    return false;
 
-            for (const auto &entry : catalog("file_actions")) {
-                if (file.isDir() ? !entry.directories : !QDir::match(entry.patterns, file.fileName()))
-                    continue;
+                const auto context = resolve(active);
+                return context.root == selection.root && context.path == selection.path;
+            };
 
-                auto action = menu.addAction(entry.title);
-                QObject::connect(action, &QAction::triggered, view, [view, root, selected, entry] {
-                    QMessageBox prompt(QMessageBox::Question, entry.title,
-                        QObject::tr("Open %1 with the installed native package %2?\n%3")
-                            .arg(selected, entry.id, entry.library), QMessageBox::Yes | QMessageBox::No, view);
+            auto *watcher = new QFutureWatcher<FileActionTarget>(view);
+            QObject::connect(watcher, &QFutureWatcherBase::finished, view, [view, watcher, current, position] {
+                watcher->deleteLater();
+                if (!current())
+                    return;
 
-                    prompt.setTextFormat(Qt::PlainText);
-                    prompt.setDefaultButton(QMessageBox::No);
-                    if (prompt.exec() != QMessageBox::Yes)
-                        return;
-
-                    QDialog dialog(view);
-                    dialog.setWindowTitle(entry.title);
-                    dialog.resize(1160, 720);
-
-                    auto layout = new QVBoxLayout(&dialog);
-                    layout->setContentsMargins(0, 0, 0, 0);
-
-                    auto display = new PackageDisplayWidget(&dialog);
-                    display->setDisplay(entry.display(root, selected));
-                    layout->addWidget(display);
-                    dialog.exec();
-                });
-            }
-
-            if (!menu.isEmpty())
-                menu.exec(view->viewport()->mapToGlobal(point));
+                const auto target = watcher->result();
+                if (!target.path.isEmpty())
+                    showFileActions(view, target, position, current);
+            });
+            watcher->setFuture(QtConcurrent::run([selection] {
+                return resolveFileAction(selection);
+            }));
         });
     };
     attachView(explorer->treeView());

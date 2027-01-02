@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/domain/packagecontract"
@@ -206,6 +207,9 @@ func launchStandalone(archive string,
 	return command.Run()
 }
 
+// Leave time to reap the application before the desktop kills the launcher after two seconds.
+const applicationWriteTimeout = time.Second
+
 // runWatchedApplication relays interactive requests while the desktop owns the
 // session. EOF cancels the command even if the application is busy and no longer
 // reading input. Wait reaps the child before the caller removes its executable.
@@ -223,8 +227,28 @@ func runWatchedApplication(command *exec.Cmd, input io.Reader, cancel context.Ca
 
 	go func() {
 		defer cancel()
-		_, _ = io.Copy(writer, input)
+		relayApplicationInput(writer, input, cancel, applicationWriteTimeout)
 	}()
 
 	return command.Wait()
+}
+
+// Bound each write, not the lifetime of the session. A blocked write would
+// otherwise prevent the relay from noticing that the desktop has closed stdin.
+func relayApplicationInput(writer io.Writer, input io.Reader, cancel context.CancelFunc, writeTimeout time.Duration) {
+	buffer := make([]byte, 32*1024)
+	for {
+		count, readErr := input.Read(buffer)
+		if count > 0 {
+			deadline := time.AfterFunc(writeTimeout, cancel)
+			written, writeErr := writer.Write(buffer[:count])
+			if !deadline.Stop() || writeErr != nil || written != count {
+				return
+			}
+		}
+
+		if readErr != nil {
+			return
+		}
+	}
 }

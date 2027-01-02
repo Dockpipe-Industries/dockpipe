@@ -105,6 +105,18 @@ struct PipeViewWorkspace {
         }
     }
 
+    bool confirmLaunch(QWidget *parent) const
+    {
+        QMessageBox prompt(QMessageBox::Question, QObject::tr("Open %1").arg(contract()["title"].toString()),
+            QObject::tr("Launch the installed %1 package for %2?\nPermissions requested: %3")
+                .arg(contract()["package"].toString(), file, contract()["allow"].toString()),
+            QMessageBox::Yes | QMessageBox::No, parent);
+
+        prompt.setDefaultButton(QMessageBox::No);
+        prompt.setTextFormat(Qt::PlainText);
+        return prompt.exec() == QMessageBox::Yes;
+    }
+
     void open(const QString &program, QWidget *parent) const
     {
         const auto title = contract()["title"].toString();
@@ -113,14 +125,7 @@ struct PipeViewWorkspace {
             return;
         }
 
-        QMessageBox prompt(QMessageBox::Question, QObject::tr("Open %1").arg(title),
-            QObject::tr("Launch the installed %1 package for %2?\nPermissions requested: %3")
-                .arg(contract()["package"].toString(), file, contract()["allow"].toString()),
-            QMessageBox::Yes | QMessageBox::No, parent);
-
-        prompt.setDefaultButton(QMessageBox::No);
-        prompt.setTextFormat(Qt::PlainText);
-        if (prompt.exec() != QMessageBox::Yes)
+        if (!confirmLaunch(parent))
             return;
 
         PipeViewSession dialog(program, QFileInfo(file).absolutePath(), arguments(), filter, parent);

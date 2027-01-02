@@ -2,6 +2,7 @@ package application
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -60,5 +61,29 @@ func TestWatchedApplication(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("child outlived the desktop shutdown deadline")
+	}
+}
+
+func TestWatchedApplicationBlockedWrite(t *testing.T) {
+	if os.Getenv("DOCKPIPE_TEST_STALLED_CHILD") == "1" {
+		time.Sleep(time.Minute)
+		os.Exit(3)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWatchedApplicationBlockedWrite$")
+	command.Env = append(os.Environ(), "DOCKPIPE_TEST_STALLED_CHILD=1")
+
+	// The host has already closed its input. The child never drains the first
+	// pipe buffer, so a synchronous copy would never reach EOF.
+	input := bytes.NewReader(make([]byte, 4*1024*1024))
+	started := time.Now()
+	err := runWatchedApplication(command, input, cancel)
+	if err == nil || ctx.Err() != context.Canceled || command.ProcessState == nil {
+		t.Fatalf("expected cancellation and child cleanup: %v, %v", err, ctx.Err())
+	}
+	if time.Since(started) >= 2*time.Second {
+		t.Fatal("blocked child outlived the desktop shutdown deadline")
 	}
 }

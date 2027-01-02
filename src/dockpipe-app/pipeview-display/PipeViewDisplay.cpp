@@ -34,6 +34,15 @@ public:
                     return;
                 }
 
+                QPointer<QLabel> guard(status);
+                const bool approved = workspace.confirmLaunch(this);
+                if (!guard)
+                    return;
+                if (!approved) {
+                    status->setText(tr("Launch cancelled."));
+                    return;
+                }
+
                 auto *dialog = new PipeViewSession(program, QFileInfo(workspace.file).absolutePath(),
                                                    workspace.arguments(), workspace.filter, this);
 
