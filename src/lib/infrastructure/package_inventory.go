@@ -106,8 +106,9 @@ func ListInstalledPackages(workdir string) (PackageInventory, error) {
 				Name: manifest.Name, Title: manifest.Title, Version: manifest.Version,
 				CatalogType: manifest.CatalogType, Categories: manifest.Categories,
 				Kind: manifest.Kind, Description: manifest.Description, Path: absolute, Source: location.label,
-				SizeBytes: archiveSize,
-				Removable: location.label == "User" && archive && removalErr == nil && (manifest.Kind == "workflow" || manifest.Kind == "resolver"),
+				SizeBytes:  archiveSize,
+				Standalone: archive && manifest.Standalone != nil,
+				Removable:  location.label == "User" && archive && removalErr == nil && (manifest.Kind == "workflow" || manifest.Kind == "resolver"),
 			})
 			return nil
 		})

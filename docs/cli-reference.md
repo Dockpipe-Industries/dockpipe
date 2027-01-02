@@ -240,6 +240,8 @@ advanced authoring and storage.
 
 | Command | Purpose |
 |---------|---------|
+| `dockpipe package launch --describe NAME` | Inspect installed entries, surfaces and permissions without launching a program. |
+| `dockpipe package launch --config FILE --allow GRANTS NAME ENTRY` | Launch a declared [standalone executable](packages/package-model.md#standalone-executables) from a workflow archive with explicit grants. |
 | `dockpipe package list [--workdir <path>]` | Print project-store package metadata in text form; use `--format json` for inventory across project, configured, user and system stores, with warnings. |
 | `dockpipe package list --format json [--workdir <path>]` | Inventory project, configured, user, and system packages, plus warnings and the user install root. |
 | `dockpipe package catalog --remote <HTTPS manifest URL>` | Return the current execution platform's remote packages and resolved store manifest as JSON. Inside Flatpak this includes its runtime ID/branch; native processes retain OS/architecture selection. Accepts a latest pointer, release catalog, or explicit platform store. |

@@ -12,6 +12,7 @@ type InstalledPackage struct {
 	Description string   `json:"description,omitempty"`
 	Path        string   `json:"path"`
 	Source      string   `json:"source"`
+	Standalone  bool     `json:"standalone,omitempty"`
 	Removable   bool     `json:"removable"`
 	SizeBytes   int64    `json:"size_bytes,omitempty"`
 }

@@ -9709,6 +9709,10 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <source>Uninstall package</source>
         <translation>Disinstalla pacchetto</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Apri pacchetto</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11362,6 +11366,12 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>Aprire %1 con il pacchetto nativo installato %2?
+%3</translation>
     </message>
 </context>
 <context>

@@ -1,3 +1,4 @@
+#include "PackageWidgets.h"
 #include "DashboardWidgetFactory.h"
 #include "DashboardStore.h"
 #include "DashboardWidgetSurface.h"
@@ -58,6 +59,7 @@ DashboardWidgetFactory::DashboardWidgetFactory(SessionManager &sessions, Context
     : QObject(parent), m_sessions(sessions), m_store(store), m_terminals(terminals ? terminals : new TerminalHub(this)), m_snapshotCommand(this),
       m_containerCommand(this), m_machineCommand(this), m_gitCommand(this), m_timer(new QTimer(this))
 {
+    packagewidgets::catalogFor("widgets").refresh();
     // One reader per source serves all copies of that widget. Hidden dashboard
     // panels retain state but do not spawn background observation processes.
     m_timer->setObjectName("dashboardSnapshotPoll");
@@ -86,7 +88,7 @@ DashboardWidgetFactory::DashboardWidgetFactory(SessionManager &sessions, Context
 
 QVector<DashboardWidgetDescriptor> DashboardWidgetFactory::catalog()
 {
-    return {
+    QVector<DashboardWidgetDescriptor> entries{
         {"system", tr("System monitor"), tr("Live CPU, memory, disk and network measurements for this computer.")},
         {"workflows", tr("Workflow launcher"), tr("Find and launch workflows using the normal DockPipe configuration flow.")},
         {"executions", tr("Recent workflow runs"), tr("The latest 12 managed operations and their current state.")},
@@ -100,6 +102,9 @@ QVector<DashboardWidgetDescriptor> DashboardWidgetFactory::catalog()
         {"terminal", tr("Terminal"), tr("A shell that starts when its panel is first shown. Closing the panel stops its shell.")},
         {"send-input", tr("Send input"), tr("Send text to an explicitly selected terminal session.")}
     };
+    for (const auto &widget : packagewidgets::catalog("widgets"))
+        entries.append({widget.id, widget.title, widget.description});
+    return entries;
 }
 
 QWidget *DashboardWidgetFactory::wrap(const QString &kind, const QString &pageKey, QWidget *content, QWidget *parent)
@@ -278,6 +283,30 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
         connect(factory, &DashboardWidgetFactory::widgetMachineContextChanged, this, &DashboardWidgetFactory::widgetMachineContextChanged);
         connect(factory, &DashboardWidgetFactory::machineCatalogRefreshRequested, this, &DashboardWidgetFactory::machineCatalogRefreshRequested);
         return widget;
+    }
+    if (kind.contains('.')) {
+        auto *display = new PackageDisplayWidget(parent);
+        display->setObjectName("dashboardWidget_" + kind);
+        display->setProperty("dashboardKind", kind);
+        const auto bind = [factory = QPointer<DashboardWidgetFactory>(this), display, kind] {
+            if (!factory)
+                return;
+            for (const auto &widget : packagewidgets::catalog("widgets")) {
+                if (widget.id != kind)
+                    continue;
+                if (!display->isBoundTo(kind, factory->m_workdir, widget.library))
+                    display->setDisplay(widget.display(factory->m_workdir));
+                return;
+            }
+
+            display->clearDisplay();
+        };
+        connect(this, &DashboardWidgetFactory::workdirChanged, display, bind);
+        auto &catalog = packagewidgets::catalogFor("widgets");
+        // Reading the snapshot can start a scan, including after a workdir change.
+        connect(&catalog.scan, &QFutureWatcherBase::finished, display, bind);
+        bind();
+        return display;
     }
     QWidget *content = nullptr;
     QString page = kind;

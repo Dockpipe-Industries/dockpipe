@@ -1,0 +1,11 @@
+{
+    "widget_contract": 1,
+    "display_abi": 1,
+    "widgets": [
+        {
+            "id": "fixture.summary",
+            "title": "Fixture summary",
+            "description": "Exercise installed package discovery"
+        }
+    ]
+}

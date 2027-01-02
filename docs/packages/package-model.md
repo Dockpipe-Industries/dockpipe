@@ -1096,3 +1096,72 @@ output capacity. Closing the result panel cancels the workflow through the norma
 session lifecycle. This first version is an explicit saved-file action/report
 hook; it does not claim formatter edits, diagnostics overlays, language servers,
 custom editor widgets or automatic on-change execution.
+
+## Standalone executables
+
+A workflow package may carry one independently runnable program in its existing
+archive. The optional [standalone field](../../src/schemas/standalone.schema.json)
+has its own version. Packages that omit it keep the existing behavior.
+Compile, inventory, pinned catalog install, replacement and uninstall use the
+existing workflow slice. No executable runs on install. Build one archive per
+target platform with its runtime dependencies documented.
+
+Set `standalone.schema` to 1, `executable` to a file under `assets/` and
+`sha256` to the hex digest of those executable bytes. An optional `entries`
+map exposes fixed argument vectors and required permissions. Names start with
+an ASCII letter or digit and may also contain dots, underscores and hyphens.
+Double dots are forbidden.
+
+```sh
+dockpipe package launch --config ./project.json --allow host-exec,read-report example cli
+```
+
+Launch resolves the workflow archive through the existing store search order,
+checks the package name, entry, explicit grants and digest, and stages only
+that program in a private temporary directory. It appends the absolute path
+of an existing regular config file to the entry's arguments. The child
+inherits the working directory, environment and standard streams. There is
+no shell interpolation. The temporary copy is removed on normal return.
+Entry names such as `cli` and `ui` are conventions. A UI may print a local
+browser URL. No desktop registration or background service is implied.
+
+Every entry requires `host-exec`. Authors add permissions describing further
+effects. The launcher gates invocation on all declared grants for this call.
+A native process retains the invoking user's operating system privileges.
+Use only reviewed packages and configurations. Pin the archive from a trusted
+source since an internal digest alone cannot authenticate the publisher.
+
+### Desktop integration
+
+Use `dockpipe package launch --describe NAME` to read the resolved package's
+entries without executing it. Installed archive inventory includes
+`standalone: true` for opt-in packages. With a matching trusted display module installed, in the Qt launcher choose **Packages
+→ Installed → Open package**. Select a trusted configuration and an entry,
+then review the package and permissions before each launch. The launcher
+uses `--expected-archive` to reject a different store winner and
+`--watch-stdin` to forward session requests and cancel the launched application
+when the desktop closes its input pipe, even while a request is in progress.
+The CLI waits for the application to exit before removing the temporary executable.
+These options do not change normal command-line launches.
+
+The optional surface is one of `cli` (default), `native`, `web`, `wasm` or
+`qt-results-v1`. The CLI passes the selected arguments to the executable.
+The desktop offers entries recognized by the installed display provider.
+Web and WASM applications supply their own browser host.
+
+### Native display contributions
+
+A trusted display ABI 1 module may declare `widget_contract: 1` and lists
+named `widgets`, `applications` and `file_actions` in its Qt plugin metadata.
+Each contribution requires a unique lower-case `publisher.name` ID and a
+title. Widgets may add a description. Applications identify the installed
+workflow by `package`. File actions use filename glob `patterns` and a
+boolean `directories`. The display receives the ID, local root, selected
+path and operator CLI. Package launches also carry the archive path and name.
+The [PipeView display adapter](../../src/dockpipe-app/pipeview-display/README.md)
+builds these contributions from a compatible native project export.
+
+Native plugins execute with full desktop privileges. Install reviewed modules
+only in the application widget directory or an operator-controlled absolute
+`DOCKPIPE_WIDGET_DIRECTORY`. Keep this location outside writable project trees.
+Workflow installation alone never adds a native module.

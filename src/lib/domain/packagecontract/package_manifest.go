@@ -58,6 +58,9 @@ func ValidatePackageManifest(m *PackageManifest) error {
 	if m == nil {
 		return nil
 	}
+	if err := validateStandalone(m); err != nil {
+		return err
+	}
 	if err := ValidateCatalogMetadata(m.CatalogType, m.Categories); err != nil {
 		return err
 	}

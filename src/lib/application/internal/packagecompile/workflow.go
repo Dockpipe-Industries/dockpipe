@@ -193,17 +193,6 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 				rebuild = true
 			}
 		}
-		if rebuild {
-			if n, err := infrastructure.InvalidateTarballExtractCacheExceptSource(workdir, "workflow", pkgName, srcAbs); err != nil {
-				return err
-			} else if n > 0 {
-				opIDs["cache_invalidated"] = strconv.Itoa(n)
-			}
-			if err := removeCompiledTarballs(matches); err != nil {
-				return err
-			}
-			_ = os.RemoveAll(legacyDir)
-		}
 		staging, err := mkdirCompileStagingDir(workdir, "dockpipe-compile-wf-*")
 		if err != nil {
 			return err
@@ -274,6 +263,19 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 		if err != nil {
 			return fmt.Errorf("package manifest: %w", err)
 		}
+		if spec := pmParsed.Standalone; spec != nil {
+			if pmParsed.Name != pkgName {
+				return fmt.Errorf("standalone package name must match workflow %q", pkgName)
+			}
+			payload, err := os.OpenInRoot(staging, filepath.FromSlash(spec.Executable))
+			if err != nil {
+				return fmt.Errorf("standalone executable: %w", err)
+			}
+			defer payload.Close()
+			if err := packagebuild.VerifyStandalone(payload, spec.SHA256); err != nil {
+				return err
+			}
+		}
 		if err := writeCompiledWorkflowRuntimeArtifacts(workdir, staging, pkgName, wf, pmParsed); err != nil {
 			return fmt.Errorf("write runtime artifacts: %w", err)
 		}
@@ -289,6 +291,22 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 		if err := writeWorkflowSourceBinding(outPath, srcAbs, authoredConfig, archiveDigest); err != nil {
 			return fmt.Errorf("write workflow source binding: %w", err)
 		}
+		// Keep the installed workflow usable until its replacement passes verification and is written.
+		if rebuild {
+			if n, err := infrastructure.InvalidateTarballExtractCacheExceptSource(workdir, "workflow", pkgName, srcAbs); err != nil {
+				return err
+			} else if n > 0 {
+				opIDs["cache_invalidated"] = strconv.Itoa(n)
+			}
+			obsolete, err := obsoleteWorkflowArchives(matches, outPath)
+			if err != nil {
+				return err
+			}
+			if err := removeCompiledTarballs(obsolete); err != nil {
+				return err
+			}
+			_ = os.RemoveAll(legacyDir)
+		}
 		opIDs["result"] = "compiled"
 		opIDs["output"] = filepath.ToSlash(outPath)
 		archive = outPath
@@ -301,6 +319,30 @@ func compileWorkflowEntry(workdir, srcAbs, name string, force bool) (string, err
 		return "", fmt.Errorf("workflow compilation produced no selected archive")
 	}
 	return infrastructure.FormatTarWorkflowURI(archive, "workflows/"+pkgName+"/config.yml"), nil
+}
+
+// obsoleteWorkflowArchives excludes every path resolving to the new archive,
+// including case variants on case-insensitive filesystems. Fail before cleanup
+// if the archive identities cannot be established.
+func obsoleteWorkflowArchives(matches []string, published string) ([]string, error) {
+	current, err := os.Stat(published)
+	if err != nil {
+		return nil, err
+	}
+	var obsolete []string
+	for _, path := range matches {
+		candidate, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !os.SameFile(current, candidate) {
+			obsolete = append(obsolete, path)
+		}
+	}
+	return obsolete, nil
 }
 
 func runWorkflowCompileHooks(workdir, srcAbs, staging string, hooks []string) error {

@@ -9708,6 +9708,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <source>Uninstall package</source>
         <translation>Paketi kaldır</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Paketi aç</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11360,6 +11364,12 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>%1, yüklü yerel paket %2 ile açılsın mı?
+%3</translation>
     </message>
 </context>
 <context>

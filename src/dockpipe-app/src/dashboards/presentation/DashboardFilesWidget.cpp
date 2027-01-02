@@ -1,3 +1,4 @@
+#include "PackageWidgets.h"
 #include "DashboardFilesWidget.h"
 #include "FileExplorerView.h"
 #include "FileExplorerIcons.h"
@@ -102,6 +103,14 @@ DashboardFilesWidget::DashboardFilesWidget(QWidget *parent) : QWidget(parent)
     });
     connect(m_filesystem, &QPushButton::clicked, this, &DashboardFilesWidget::showFilesystem);
     connect(m_location, &QLineEdit::returnPressed, this, [this] { navigateTo(m_location->text()); });
+    packagewidgets::attach(m_explorer, [this](const QModelIndex &index) {
+        auto controller = DashboardFilesController::get(this);
+        if (!controller->available() || controller->drives() || !machineTarget().isEmpty())
+            return packagewidgets::Selection{};
+        const auto relative = index.data(WorkspaceFileModel::RelativePathRole).toString();
+        return packagewidgets::Selection{controller->root(),
+            index.isValid() ? QDir(controller->root()).filePath(relative) : currentDirectory()};
+    });
     connect(m_explorer, &FileExplorerView::activated, this, &DashboardFilesWidget::activate);
     clearProject();
 }

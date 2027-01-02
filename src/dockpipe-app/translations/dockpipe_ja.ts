@@ -9708,6 +9708,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <source>Uninstall package</source>
         <translation>パッケージをアンインストール</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>パッケージを開く</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11360,6 +11364,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>インストール済みのネイティブパッケージ %2 で %1 を開きますか？
+%3</translation>
     </message>
 </context>
 <context>

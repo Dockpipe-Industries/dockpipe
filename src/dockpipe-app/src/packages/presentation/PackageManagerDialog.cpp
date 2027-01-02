@@ -1,3 +1,4 @@
+#include "PackageWidgets.h"
 #include "PackageManagerDialog.h"
 #include "InventoryListPresentation.h"
 
@@ -208,6 +209,15 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     m_cancel = new QPushButton(tr("Cancel operation"));
     m_cancel->setObjectName(QStringLiteral("cancelPackageOperation"));
     m_install = new QPushButton(tr("Install"));
+    m_openPackage = new QPushButton(tr("Open package"));
+    m_openPackage->setObjectName(QStringLiteral("openPackage"));
+    m_openPackage->setAutoDefault(false);
+    connect(&packagewidgets::catalogFor("applications").scan, &QFutureWatcherBase::finished,
+            this, &PackageManagerDialog::updateButtons);
+    connect(m_openPackage, &QPushButton::clicked, this, [this] {
+        if (m_inventoryReady && !commandsBusy() && !m_pendingResult && m_tabs->currentIndex() == 0)
+            packagewidgets::openApplication(this, selection(), m_hintWorkdir);
+    });
     m_uninstall = new QPushButton(tr("Uninstall"));
     m_uninstall->setObjectName(QStringLiteral("uninstallPackage"));
     m_install->setObjectName(QStringLiteral("installPackage"));
@@ -219,6 +229,7 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     m_uninstall->setAutoDefault(false);
     actions->addWidget(m_cancel);
     actions->addWidget(m_install);
+    actions->addWidget(m_openPackage);
     actions->addWidget(m_uninstall);
     actions->addWidget(m_close);
     setContent(body, footer, 1060);
@@ -547,6 +558,8 @@ void PackageManagerDialog::updateButtons()
     m_install->setVisible(marketplace);
     m_install->setText(installed ? tr("Installed") : tr("Install"));
     m_install->setEnabled(m_inventoryReady && !busy && marketplace && !m_manifest.isEmpty() && !record.isEmpty() && !installed);
+    m_openPackage->setVisible(!marketplace && !packagewidgets::application(record).id.isEmpty());
+    m_openPackage->setEnabled(m_inventoryReady && !busy);
     m_uninstall->setVisible(!marketplace && !record.isEmpty());
     m_uninstall->setEnabled(canUninstall(record));
     QString hint;

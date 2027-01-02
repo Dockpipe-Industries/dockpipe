@@ -21,6 +21,12 @@ public:
     explicit PackageDisplayWidget(QWidget *parent = nullptr);
     ~PackageDisplayWidget() override;
     void setDisplay(const PackageDisplayMeta &display);
+    QString displayId() const { return m_display.id; }
+    bool isBoundTo(const QString &id, const QString &root, const QString &library) const
+    {
+        return m_display.id == id && m_display.options.value("root").toString() == root
+            && m_display.nativePackage.libraries.value(platformName()) == library;
+    }
     bool matchesProcess(const QString &id, qint64 pid, const QString &startToken) const;
     /// Request focus for the visible attached X11 process, or return it to hostTarget.
     /// Return false if unsupported, detached, stale or the request fails.

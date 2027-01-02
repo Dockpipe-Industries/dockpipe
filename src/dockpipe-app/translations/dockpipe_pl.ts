@@ -9710,6 +9710,10 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <source>Uninstall package</source>
         <translation>Odinstaluj pakiet</translation>
     </message>
+    <message>
+        <source>Open package</source>
+        <translation>Otwórz pakiet</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -11364,6 +11368,12 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <location line="+14"/>
         <source>Apply permissions</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open %1 with the installed native package %2?
+%3</source>
+        <translation>Otworzyć %1 za pomocą zainstalowanego pakietu natywnego %2?
+%3</translation>
     </message>
 </context>
 <context>
