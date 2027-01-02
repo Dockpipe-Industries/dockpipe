@@ -23,6 +23,7 @@ public:
             layout->addWidget(new ApplicationPicker(context, this));
             return;
         }
+
         if (id == PipeViewWorkspace::contract()["action"].toString()) {
             auto *status = new QLabel(tr("Looking for a configured project…"), this);
             layout->addWidget(status);
@@ -32,8 +33,10 @@ public:
                     status->setText(tr("Choose a configured local project and a trusted Dockpipe CLI."));
                     return;
                 }
+
                 auto *dialog = new PipeViewSession(program, QFileInfo(workspace.file).absolutePath(),
                                                    workspace.arguments(), workspace.filter, this);
+
                 dialog->setWindowFlags(Qt::Widget);
                 layout->removeWidget(status);
                 layout->addWidget(dialog);
@@ -41,9 +44,11 @@ public:
             });
         } else {
             const auto& widgets = projection().widgets;
+
             auto action = widgets.find(id.toStdString());
             if (action == widgets.end())
                 return;
+
             auto summary = new PipeViewCard([root] {
                 return PipeViewWorkspace::locate(root, root).file;
             }, action->second, this);
@@ -51,6 +56,7 @@ public:
             connect(summary, &QAbstractButton::clicked, this, [root, program, summary] {
                 if (summary->property("locating").toBool())
                     return;
+
                 summary->setProperty("locating", true);
                 locate(root, root, summary, [program, summary](const PipeViewWorkspace &workspace) {
                     QPointer<PipeViewCard> card(summary);
@@ -61,14 +67,20 @@ public:
                     }
                 });
             });
+
             layout->addWidget(summary);
         }
     }
 
-    void setActive(bool active) override { setEnabled(active); }
+    void setActive(bool active) override
+    {
+        setEnabled(active);
+    }
+
     void closeDisplay() override
     {
         setActive(false);
+
         const auto children = findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
         for (auto child : children)
             delete child;
@@ -86,6 +98,7 @@ private:
             watcher->deleteLater();
             ready(workspace);
         });
+
         watcher->setFuture(QtConcurrent::run([root, selection] {
             try {
                 return PipeViewWorkspace::locate(root, selection);

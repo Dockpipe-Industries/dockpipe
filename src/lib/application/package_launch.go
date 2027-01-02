@@ -32,50 +32,73 @@ func cmdPackageLaunch(args []string) error {
 		if err == flag.ErrHelp {
 			return nil
 		}
+
 		return err
 	}
+
 	name := flags.Arg(0)
 	valid := flags.NArg() == 2 && *config != ""
 	if *describe {
 		valid = flags.NArg() == 1
 	}
+
 	if !valid || !packagecontract.ValidStandaloneName(name) {
 		return fmt.Errorf("usage: package launch --config FILE --allow PERMISSIONS NAME ENTRY")
 	}
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
+
 	archive, err := infrastructure.FindLatestWorkflowTarball(cwd, name)
 	if err != nil {
 		return err
 	}
+
 	if archive == "" {
 		return fmt.Errorf("no installed workflow archive for %q", name)
 	}
+
 	if *selected != "" {
-		resolved, err := filepath.EvalSymlinks(archive)
-		if err != nil {
+		if err := verifySelectedArchive(name, archive, *selected); err != nil {
 			return err
-		}
-		expected, err := filepath.EvalSymlinks(*selected)
-		if err != nil {
-			return err
-		}
-		if resolved != expected {
-			return fmt.Errorf("another archive takes precedence for %q", name)
 		}
 	}
+
 	if *describe {
 		manifest, err := standaloneManifest(archive, name)
 		if err != nil {
 			return err
 		}
+
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{
-			"name": name, "version": manifest.Version, "entries": manifest.Standalone.Entries,
+			"name":    name,
+			"version": manifest.Version,
+			"entries": manifest.Standalone.Entries,
 		})
 	}
+
 	return launchStandalone(archive, name, flags.Arg(1), *config, strings.Split(*allow, ","), *watch)
+}
+
+// Recheck the archive selected by the desktop after resolving launcher precedence.
+func verifySelectedArchive(name, archive, selected string) error {
+	resolved, err := filepath.EvalSymlinks(archive)
+	if err != nil {
+		return err
+	}
+
+	expected, err := filepath.EvalSymlinks(selected)
+	if err != nil {
+		return err
+	}
+
+	if resolved != expected {
+		return fmt.Errorf("another archive takes precedence for %q", name)
+	}
+
+	return nil
 }
 
 func standaloneManifest(archive, name string) (*domain.PackageManifest, error) {
@@ -84,54 +107,70 @@ func standaloneManifest(archive, name string) (*domain.PackageManifest, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	var manifest domain.PackageManifest
 	if err := yaml.Unmarshal(metadata, &manifest); err != nil {
 		return nil, err
 	}
+
 	domain.NormalizePackageManifestYAMLAliases(&manifest)
 	if err := domain.CheckPackageEngineVersion(manifest.Name, manifest.MinDockpipeVersion, engineversion.Current()); err != nil {
 		return nil, err
 	}
+
 	if err := domain.ValidatePackageManifest(&manifest); err != nil {
 		return nil, err
 	}
+
 	spec := manifest.Standalone
 	if manifest.Name != name || spec == nil {
 		return nil, fmt.Errorf("archive does not declare standalone package %q", name)
 	}
+
 	for key, entry := range spec.Entries {
 		if entry.Surface == "" {
 			entry.Surface = "cli"
 			spec.Entries[key] = entry
 		}
 	}
+
 	return &manifest, nil
 }
 
-func launchStandalone(archive, name, entryName, config string, grants []string, watch bool) error {
+func launchStandalone(archive string,
+	name string,
+	entryName string,
+	config string,
+	grants []string,
+	watch bool) error {
 	manifest, err := standaloneManifest(archive, name)
 	if err != nil {
 		return err
 	}
+
 	prefix := "workflows/" + name + "/"
 	spec := manifest.Standalone
 	entry, ok := spec.Entries[entryName]
 	if !ok {
 		return fmt.Errorf("unknown standalone entry %q", entryName)
 	}
+
 	for _, permission := range entry.Permissions {
 		if !slices.Contains(grants, permission) {
 			return fmt.Errorf("entry %q requires --allow %s", entryName, strings.Join(entry.Permissions, ","))
 		}
 	}
+
 	absolute, err := filepath.Abs(config)
 	if err != nil {
 		return err
 	}
+
 	info, err := os.Stat(absolute)
 	if err != nil {
 		return err
 	}
+
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("config must be a regular file")
 	}
@@ -140,18 +179,22 @@ func launchStandalone(archive, name, entryName, config string, grants []string, 
 	if err != nil {
 		return err
 	}
+
 	if err := packagebuild.VerifyStandalone(bytes.NewReader(binary), spec.SHA256); err != nil {
 		return err
 	}
+
 	directory, err := os.MkdirTemp("", "dockpipe-launch-*")
 	if err != nil {
 		return err
 	}
+
 	defer os.RemoveAll(directory)
 	executable := filepath.Join(directory, filepath.Base(spec.Executable))
 	if err := os.WriteFile(executable, binary, 0700); err != nil {
 		return err
 	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	command := exec.CommandContext(ctx, executable, append(entry.Args, absolute)...)
@@ -159,7 +202,9 @@ func launchStandalone(archive, name, entryName, config string, grants []string, 
 	if watch {
 		return runWatchedApplication(command, os.Stdin, cancel)
 	}
+
 	command.Stdin = os.Stdin
+
 	return command.Run()
 }
 
@@ -173,12 +218,15 @@ func runWatchedApplication(command *exec.Cmd, input io.Reader, cancel context.Ca
 	if err != nil {
 		return err
 	}
+
 	if err := command.Start(); err != nil {
 		return err
 	}
+
 	go func() {
 		defer cancel()
 		_, _ = io.Copy(writer, input)
 	}()
+
 	return command.Wait()
 }

@@ -14,8 +14,10 @@ func VerifyStandalone(payload io.Reader, expected string) error {
 	if err != nil {
 		return err
 	}
+
 	if size == 0 || !strings.EqualFold(fmt.Sprintf("%x", digest.Sum(nil)), expected) {
 		return fmt.Errorf("standalone executable empty or digest mismatch")
 	}
+
 	return nil
 }

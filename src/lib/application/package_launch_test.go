@@ -18,11 +18,13 @@ func TestStandaloneLaunch(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX fixture")
 	}
+
 	root := t.TempDir()
 	config := filepath.Join(root, "project with spaces")
 	if err := os.WriteFile(config, []byte("input"), 0600); err != nil {
 		t.Fatal(err)
 	}
+
 	executable := "#!/bin/sh\n[ \"$1\" = inspect ] && cat \"$2\" > \"$2.output\"\n"
 	manifest := fmt.Sprintf(`kind: workflow
 name: sample
@@ -43,17 +45,21 @@ standalone:
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		gz := gzip.NewWriter(file)
 		writer := tar.NewWriter(gz)
+
 		for path, body := range map[string]string{"package.yml": metadata, "assets/viewer": executable} {
 			header := tar.Header{Name: "workflows/sample/" + path, Size: int64(len(body)), Mode: 0644}
 			if err := writer.WriteHeader(&header); err != nil {
 				t.Fatal(err)
 			}
+
 			if _, err := writer.Write([]byte(body)); err != nil {
 				t.Fatal(err)
 			}
 		}
+
 		for _, err := range []error{writer.Close(), gz.Close(), file.Close()} {
 			if err != nil {
 				t.Fatal(err)
@@ -67,15 +73,19 @@ standalone:
 	if _, err := standaloneManifest(archive, "sample"); err == nil {
 		t.Fatal("accepted a package requiring a newer engine")
 	}
+
 	writeArchive(strings.Replace(manifest, "surface: qt-results-v1", "", 1))
 	described, err := standaloneManifest(archive, "sample")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if described.Standalone.Entries["cli"].Surface != "cli" {
 		t.Fatal("missing default surface")
 	}
+
 	grants := []string{"host-exec", "read-report"}
+
 	for _, test := range []struct {
 		metadata string
 		allow    []string
@@ -95,13 +105,16 @@ standalone:
 			t.Fatalf("expected %s, got %v", test.want, err)
 		}
 	}
+
 	if _, err := os.Stat(config + ".output"); !os.IsNotExist(err) {
 		t.Fatal("unexpected launch")
 	}
+
 	writeArchive(manifest)
 	if err := launchStandalone(archive, "sample", "cli", config, grants, false); err != nil {
 		t.Fatal(err)
 	}
+
 	output, err := os.ReadFile(config + ".output")
 	if err != nil || string(output) != "input" {
 		t.Fatalf("config delivery: %q %v", output, err)

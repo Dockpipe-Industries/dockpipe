@@ -21,6 +21,7 @@ func TestStandaloneContract(t *testing.T) {
 		Entries:    map[string]model.StandaloneEntry{"open": entry},
 	}
 	manifest.Standalone = spec
+
 	for _, surface := range []string{"", "cli", "native", "web", "wasm", "qt-results-v1"} {
 		entry.Surface = surface
 		spec.Entries["open"] = entry
@@ -35,6 +36,7 @@ func TestStandaloneContract(t *testing.T) {
 			t.Errorf("accepted invalid executable %q", path)
 		}
 	}
+
 	spec.Executable = "assets/app"
 	spec.Entries["open"] = model.StandaloneEntry{Permissions: []string{"read-project"}}
 	if ValidatePackageManifest(manifest) == nil {

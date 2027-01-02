@@ -19,6 +19,7 @@ func TestWatchedApplication(t *testing.T) {
 		if err != nil || line != "request\n" {
 			os.Exit(2)
 		}
+
 		fmt.Println("working")
 		time.Sleep(time.Minute)
 		os.Exit(3)
@@ -32,6 +33,7 @@ func TestWatchedApplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	input, host := io.Pipe()
 	defer input.Close()
 	defer host.Close()
@@ -46,9 +48,11 @@ func TestWatchedApplication(t *testing.T) {
 	if err != nil || message != "working\n" {
 		t.Fatalf("missing child acknowledgement: %q, %v", message, err)
 	}
+
 	if err := host.Close(); err != nil {
 		t.Fatal(err)
 	}
+
 	select {
 	case err := <-done:
 		if err == nil || ctx.Err() != context.Canceled || command.ProcessState == nil {

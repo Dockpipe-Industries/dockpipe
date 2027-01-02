@@ -9,7 +9,13 @@ class SurfaceHost final : public QDialog {
 public:
     // No value means unavailable. An empty list means the user declined.
     using Authorize = std::function<std::optional<QStringList>(const QString&)>;
-    SurfaceHost(const dockpipe::native::Provider& provider, QWidget* parent, QString path, QString executable, QString directory, Authorize authorize);
+    SurfaceHost(const dockpipe::native::Provider& provider,
+        QWidget* parent,
+        QString path,
+        QString executable,
+        QString directory,
+        Authorize authorize);
+
     ~SurfaceHost() override;
     void start(const QStringList& arguments);
 
@@ -25,6 +31,8 @@ protected:
 private:
     void dispatch();
     void collect();
+    void finish(int code, QProcess::ExitStatus status);
+
     dockpipe::native::Provider provider;
     std::unique_ptr<dockpipe::native::Application> screen;
     QString program;

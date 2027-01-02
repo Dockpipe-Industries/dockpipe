@@ -14,39 +14,35 @@
 // One authorized process per surface. The package owns the protocol and all UI state.
 class SessionCanvas final : public QWidget {
 public:
-    SessionCanvas(const QString& program, const QString& directory, const QStringList& arguments,
-                    const QString& filter, QWidget* parent)
+    SessionCanvas(const QString& program,
+        const QString& directory,
+        const QStringList& arguments,
+        const QString& filter,
+        QWidget* parent)
         : QWidget(parent), scene(filter.toStdString())
     {
         setMinimumSize(560, 540);
         setFocusPolicy(Qt::StrongFocus);
         setMouseTracking(true);
+
         process->setWorkingDirectory(directory);
-        connect(process, &QProcess::started, this, [this] { dispatch(); });
-        connect(process, &QProcess::readyReadStandardOutput, this, [this] {
-            buffer += process->readAllStandardOutput();
-            if (buffer.size() > 40 * 1024 * 1024) {
-                disconnectSession("Session response exceeds the display limit.");
-                return;
-            }
-            const auto end = buffer.indexOf('\n');
-            if (end < 0)
-                return;
-            if (!scene.busy() || end + 1 != buffer.size()) {
-                disconnectSession("Unexpected session response.");
-                return;
-            }
-            scene.receive(buffer.toStdString());
-            buffer.clear();
+        connect(process, &QProcess::started, this, [this] {
             dispatch();
         });
-        connect(process, &QProcess::readyReadStandardError, this, [this] { process->readAllStandardError(); });
+
+        connect(process, &QProcess::readyReadStandardOutput, this, &SessionCanvas::receiveResponse);
+        connect(process, &QProcess::readyReadStandardError, this, [this] {
+            process->readAllStandardError();
+        });
+
         connect(process, &QProcess::errorOccurred, this, [this] {
             disconnectSession(process->errorString().toStdString());
         });
+
         connect(process, &QProcess::finished, this, [this] {
             disconnectSession("Session ended.");
         });
+
         auto launch = arguments;
         launch.insert(2, "--watch-stdin");
         process->start(program, launch);
@@ -64,6 +60,7 @@ public:
             update();
             return false;
         }
+
         return true;
     }
 
@@ -71,10 +68,12 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+
         try {
             const auto& frame = scene.paint(width(), height(), devicePixelRatioF() > 1 ? 2 : 1);
             QImage image(reinterpret_cast<const uchar*>(frame.pixels.data()), frame.width,
                          frame.height, frame.width * 4, QImage::Format_RGB32);
+
             painter.drawImage(rect(), image);
             setAccessibleDescription(QString::fromStdString(scene.description()));
         } catch (const std::exception& error) {
@@ -86,6 +85,7 @@ protected:
     {
         if (event->button() != Qt::LeftButton)
             return;
+
         setFocus();
         scene.pointer(event->pos().x(), event->pos().y(), true);
         dispatch();
@@ -137,10 +137,34 @@ protected:
             if (!event->text().isEmpty() && event->text().front().isPrint())
                 scene.input(event->text().toStdString());
         }
+
         dispatch();
     }
 
 private:
+    // A pending request owns exactly one newline-terminated response.
+    void receiveResponse()
+    {
+        buffer += process->readAllStandardOutput();
+        if (buffer.size() > pipeview::maximumResponseBytes) {
+            disconnectSession("Session response exceeds the display limit.");
+            return;
+        }
+
+        const auto lineEnd = buffer.indexOf('\n');
+        if (lineEnd < 0)
+            return;
+
+        if (!scene.busy() || lineEnd + 1 != buffer.size()) {
+            disconnectSession("Unexpected session response.");
+            return;
+        }
+
+        scene.receive(buffer.toStdString());
+        buffer.clear();
+        dispatch();
+    }
+
     void disconnectSession(const std::string& reason)
     {
         pipeview::shutdownProcess(process, this);
@@ -157,6 +181,7 @@ private:
             if (!request.empty() && process->write(QByteArray::fromStdString(request) + '\n') < 0)
                 disconnectSession("Unable to send session request.");
         }
+
         update();
     }
 
@@ -168,15 +193,20 @@ private:
 // Keep the package's logical drawing area reachable on narrow embedded hosts.
 class PipeViewSession final : public QDialog {
 public:
-    PipeViewSession(const QString& program, const QString& directory, const QStringList& arguments,
-                    const QString& filter, QWidget* parent)
+    PipeViewSession(const QString& program,
+        const QString& directory,
+        const QStringList& arguments,
+        const QString& filter,
+        QWidget* parent)
         : QDialog(parent), canvas(new SessionCanvas(program, directory, arguments, filter, this))
     {
         setObjectName("pipeview-session");
+
         auto *viewport = new QScrollArea(this);
         viewport->setFrameShape(QFrame::NoFrame);
         viewport->setWidgetResizable(true);
         viewport->setWidget(canvas);
+
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->addWidget(viewport);
@@ -191,6 +221,7 @@ protected:
             event->ignore();
             return;
         }
+
         QDialog::closeEvent(event);
     }
 

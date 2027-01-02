@@ -26,10 +26,12 @@ public:
             if (isVisible() && isEnabled())
                 refresh();
         });
+
         connect(&pending, &QFutureWatcher<Snapshot>::finished, this, [this] {
             present(pending.result());
             refreshing = false;
         });
+
         timer.start(5000);
         refresh();
     }
@@ -38,12 +40,14 @@ public:
     {
         if (refreshing)
             return;
+
         refreshing = true;
         pending.setFuture(QtConcurrent::run([resolve = locate, command = action] {
             try {
                 const auto project = resolve();
                 if (project.isEmpty())
                     return Snapshot{};
+
                 const auto file = project.toStdString();
                 return Snapshot{file, native_app::invoke(file, command, "", false).second, false};
             } catch (const std::exception&) {
@@ -65,6 +69,7 @@ private:
         QString description = tr("Choose a configured project.");
         if (snapshot.failed)
             description = tr("Unable to read the widget data.");
+
         if (!snapshot.file.empty()) {
             try {
                 auto screen = std::make_unique<Screen>(snapshot.file);
@@ -75,6 +80,7 @@ private:
                 description = tr("Unable to read the widget data.");
             }
         }
+
         setAccessibleName(description.section('\n', 0, 0));
         setAccessibleDescription(description);
         update();
@@ -88,10 +94,12 @@ protected:
             const auto& frame = view->paint(width(), height(), devicePixelRatioF() > 1 ? 2 : 1);
             QImage image(reinterpret_cast<const uchar*>(frame.pixels.data()), frame.width,
                          frame.height, frame.width * 4, QImage::Format_RGB32);
+
             painter.drawImage(rect(), image);
         } else {
             painter.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, accessibleDescription());
         }
+
         if (hasFocus()) {
             QStyleOptionFocusRect focus;
             focus.initFrom(this);

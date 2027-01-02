@@ -10,20 +10,50 @@ class PipeViewAdapter final : public dockpipe::native::Application {
 public:
     explicit PipeViewAdapter(const std::string& path) : view(path) {}
 
-    void receive(const std::string& document) override { view.load(document); }
-    void failed(const std::string& reason) override { view.failed(reason); }
+    void receive(const std::string& document) override
+    {
+        view.load(document);
+    }
+
+    void failed(const std::string& reason) override
+    {
+        view.failed(reason);
+    }
 
     dockpipe::native::FrameView paint(int width, int height, int density) override {
         const auto& frame = view.paint(width, height, density);
         return {frame.pixels.data(), frame.width, frame.height};
     }
 
-    void pointer(int x, int y, bool press) override { view.pointer(x, y, press); }
-    void scroll(int x, int y) override { view.scroll(x, y); }
-    void key(int code) override { view.key(code); }
-    void input(const std::string& text) override { view.input(text); }
-    std::string takeAction() override { return view.intent(); }
-    std::string clipboard() const override { return view.evidence(); }
+    void pointer(int x, int y, bool press) override
+    {
+        view.pointer(x, y, press);
+    }
+
+    void scroll(int x, int y) override
+    {
+        view.scroll(x, y);
+    }
+
+    void key(int code) override
+    {
+        view.key(code);
+    }
+
+    void input(const std::string& text) override
+    {
+        view.input(text);
+    }
+
+    std::string takeAction() override
+    {
+        return view.intent();
+    }
+
+    std::string clipboard() const override
+    {
+        return view.evidence();
+    }
 
     std::string description() const override {
         return view.summary() + "\n" + view.evidence();
@@ -64,7 +94,10 @@ int NativePublish(Registration* registration, const char* package, const char* s
     provider.surface = surface;
     provider.create = {};
     if (!provider.streaming)
-        provider.create = [](const std::string& path) { return std::make_unique<PipeViewAdapter>(path); };
+        provider.create = [](const std::string& path) {
+            return std::make_unique<PipeViewAdapter>(path);
+        };
+
     return dockpipe::native::applications().add(provider) ? 0 : 1;
 }
 

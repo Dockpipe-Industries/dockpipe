@@ -59,13 +59,17 @@ public:
             provider.minimumHeight < 1 || provider.width < provider.minimumWidth ||
             provider.height < provider.minimumHeight)
             return false;
+
         std::set<std::string> actions;
+
         for (const auto& action : provider.actions) {
             if (action.empty() || !actions.insert(action).second)
                 return false;
+
             if (resolve(provider.package, provider.surface, action))
                 return false;
         }
+
         providers.push_back(std::move(provider));
         return true;
     }
@@ -75,6 +79,7 @@ public:
         for (const auto& provider : providers)
             if (provider.supports(package, surface, action))
                 return &provider;
+
         return nullptr;
     }
 
