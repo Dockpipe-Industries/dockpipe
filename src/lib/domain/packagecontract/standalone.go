@@ -35,9 +35,7 @@ func validateStandalone(m *PackageManifest) error {
 	}
 
 	for name, entry := range spec.Entries {
-		switch entry.Surface {
-		case "", "cli", "native", "web", "wasm", "qt-results-v1":
-		default:
+		if !entry.Surface.Valid() {
 			return fmt.Errorf("unsupported standalone surface %q", entry.Surface)
 		}
 

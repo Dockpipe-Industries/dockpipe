@@ -154,3 +154,22 @@ build and verify it before use. Compare old and new plans, including headers,
 signature sidecars, dry runs and failure paths. A failed payload receipt or
 a change to any metadata file must block every metadata write. Test the
 installed artifact outside the source checkout before retiring the old path.
+
+## Typed domain values
+
+When a property, parameter or result has a closed set of valid values, model
+that set in its type. Use an enum, tagged union or validated value object.
+A string or integer plus named constants still admits invalid values. Name
+quantities and limits with typed constants and units.
+
+Define each concept once at the lowest layer that owns its meaning and
+serves its consumers. Look for the existing platform, SDK or package type
+before adding another. Keep application choices out of the language core.
+Distinguish a requested policy from its resolved state.
+
+Parse external spellings and numeric codes at the configuration, CLI, JSON,
+storage or ABI boundary. Preserve the wire format, reject unknown values
+deliberately and handle typed cases exhaustively. Keep extensible identifiers
+open. Test round trips, unknown input and cancellation where applicable.
+Apply this rule to authored source, tests, examples and generators. Review
+ownership and semantics even when automated checks pass.

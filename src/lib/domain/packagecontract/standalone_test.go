@@ -23,12 +23,21 @@ func TestStandaloneContract(t *testing.T) {
 	manifest.Standalone = spec
 
 	for _, surface := range []string{"", "cli", "native", "web", "wasm", "qt-results-v1"} {
-		entry.Surface = surface
+		entry.Surface = model.StandaloneSurface(surface)
 		spec.Entries["open"] = entry
 		if err := ValidatePackageManifest(manifest); err != nil {
 			t.Errorf("surface %q: %v", surface, err)
 		}
 	}
+
+	entry.Surface = model.StandaloneSurface("unsupported")
+	spec.Entries["open"] = entry
+	if ValidatePackageManifest(manifest) == nil {
+		t.Fatal("accepted unknown host surface")
+	}
+
+	entry.Surface = model.SurfaceCLI
+	spec.Entries["open"] = entry
 
 	for _, path := range []string{"../app", "assets/../app", "/assets/app", "assets/c:app", "assets\\app", "tools/app"} {
 		spec.Executable = path

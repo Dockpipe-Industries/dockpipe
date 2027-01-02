@@ -128,10 +128,8 @@ func standaloneManifest(archive, name string) (*domain.PackageManifest, error) {
 	}
 
 	for key, entry := range spec.Entries {
-		if entry.Surface == "" {
-			entry.Surface = "cli"
-			spec.Entries[key] = entry
-		}
+		entry.Surface = entry.Surface.Resolved()
+		spec.Entries[key] = entry
 	}
 
 	return &manifest, nil
